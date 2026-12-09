@@ -13,8 +13,10 @@ from .project import packet, state_check
 from .gates import plan_for_packet
 
 
-def branch_name(p,pid):
-    return p["branch"] if p["publication"]=="AUTO_GIT" else "hh/"+pid.lower()
+def branch_name(p,pid,root=None):
+    group=read(root,".harness/packets/"+pid+".json").get("group_id",pid) if root is not None else pid
+    need(ID.fullmatch(group),"invalid publication group")
+    return p["branch"] if p["publication"]=="AUTO_GIT" else "hh/"+group.lower()
 
 
 def current_branch(root):
@@ -124,7 +126,7 @@ def recover(root,pid,task=None):
              and task["kind"] in ("TASK","CORRECTION") and task["dst"]=="OC","invalid recovery task")
     base=task["base"]
     sha=head(root)
-    target=branch_name(p,pid)
+    target=branch_name(p,pid,root)
     current=current_branch(root)
     need(current in {p["branch"],target},"unexpected publication branch")
     checkpoint=root/proof.local(pid,"handoff.json")
@@ -149,7 +151,7 @@ def recover(root,pid,task=None):
     remote=remote_head(root,target)
     if remote==sha:
         return dict(evidence,status="PUBLISHED",branch=target)
-    need(remote==(base if target==p["branch"] else None),"publication branch moved; never force push")
+    need(remote==base or (target!=p["branch"] and remote is None),"publication branch moved; never force push")
     return dict(evidence,status="COMMITTED_LOCAL",branch=target)
 
 
@@ -178,13 +180,13 @@ def publish(root,pid):
     need(task is not None,"no directed publication task")
     observed=recover(root,pid,task)
     base=task["base"]
-    target=branch_name(p,pid)
+    target=branch_name(p,pid,root)
     status=observed["status"]
     if status in ("READY_TO_CLAIM","RESUME_WORKTREE"):
         need(status=="RESUME_WORKTREE","claim active task before implementation/publication")
-        need(remote_head(root,p["branch"])==base,"approved remote base moved")
-        if target!=p["branch"]:
-            need(remote_head(root,target) is None,"publication topic already exists")
+        expected=remote_head(root,target)
+        need(expected==base or (target!=p["branch"] and expected is None and remote_head(root,p["branch"])==base),
+             "approved remote base moved; use sync --carry for non-overlapping changes")
         proof.stage_publication(root,pid)
         expected_tree=git(root,"write-tree").decode().strip()
         if current_branch(root)!=target:
@@ -196,7 +198,9 @@ def publish(root,pid):
         observed=recover(root,pid,task)
         status=observed["status"]
     if status=="COMMITTED_LOCAL":
-        need(remote_head(root,p["branch"])==base,"approved remote base moved; reconcile, do not replay")
+        expected=remote_head(root,target)
+        need(expected==base or (target!=p["branch"] and expected is None and remote_head(root,p["branch"])==base),
+             "approved remote base moved; preserve committed candidate and reconcile")
         git(root,"push","origin","HEAD:refs/heads/"+target,timeout=120)
         observed=recover(root,pid,task)
         status=observed["status"]

@@ -87,8 +87,10 @@ def main(argv=None,root=None):
     i.add_argument("--database",choices=("yes","no"),required=True)
     i.add_argument("--opencode-major",type=int,required=True)
     i.add_argument("--owner-language",default="es-CL")
-    for cmd in ("status","doctor","ready","sync","ci","impact","validate","design-prompt","baseline-clean","core-impact","product-mode"):
+    for cmd in ("status","doctor","ready","ci","impact","validate","design-prompt","baseline-clean","core-impact","product-mode"):
         sub.add_parser(cmd)
+    sync_parser=sub.add_parser("sync")
+    sync_parser.add_argument("--carry",action="store_true")
     ctx=sub.add_parser("context")
     ctx.add_argument("--actor",choices=("ARCH","OC"),default="ARCH")
     ctx.add_argument("--since",help="Last exact revision of instructions retained in this chat")
@@ -100,6 +102,7 @@ def main(argv=None,root=None):
     h=sub.add_parser("handoff")
     h.add_argument("--actor",choices=("ARCH","OC"),default="OC")
     h.add_argument("--claim",action="store_true")
+    h.add_argument("--emit",metavar="PACKET")
     for name in ("ci-check","ci-wait"):
         x=sub.add_parser(name)
         x.add_argument("sha")
@@ -162,9 +165,10 @@ def main(argv=None,root=None):
             gates.plan_for_packet(root,p,q,registry)
             print("PREFLIGHT_PASS")
         elif action=="sync":
-            emit(sync(root))
+            emit(sync(root,args.carry))
         elif action=="handoff":
-            emit(live(root,args.actor,args.claim))
+            from .handoff import emit_task
+            emit(emit_task(root,args.emit) if args.emit else live(root,args.actor,args.claim))
         elif action=="product-mode":
             return ci.product_mode(root)
         elif action=="core-impact":

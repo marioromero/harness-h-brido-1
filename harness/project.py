@@ -124,7 +124,7 @@ def verified_group(row,root=None):
              "VERIFIED without exact owner visual receipt: " + row["id"])
 
 
-def design_check(root,p):
+def design_check(root,p,design_paths=()):
     d = read(root, ".harness/design.json")
     if p["ui"]=="none":
         need(d.get("status")=="NOT_APPLICABLE" and d.get("reason"), "headless design N/A not recorded")
@@ -145,7 +145,7 @@ def design_check(root,p):
     seen = {}
     for source in sources:
         path = safe_file(root,source["path"])
-        need(path.is_file() and HEX.fullmatch(source.get("sha256","")) and source_digest(path)==source["sha256"],
+        need(path.is_file() and HEX.fullmatch(source.get("sha256","")) and (source_digest(path)==source["sha256"] or source["path"] in design_paths),
              "master source missing/changed: "+source["path"])
         seen[source["path"]] = source["sha256"]
     need(all(isinstance(t,str) and t in seen for t in tokens), "tokens must reference master sources")
@@ -178,7 +178,7 @@ def receipt_ok(row):
     return isinstance(row,dict) and row.get("status")=="PASS" and row.get("actor") in ("ARCH","OC","OWNER","CI") and bool(row.get("evidence")) and bool(row.get("observed_at"))
 
 
-def readiness(root):
+def readiness(root,design_paths=()):
     """Structural/evidence-reference checks. Human truth is independently observed."""
     from .gates import registry, applicable
     p = profile(root)
@@ -192,7 +192,7 @@ def readiness(root):
              "project contract not approved: " + name)
     req = requirements(root)
     groups = roadmap(root,p,req)
-    design_check(root,p)
+    design_check(root,p,design_paths)
     need((root/"opencode.json").is_file(), "project OpenCode config missing")
     need((root/".github/workflows/project-ci.yml").is_file(), "project CI workflow missing")
     gates = registry(root,p)
@@ -249,6 +249,10 @@ def validate(root):
     state=state_check(root)
     if state["phase"]=="ONBOARDING":
         return "ONBOARDING_INCOMPLETE: product implementation blocked"
+    if state["active_packet"]:
+        p,q,gates=packet(root,state["active_packet"],execution=False,allow_inactive=True)
+        plan_for_packet(root,p,q,gates)
+        return "PROJECT_CONTRACTS_VALID"
     p,req,groups,gates=readiness(root)
     if state["status"]=="READY":
         remaining=[g for g in groups.values() if g["status"] not in RETIRED|{"VERIFIED"}]
@@ -258,10 +262,7 @@ def validate(root):
              all(groups[d]["status"]=="VERIFIED" for d in nxt["depends_on"]), "next group not actionable in current phase")
     elif state.get("next_group") is not None:
         need(state["next_group"] in groups and groups[state["next_group"]]["status"] not in RETIRED|{"VERIFIED"},"next group is retired, verified or unknown")
-    if state["active_packet"]:
-        p,q,gates=packet(root,state["active_packet"],execution=False,allow_inactive=True)
-        plan_for_packet(root,p,q,gates)
-    elif state["phase"] in PHASES:
+    if state["phase"] in PHASES:
         phase_barrier(groups,state["phase"],root)
     else:
         need(all(g["status"]=="VERIFIED" or g["status"] in RETIRED for g in groups.values()),"complete project has unfinished groups")
@@ -270,10 +271,12 @@ def validate(root):
 
 def packet(root, pid, *, execution=True, allow_inactive=False):
     need(ID.fullmatch(pid),"invalid packet ID")
-    p, req, groups, gates = readiness(root)
     state = state_check(root)
     path = ".harness/packets/"+pid+".json"
     q = read(root,path)
+    design_paths=q.get("design_changes",[])
+    need(isinstance(design_paths,list) and all(isinstance(n,str) and any(path_matches(n,a) for a in q.get("allowed_paths",[])) for n in design_paths),"invalid packet design change scope")
+    p, req, groups, gates = readiness(root,design_paths)
     need(q.get("id")==pid and q.get("status")=="APPROVED" and q.get("approval_basis"), "packet not APPROVED")
     group = groups.get(q.get("group_id",pid))
     need(group and q.get("stage")==group["stage"] and group["status"] in (("APPROVED",) if execution else ("APPROVED","PUBLISHED","VISUAL_PENDING","BLOCKED")), "packet/roadmap mismatch")
@@ -292,6 +295,12 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     need(q.get("publication")==p["publication"], "publication policy mismatch")
     if group["visual_required"]:
         need(q.get("visual_scenarios"), "complete visual scenarios missing")
+    need(not design_paths or group["visual_required"],"master kit change requires visual acceptance")
+    components=q.get("components",[])
+    need(isinstance(components,list) and len(set(components))==len(components),"invalid component IDs")
+    if p["ui"]!="none":
+        known={c["id"] for c in read(root,".harness/design.json")["components"]}
+        need(set(components)<=known,"unknown approved component")
     approved = p["phase_paths"][q["stage"]]
     paths = q.get("allowed_paths")
     need(isinstance(paths,list) and paths, "packet allowed paths missing")

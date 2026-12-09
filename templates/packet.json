@@ -11,5 +11,7 @@
   "gate_ids": [],
   "file_checks": [],
   "visual_scenarios": [],
-  "publication": "AUTO_GIT"
+  "publication": "AUTO_GIT",
+  "components": [],
+  "design_changes": []
 }

@@ -35,24 +35,28 @@ def parse(body):
 
 
 def latest_record(comments):
-    records=[]
-    for comment in comments:
-        rec=parse(comment.get("body",""))
-        if rec:
-            rec["comment_id"]=comment.get("id")
-            records.append(rec)
-    if not records:
-        return None
     prev=None
-    seen=set()
-    for rec in records:
-        need(rec["i"] not in seen,"duplicate HH1 sequence")
-        if prev:
-            need(int(rec["i"])==int(prev["i"])+1 and rec.get("re")==prev["i"],"broken HH1 predecessor chain")
-        else:
-            need(int(rec["i"])==1 and rec.get("re")=="-","HH1 initial sequence invalid")
-        seen.add(rec["i"])
-        prev=rec
+    for comment in comments:
+        try:
+            rec=parse(comment.get("body",""))
+            if not rec:
+                continue
+            rec["comment_id"]=comment.get("id")
+            if prev and {k:v for k,v in rec.items() if k!="comment_id"}=={k:v for k,v in prev.items() if k!="comment_id"}:
+                continue
+            expected=int(prev["i"])+1 if prev else 1
+            predecessor=prev["i"] if prev else "-"
+            need(int(rec["i"])==expected and rec.get("re")==predecessor,"unexpected HH1 sequence/predecessor")
+            if prev and prev["kind"] in ("TASK","CORRECTION"):
+                need(rec["kind"] in ("RESULT","BLOCK") and rec["src"]=="OC" and rec["dst"]=="ARCH"
+                     and rec["id"]==prev["id"] and rec["base"]==prev["base"],
+                     "reply does not match pending task")
+            elif rec["kind"] in ("RESULT","BLOCK"):
+                raise Block("reply has no pending task")
+            prev=rec
+        except Block as exc:
+            import sys
+            print("HH1 ignored comment "+str(comment.get("id"))+": "+str(exc),file=sys.stderr)
     return prev
 
 
@@ -93,6 +97,12 @@ def live(root,actor,claim=False):
     if state.get("status")!="ACTIVE":
         return {"status":"NO_PENDING_HANDOFF","state":state.get("status")}
     state,comments=live_comments(root)
+    latest=latest_record(comments)
+    if actor=="OC" and latest and latest["dst"]=="OC" and latest["id"]==state["active_packet"] and latest["base"]!=head(root):
+        from .publication import recover
+        observed=recover(root,latest["id"],latest)
+        if observed["status"] in ("COMMITTED_LOCAL","PUBLISHED"):
+            return observed
     result=pending(comments,actor,state["active_packet"],head(root),state.get("last_consumed"))
     if claim and result["status"]=="PENDING":
         need(actor=="OC","only OC claims implementation")
@@ -105,6 +115,27 @@ def live(root,actor,claim=False):
         else:
             write(root,path,record)
     return result
+
+
+def dispatch_header(pid,base,previous=None):
+    need(ID.fullmatch(pid) and SHA.fullmatch(base),"invalid dispatch identity")
+    need(previous is None or (previous["dst"]=="ARCH" and previous["kind"] in ("RESULT","BLOCK","FEEDBACK","ACCEPT","VISUAL_PENDING")),
+         "previous directed task must be resolved before dispatch")
+    seq=str(int(previous["i"])+1).zfill(3) if previous else "001"
+    re_id=previous["i"] if previous else "-"
+    kind="CORRECTION" if previous else "TASK"
+    return f"HH1|i={seq}|src=ARCH|dst=OC|kind={kind}|re={re_id}|id={pid}|base={base}|ref=.harness/packets/{pid}.json"
+
+
+def emit_task(root,pid):
+    """Build the exact header; architect can use this or construct it via GitHub."""
+    from .project import packet
+    packet(root,pid,execution=False)
+    state,comments=live_comments(root)
+    previous=latest_record(comments)
+    if previous and previous["dst"]=="OC" and previous["id"]==pid and previous["base"]==head(root):
+        return {"status":"ALREADY_DISPATCHED","sequence":previous["i"]}
+    return {"status":"HEADER_READY","header":dispatch_header(pid,head(root),previous)}
 
 
 def header(task,kind,head_sha=None):

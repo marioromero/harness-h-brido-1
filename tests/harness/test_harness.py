@@ -501,6 +501,35 @@ class Fixture(unittest.TestCase):
         gate["timeout_s"]=1
         self.assertEqual(g.run_command(self.root,gate)[0],124)
 
+    def test_kit_change_allowed_only_for_visual_packet(self):
+        self.ready("web")
+        q=self.get("packets/F-001")
+        q["design_changes"]=["app/kit.css"]
+        q["components"]=["button"]
+        self.put("packets/F-001",q)
+        self.commit()
+        self.write_text("app/kit.css","new visual variant")
+        p.packet(self.root,"F-001")
+        with self.assertRaises(c.Block):
+            p.readiness(self.root)
+
+    def test_correction_limit_survives_new_packet(self):
+        self.ready()
+        for i in range(3):
+            proof.record_failure(self.root,"F-001",str(i),"QA")
+        with self.assertRaisesRegex(c.Block,"three technical failures"):
+            proof.verify(self.root,"F-001")
+
+    def test_hh1_bad_comment_does_not_poison_chain(self):
+        task=handoff.dispatch_header("F-001",SHA)
+        rows=[{"id":1,"body":task},{"id":2,"body":"HH1|bad"},
+              {"id":3,"body":task}]
+        rec=handoff.latest_record(rows)
+        reply=handoff.header(rec,"BLOCK")
+        rows.append({"id":4,"body":reply})
+        self.assertEqual(handoff.latest_record(rows)["i"],"002")
+        self.assertIn("i=003",handoff.dispatch_header("F-002",SHA,handoff.latest_record(rows)))
+
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")
         profile,packet,registry=p.packet(self.root,"F-001")

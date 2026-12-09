@@ -118,8 +118,29 @@ def reused_valid(root,pid,report,rt,ttl):
                  "original build proof no longer valid")
 
 
+def correction_count(root,pid):
+    state=read(root,".harness/state.json")
+    issue=state["issue"]
+    path=".harness/.run/corrections/"+str(issue)+".json"
+    data=load_optional(root,path) or {"failures":[]}
+    return path,data
+
+
+def record_failure(root,pid,run,kind):
+    path,data=correction_count(root,pid)
+    key=pid+":"+run+":"+kind
+    if key not in data["failures"]:
+        data["failures"].append(key)
+        write(root,path,data)
+    count=len(data["failures"])
+    print(f"TECHNICAL_FAILURES {count}/3"+(" BLOCK: architect reconciliation required" if count>=3 else ""))
+    return count
+
+
 def verify(root,pid,reuse=False):
     p,q,gates=packet(root,pid)
+    _,budget=correction_count(root,pid)
+    need(len(budget["failures"])<3,"three technical failures recorded; architect must reconcile before further retries")
     plan=plan_for_packet(root,p,q,gates)
     before=fingerprint(root,pid)
     manifest=scope(root,pid,q)
@@ -232,6 +253,8 @@ def verify(root,pid,reuse=False):
         proof["report_sha256"]=hash_file(original)
     if reusable or new_proofs:
         write(root,cache_path,dict(reusable,**new_proofs))
+    if verdict=="GATES_FAIL":
+        record_failure(root,pid,run_id,"GATES")
     print(verdict+" "+run_id+" fingerprint="+before["digest"])
     return report
 
@@ -278,6 +301,8 @@ def bind_review(root,pid,response):
     need(hash_file(root/report_path(pid,report["run"]))==digest,"original verification report changed")
     review=dict(response,independent=True,candidate_digest=report["candidate"]["digest"],verify_sha256=digest)
     write(root,local(pid,"review.json"),review)
+    if review["verdict"]=="CHANGES_REQUIRED":
+        record_failure(root,pid,report["run"],"QA")
     return {"status":review["verdict"],"packet":pid,"run":report["run"]}
 
 

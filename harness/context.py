@@ -67,7 +67,8 @@ def route(root, actor="ARCH", since=None):
             result["stage"]=q.get("stage")
             if q.get("stage")=="FRONTEND" or q.get("visual_scenarios"):
                 docs.append("docs/harness/FRONTEND-EXECUTION.md")
-                result["component_index"]=".harness/design.json"
+                result["components"]=q.get("components",[])
+                result["design_changes"]=q.get("design_changes",[])
         result["live_handoff"]="Check live HH1 issue and latest directed message before any execution."
     docs=list(dict.fromkeys(docs))
     changed=set(docs)
