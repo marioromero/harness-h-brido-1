@@ -169,7 +169,8 @@ def post(root,pid,kind,body,*,observed=None,checked=None):
     sha=None
     if kind=="RESULT":
         observed=observed or publication.recover(root,pid,task)
-        need(observed.get("status")=="PUBLISHED","exact reviewed commit not published")
+        need(observed.get("status")=="PUBLISHED" and observed.get("base")==task["base"],"exact reviewed task commit not published")
+        need(publication.remote_head(root,observed["branch"])==observed["head"],"publication branch advanced before RESULT; reconcile")
         sha=observed["head"]
         checked=checked or ci.check(root,sha,observed["branch"],"pull_request" if p["publication"]=="PR" else "push")
         need(checked["sha"]==sha and checked["branch"]==observed["branch"],"CI evidence identity mismatch")

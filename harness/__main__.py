@@ -39,7 +39,7 @@ def status(root):
             "verified_total":sum(r.get("status")=="VERIFIED" for r in rows),"groups_total":len(rows),"retired_groups":retired}
 
 
-def project_ci(root):
+def project_ci(root,packet_specific=None):
     p=profile(root)
     registry=gates.registry(root,p)
     state=read(root,".harness/state.json")
@@ -53,7 +53,12 @@ def project_ci(root):
         phase="FRONTEND" if p["ui"]!="none" else "BACKEND"
     elif phase=="COMPLETE":
         phase=max((r["stage"] for r in groups),key=PHASES.index)
-    if state.get("active_packet"):
+    if packet_specific is None:
+        # Acceptance checks belong to actual published candidate, not a
+        # stack/config setup commit that dispatches future work.
+        pid=state.get("active_packet")
+        packet_specific=bool(pid and (root/"docs/work/evidence"/pid/"VERIFY.json").is_file())
+    if state.get("active_packet") and packet_specific:
         p,q,registry=project.packet(root,state["active_packet"],execution=False,allow_inactive=True)
         plan=[x for x in gates.plan_for_packet(root,p,q,registry) if x["kind"]=="file_check"] + gates.applicable(registry,p,q["regression_phase"],q.get("gate_ids",[]),ci=True)
         need(len({g["id"] for g in plan})==len(plan),"duplicate CI gate")

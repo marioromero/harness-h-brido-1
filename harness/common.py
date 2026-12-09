@@ -268,6 +268,7 @@ def profile(root):
     need(p.get("ui") in ("none","web","native") and type(p.get("database")) is bool, "project platform incomplete")
     need(str(p.get("opencode_major")) in supported_opencode(root), "unsupported OpenCode configuration; review an adapter for the installed major")
     need(p.get("publication") in ("AUTO_GIT","PR"), "publication policy must be AUTO_GIT or PR; OWNER_GATE was never implemented")
+    need(p.get("python_command",["python"]) in (["python"],["python3"],["py","-3"]),"choose actual Python invocation during onboarding")
     workflows=p.get("ci",{}).get("workflows")
     need(isinstance(workflows,list) and {"harness.yml","project-ci.yml"}<=set(workflows) and
          len(set(workflows))==len(workflows) and all(isinstance(x,str) and re.fullmatch(r"[A-Za-z0-9_-]+\.ya?ml",x) for x in workflows), "CI workflows missing or invalid")

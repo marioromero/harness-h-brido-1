@@ -457,7 +457,7 @@ class Fixture(unittest.TestCase):
                            "literals":["not present"],"mandatory":True}]
         self.put("packets/F-001",q)
         with contextlib.redirect_stdout(io.StringIO()) as output:
-            self.assertEqual(project_ci(self.root),1)
+            self.assertEqual(project_ci(self.root,packet_specific=True),1)
         self.assertIn("G-EXTRA FAIL",output.getvalue())
         self.assertIn("G-TEST NOT_RUN",output.getvalue())
 
@@ -688,6 +688,106 @@ class Fixture(unittest.TestCase):
         self.assertEqual(second["pr"],first["pr"])
         self.assertEqual(publication.remote_head(self.root,"main"),base)
         self.assertEqual(publication.remote_head(self.root,"hh/f-001"),second["head"])
+
+    def test_config_dispatch_full_baseline_not_future_file_check(self):
+        from harness.__main__ import project_ci
+        self.ready()
+        q=self.get("packets/F-001")
+        q["file_checks"]=[{"id":"G-FUTURE","path":"app/new.astro","operation":"exists","mandatory":True}]
+        self.put("packets/F-001",q)
+        self.commit()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(project_ci(self.root),0)
+            self.assertEqual(project_ci(self.root,packet_specific=True),1)
+
+    def test_merge_reuse_requires_equal_tree_and_original_full_execution(self):
+        self.ready()
+        profile=self.get("project")
+        profile["publication"]="PR"
+        profile["ci"]["reuse_pr_merge"]=True
+        self.put("project",profile)
+        self.commit()
+        self.git("branch","-M","main")
+        base=c.head(self.root)
+        self.git("switch","-c","hh/f-001")
+        self.write_text("app/model.py","value = 20\n")
+        self.commit()
+        candidate=c.head(self.root)
+        self.git("switch","main")
+        self.git("merge","--no-ff","hh/f-001","-m","exact tree merge")
+        merged=c.head(self.root)
+        def api(*args):
+            endpoint=args[-1]
+            if "/commits/" in endpoint:
+                return [{"merged_at":"2026-12-09T00:00:00Z","merge_commit_sha":merged,
+                         "head":{"sha":candidate,"ref":"hh/f-001","repo":{"full_name":"example/product"}},
+                         "base":{"ref":"main"}}]
+            if "/workflows/" in endpoint:
+                return {"workflow_runs":[{"id":7,"head_sha":candidate,"head_branch":"hh/f-001","event":"pull_request",
+                    "path":".github/workflows/project-ci.yml","status":"completed","conclusion":"success"}]}
+            return {"jobs":[{"name":"Full project gates","conclusion":"success",
+                     "steps":[{"name":"Execute full project gate plan","conclusion":"success"}]}]}
+        with mock.patch.object(ci,"gh_json",side_effect=api):
+            result=ci.merge_source(self.root,profile,merged,"push","refs/heads/main")
+            self.assertEqual(result["run"],7)
+            self.assertIsNone(ci.merge_source(self.root,profile,merged,"pull_request","refs/heads/main"))
+        def skipped(*args):
+            if "/jobs?" in args[-1]:
+                return {"jobs":[{"name":"Full project gates","conclusion":"success",
+                        "steps":[{"name":"Execute full project gate plan","conclusion":"skipped"}]}]}
+            return api(*args)
+        with mock.patch.object(ci,"gh_json",side_effect=skipped):
+            self.assertIsNone(ci.merge_source(self.root,profile,merged,"push","refs/heads/main"))
+
+    def test_delivery_pending_and_duplicate_without_reimplementation(self):
+        from harness import delivery
+        self.ready()
+        base=c.head(self.root)
+        task={"id":1,"body":handoff.dispatch_header("F-001",base)}
+        observed={"status":"PUBLISHED","head":"b"*40,"base":base,"branch":"main","ci_event":"push"}
+        checked={"sha":"b"*40,"branch":"main","status":"PENDING"}
+        with mock.patch.object(handoff,"live_comments",return_value=(self.get("state"),[task])), \
+             mock.patch.object(publication,"publish",return_value=observed), \
+             mock.patch.object(ci,"wait",return_value=checked):
+            self.assertEqual(delivery.deliver(self.root,"F-001","preview")["status"],"CI_PENDING")
+        result={"id":2,"body":handoff.header(handoff.parse(task["body"]),"RESULT","b"*40)}
+        with mock.patch.object(handoff,"live_comments",return_value=(self.get("state"),[task,result])), \
+             mock.patch.object(publication,"publish") as publication_call:
+            self.assertEqual(delivery.deliver(self.root,"F-001","preview")["status"],"ALREADY_POSTED")
+            publication_call.assert_not_called()
+
+    def test_control_proof_is_not_product_proof(self):
+        self.ready()
+        sha=c.head(self.root)
+        def api(*args):
+            endpoint=args[-1]
+            if "/workflows/" in endpoint:
+                workflow=endpoint.split("/workflows/")[1].split("/runs?")[0]
+                return {"workflow_runs":[{"id":1 if workflow=="harness.yml" else 2,
+                    "head_sha":sha,"head_branch":"main","event":"push","path":".github/workflows/"+workflow,
+                    "status":"completed","conclusion":"success"}]}
+            if "/runs/1/" in endpoint:
+                return {"jobs":[{"name":"Validate project contracts","conclusion":"success",
+                                 "steps":[{"name":"Validate project contracts","conclusion":"success"}]}]}
+            return {"jobs":[{"name":"Full project gates","conclusion":"success","steps":[
+                {"name":"Classify product changes","conclusion":"success"},
+                {"name":"Validate control transition","conclusion":"success"},
+                {"name":"Execute full project gate plan","conclusion":"skipped"}]}]}
+        with mock.patch.object(ci,"gh_json",side_effect=api):
+            self.assertEqual(ci.check(self.root,sha)["status"],"FAILURE")
+            self.assertEqual(ci.check(self.root,sha,allow_control=True)["status"],"SUCCESS")
+
+    def test_gate_timeout_terminates_child_process(self):
+        import time
+        self.ready()
+        marker=self.root/"child-finished"
+        code="import time; from pathlib import Path; time.sleep(2); Path("+repr(str(marker))+").write_text('orphan')"
+        parent="import subprocess,sys,time; subprocess.Popen([sys.executable,'-c',"+repr(code)+"]); time.sleep(20)"
+        gate=self.gate(argv=[sys.executable,"-c",parent])
+        gate["timeout_s"]=1
+        self.assertEqual(g.run_command(self.root,gate)[0],124)
+        time.sleep(2.5)
+        self.assertFalse(marker.exists(),"timed-out gate left a running descendant")
 
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")

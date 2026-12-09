@@ -35,6 +35,12 @@ def doctor(root):
             results[name]={"status":"FAIL","observed":"unavailable"}
     results["python"]={"status":"PASS" if sys.version_info>=(3,11) else "FAIL",
                        "observed":".".join(map(str,sys.version_info[:3]))}
+    invocation=p.get("python_command",["python"])
+    try:
+        results["python_command"]=probe([*invocation,"--version"],r"Python 3\.(?:1[1-9]|[2-9][0-9])\.[0-9]+",root)
+    except (OSError,Block,ValueError,subprocess.SubprocessError):
+        results["python_command"]={"status":"FAIL","observed":"configured invocation unavailable"}
+    results["python_command"]["invocation"]=invocation
     oc=results["opencode"].get("observed")
     if results["opencode"]["status"]=="PASS" and int(oc.split(".")[0])!=p["opencode_major"]:
         results["opencode"]["status"]="FAIL"
