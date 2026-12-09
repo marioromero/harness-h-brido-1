@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -25,6 +26,7 @@ def adapter_env(g, environ=None):
     environ=os.environ if environ is None else environ
     keys=BASE_ENV | set(g.get("inherit_env",[]))
     env={k:v for k,v in environ.items() if k.upper() in keys}
+    env.setdefault("CI","true")
     env.update(g.get("env",{}))
     return env
 
@@ -113,14 +115,6 @@ def typed_check(value):
     need(set(value)<=allowed and ID.fullmatch(value.get("id","")) and not value["id"].startswith("HH-"),
          "invalid typed check fields")
     path = relative_path(value.get("path"))
-    parts = path.split("/")
-    need(not any(p.startswith(".") for p in parts) and not any(p.lower().split(".")[0] in
-         {"secret","secrets","credential","credentials","node_modules","vendor"} for p in parts),
-         "file check must target visible source")
-    need(Path(path).suffix.lower() in {".php",".py",".rb",".go",".rs",".java",".kt",".cs",".c",".h",".cpp",
-         ".js",".jsx",".ts",".tsx",".vue",".svelte",".html",".css",".scss",".md",".json",".xml",".yaml",".yml",
-         ".toml",".sql",".txt",".swift",".dart",".svg",".sh",".ps1",".gradle",".properties",".proto",".graphql"},
-         "unrecognized source file suffix")
     op = value.get("operation")
     need(op in ("exists","absent","contains","not_contains") and value.get("mandatory") is True,
          "invalid file check operation or optional acceptance")
@@ -159,9 +153,26 @@ def file_check(root,g):
         data = stream.read(2*1024*1024+1)
     if len(data)>2*1024*1024:
         return False
+    if b"\x00" in data:
+        return False
     text = data.decode("utf-8-sig").replace("\r\n","\n")
     matches = [x.replace("\r\n","\n") in text for x in g["literals"]]
     return all(matches) if op=="contains" else not any(matches)
+
+
+def terminate_tree(proc):
+    if os.name=="nt":
+        subprocess.run(["taskkill","/PID",str(proc.pid),"/T","/F"],
+                       stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                       timeout=20,check=False)
+    else:
+        try:
+            os.killpg(proc.pid,signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    if proc.poll() is None:
+        proc.kill()
+    proc.wait(timeout=20)
 
 
 def run_command(root,g):
@@ -178,22 +189,30 @@ def run_command(root,g):
     # never originate from harness config. No shell strings from packets.
     try:
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-            result = subprocess.run(argv,cwd=cwd,env=env,stdout=out,stderr=err,
-                                    timeout=g["timeout_s"],check=False)
-            # Never copy raw output into Git evidence. Only bounded, redacted
-            # local diagnostic tail for actual failed commands.
-            tail = ""
-            if result.returncode:
+            proc=subprocess.Popen(argv,cwd=cwd,env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=err,
+                                  start_new_session=os.name!="nt",
+                                  creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name=="nt" else 0)
+            timed_out=False
+            try:
+                code=proc.wait(timeout=g["timeout_s"])
+            except subprocess.TimeoutExpired:
+                timed_out=True
+                terminate_tree(proc)
+                code=124
+            except KeyboardInterrupt:
+                terminate_tree(proc)
+                raise
+            tail=""
+            if code:
                 parts=[]
-                for f in (out,err):
-                    f.seek(max(0,f.tell()-3000))
-                    parts.append(f.read(3000).decode("utf-8","replace"))
-                tail = "\n".join(parts)
-                tail = re.sub(r"(?im)^.*(?:password|secret|token|api[_-]?key|authorization|credential|\.env).*$",
-                              "[redacted sensitive line]",tail)
-            return result.returncode,time.monotonic()-start,tail
-    except subprocess.TimeoutExpired:
-        return 124,time.monotonic()-start,"command timed out"
+                for stream in (out,err):
+                    stream.seek(0,os.SEEK_END)
+                    stream.seek(max(0,stream.tell()-3000))
+                    parts.append(stream.read(3000).decode("utf-8","replace"))
+                tail=redact("\n".join(parts))
+                if timed_out:
+                    tail="command timed out\n"+tail
+            return code,time.monotonic()-start,tail
     except OSError:
         return 127,time.monotonic()-start,"approved executable unavailable"
 

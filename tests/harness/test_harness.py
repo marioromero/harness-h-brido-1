@@ -271,7 +271,7 @@ class Fixture(unittest.TestCase):
     def test_adapter_does_not_inherit_application_environment(self):
         env={"PATH":"toolchain","DATABASE_URL":"production-marker","APP_ENV":"production","JAVA_HOME":"sdk"}
         actual=g.adapter_env({"inherit_env":["JAVA_HOME"],"env":{"APP_ENV":"testing"}},env)
-        self.assertEqual(actual,{"PATH":"toolchain","JAVA_HOME":"sdk","APP_ENV":"testing"})
+        self.assertEqual(actual,{"PATH":"toolchain","JAVA_HOME":"sdk","APP_ENV":"testing","CI":"true"})
 
     def test_generated_output_diagnostic_and_disabled_reuse(self):
         self.ready()
@@ -467,6 +467,39 @@ class Fixture(unittest.TestCase):
         p.init(self.root,name="New",repository="example/new-project",branch="main",ui="none",
                database=False,opencode_major=2,owner_language="en")
         self.assertEqual(self.get("project")["owner_language"],"en")
+
+    def test_control_dispatch_is_not_product_ci(self):
+        self.ready()
+        base=c.head(self.root)
+        packet=self.get("packets/F-001")
+        packet["file_checks"]=[{"id":"G-NEW","path":"app/future.astro","operation":"exists","mandatory":True}]
+        self.put("packets/F-001",packet)
+        self.commit()
+        self.assertTrue(ci.control_only(self.root,base,"push"))
+        self.assertFalse(ci.control_only(self.root,base,"workflow_dispatch"))
+        base=c.head(self.root)
+        self.write_text("app/future.astro","created")
+        self.commit()
+        self.assertFalse(ci.control_only(self.root,base,"push"))
+        base=c.head(self.root)
+        profile=self.get("project")
+        profile["toolchain_env"]=["TZ"]
+        self.put("project",profile)
+        self.commit()
+        self.assertFalse(ci.control_only(self.root,base,"push"))
+
+    def test_gate_diagnostics_and_timeout(self):
+        self.ready()
+        gate=self.gate(argv=[sys.executable,"-c","import sys; print('SyntaxError: Unexpected token'); sys.exit(1)"])
+        code,_,tail=g.run_command(self.root,gate)
+        self.assertEqual(code,1)
+        self.assertIn("Unexpected token",tail)
+        self.assertEqual(c.diagnostic("https://user:pass@example.com/x"),"https://[redacted]@example.com/x")
+        gate["argv"]=[sys.executable,"-c","import sys; assert sys.stdin.read() == ''"]
+        self.assertEqual(g.run_command(self.root,gate)[0],0)
+        gate["argv"]=[sys.executable,"-c","import time; time.sleep(10)"]
+        gate["timeout_s"]=1
+        self.assertEqual(g.run_command(self.root,gate)[0],124)
 
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")

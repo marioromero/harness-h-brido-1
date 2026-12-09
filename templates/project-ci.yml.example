@@ -16,9 +16,20 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.11'
-      # INSERT approved stack runtime setup, locked dependency install, synthetic test env.
+      - name: Classify product changes
+        id: mode
+        env:
+          HH_BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python -m harness product-mode
+      - name: Validate control transition
+        if: ${{ steps.mode.outputs.mode == 'CONTROL_ONLY' }}
+        run: python -m harness validate
+      # INSERT stack setup/install steps; each must use:
+      # if: ${{ steps.mode.outputs.mode != 'CONTROL_ONLY' }}
       - name: Execute full project gate plan
+        if: ${{ steps.mode.outputs.mode != 'CONTROL_ONLY' }}
         run: python -m harness ci

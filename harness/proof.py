@@ -185,6 +185,8 @@ def verify(root,pid,reuse=False):
         rows.append(row)
         if tail:
             diagnostics[gid]=tail
+            if row["status"]=="FAIL":
+                print(tail[-6000:],flush=True)
         print(f"{gid} {row['status']} {row['seconds']}s",flush=True)
         if g["mandatory"] and row["status"]!="PASS":
             blocked=gid
@@ -223,7 +225,9 @@ def verify(root,pid,reuse=False):
     original=write(root,report_path(pid,run_id),report)
     write(root,latest,report)
     if diagnostics:
-        write(root,local(pid,"diagnostics-"+run_id+".json"),diagnostics)
+        path=local(pid,"diagnostics-"+run_id+".json")
+        write(root,path,diagnostics)
+        print("Diagnostics: "+path)
     for proof in new_proofs.values():
         proof["report_sha256"]=hash_file(original)
     if reusable or new_proofs:

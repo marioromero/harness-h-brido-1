@@ -58,11 +58,15 @@ def hash_file(path: Path):
     return h.hexdigest()
 
 
-def diagnostic(raw, limit=300):
+def redact(raw):
     text=raw.decode("utf-8","replace") if isinstance(raw,bytes) else str(raw)
-    text=re.sub(r"(?im)^.*(?:password|secret|token|authorization|credential|api[_-]?key).*$","[redacted]",text)
-    text=re.sub(r"(https?://)[^/\s@]+@","\1[redacted]@",text)
-    return " ".join(text.split())[:limit]
+    text=re.sub(r"(?i)\b(password|secret|token|authorization|credential|api[_-]?key)\s*[:=]\s*[^\r\n]+",
+                r"\1=[redacted]",text)
+    return re.sub(r"(https?://)[^/\s@]+@",r"\1[redacted]@",text)
+
+
+def diagnostic(raw, limit=300):
+    return " ".join(redact(raw).split())[:limit]
 
 
 def supported_opencode(root):

@@ -87,7 +87,7 @@ def main(argv=None,root=None):
     i.add_argument("--database",choices=("yes","no"),required=True)
     i.add_argument("--opencode-major",type=int,required=True)
     i.add_argument("--owner-language",default="es-CL")
-    for cmd in ("status","doctor","ready","sync","ci","impact","validate","design-prompt","baseline-clean","core-impact"):
+    for cmd in ("status","doctor","ready","sync","ci","impact","validate","design-prompt","baseline-clean","core-impact","product-mode"):
         sub.add_parser(cmd)
     ctx=sub.add_parser("context")
     ctx.add_argument("--actor",choices=("ARCH","OC"),default="ARCH")
@@ -105,6 +105,7 @@ def main(argv=None,root=None):
         x.add_argument("sha")
         x.add_argument("--branch")
         x.add_argument("--event",choices=("push","pull_request"),default="push")
+        x.add_argument("--allow-control",action="store_true",help="Dispatch/transition only; never product acceptance")
         if name=="ci-wait":
             x.add_argument("--timeout",type=int,default=600)
     post_parser=sub.add_parser("post")
@@ -164,10 +165,12 @@ def main(argv=None,root=None):
             emit(sync(root))
         elif action=="handoff":
             emit(live(root,args.actor,args.claim))
+        elif action=="product-mode":
+            return ci.product_mode(root)
         elif action=="core-impact":
             return ci.classify(root)
         elif action in ("ci-check","ci-wait"):
-            observed=ci.check(root,args.sha,args.branch,args.event) if action=="ci-check" else ci.wait(root,args.sha,args.branch,args.event,args.timeout)
+            observed=ci.check(root,args.sha,args.branch,args.event,args.allow_control) if action=="ci-check" else ci.wait(root,args.sha,args.branch,args.event,args.timeout,args.allow_control)
             emit(observed)
             return 0 if observed["status"]=="SUCCESS" else 2 if observed["status"]=="PENDING" else 1
         elif action=="post":

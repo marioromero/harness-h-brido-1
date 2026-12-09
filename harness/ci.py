@@ -39,6 +39,51 @@ def classify(root):
     return 0
 
 
+CONTROL_PATHS=(".harness/state.json",".harness/requirements.json",".harness/roadmap.json",
+               ".harness/decisions.json",".harness/requirements/",".harness/groups/",
+               ".harness/decisions/",".harness/packets/","docs/work/","docs/project/")
+
+
+def control_only(root,before,event):
+    if event not in ("push","pull_request") or not SHA.fullmatch(before) or before=="0"*40:
+        return False
+    try:
+        git(root,"cat-file","-e",before+"^{commit}")
+        old=json.loads(git(root,"show",before+":.harness/state.json"))
+        new=read(root,".harness/state.json")
+        # Initial baseline and transition out of onboarding always run product.
+        if "ONBOARDING" in (old["phase"],new["phase"]):
+            return False
+        raw=git(root,"diff","--raw","-z","--no-renames",before,head(root),"--").split(b"\x00")
+        if raw.pop()!=b"" or not raw or len(raw)%2:
+            return False
+        for i in range(0,len(raw),2):
+            meta=raw[i].decode("ascii").split()
+            name=os.fsdecode(raw[i+1])
+            if len(meta)!=5 or meta[0] not in (":100644",":000000") or meta[1]!="100644" or meta[4] not in ("A","M"):
+                return False
+            if not any(path_matches(name,p) for p in CONTROL_PATHS):
+                return False
+            # Publication evidence is not an administrative transition.
+            if re.search(r"/(?:VERIFY|REVIEW|ORIGINAL-[0-9a-f]+)\.json$",name):
+                return False
+        return True
+    except (Block,OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
+        return False
+
+
+def product_mode(root):
+    mode="CONTROL_ONLY" if control_only(root,os.environ.get("HH_BEFORE",""),os.environ.get("GITHUB_EVENT_NAME","")) else "FULL"
+    if mode=="CONTROL_ONLY":
+        from .project import validate
+        validate(root)
+    print(mode)
+    if os.environ.get("GITHUB_OUTPUT"):
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a",encoding="utf-8") as stream:
+            stream.write("mode="+mode+"\n")
+    return 0
+
+
 def select_run(runs,sha,branch,event,workflow):
     exact=[r for r in runs if r.get("head_sha")==sha and r.get("head_branch")==branch
            and r.get("event")==event and r.get("path","").split("@",1)[0]==".github/workflows/"+workflow]
@@ -52,6 +97,8 @@ def job_proof(root,p,workflow,run,jobs,sha,branch,event):
         expected=p.get("ci",{}).get("impact",{}).get("jobs",{"Full project gates":["Execute full project gate plan"]})
         if full_jobs(jobs,expected):
             return "EXECUTED"
+        if full_jobs(jobs,{"Full project gates":["Classify product changes","Validate control transition"]}):
+            return "CONTROL_ONLY"
         # Only the reviewed opt-in impact path can explain a skipped product
         # gate; reconstruct the original fully executed parent proof.
         policy=p.get("ci",{}).get("impact",{})
@@ -68,7 +115,7 @@ def job_proof(root,p,workflow,run,jobs,sha,branch,event):
     return "EXECUTED" if full_jobs(jobs,required) else None
 
 
-def check(root,sha,branch=None,event="push"):
+def check(root,sha,branch=None,event="push",allow_control=False):
     p=profile(root)
     branch=branch or p["branch"]
     need(isinstance(sha,str) and SHA.fullmatch(sha),"exact CI SHA required")
@@ -90,6 +137,8 @@ def check(root,sha,branch=None,event="push"):
         else:
             jobs=gh_json("api",f"repos/{p['repository']}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100").get("jobs",[])
             basis=job_proof(root,p,workflow,run,jobs,sha,branch,event)
+            if basis=="CONTROL_ONLY" and not allow_control:
+                basis=None
             row["status"]="SUCCESS" if basis else "PROOF_MISSING"
             if basis:
                 row["basis"]=basis
@@ -100,11 +149,11 @@ def check(root,sha,branch=None,event="push"):
     return result
 
 
-def wait(root,sha,branch,event,timeout=600):
+def wait(root,sha,branch,event,timeout=600,allow_control=False):
     need(type(timeout) is int and 0<=timeout<=1800,"CI wait timeout must be 0–1800 seconds")
     deadline=time.monotonic()+timeout
     while True:
-        observed=check(root,sha,branch,event)
+        observed=check(root,sha,branch,event,allow_control)
         if observed["status"]!="PENDING" or time.monotonic()>=deadline:
             return observed
         time.sleep(min(15,max(0,deadline-time.monotonic())))
