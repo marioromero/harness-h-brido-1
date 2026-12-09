@@ -62,7 +62,10 @@
           "python3 -m harness publish *": "deny",
           "python3 -m harness stage-publication *": "deny",
           "py -3 -m harness publish *": "deny",
-          "py -3 -m harness stage-publication *": "deny"
+          "py -3 -m harness stage-publication *": "deny",
+          "python -m harness deliver *": "deny",
+          "python3 -m harness deliver *": "deny",
+          "py -3 -m harness deliver *": "deny"
         },
         "task": {
           "*": "deny"
@@ -97,7 +100,6 @@
           "*": "deny",
           "hh-implementer": "allow",
           "hh-reviewer": "allow",
-          "hh-publisher": "allow",
           "hh-explorer": "allow"
         }
       }
@@ -155,14 +157,6 @@
           "python3 -m harness context*": "allow",
           "py -3 -m harness context*": "allow"
         },
-        "task": {
-          "*": "deny"
-        }
-      }
-    },
-    "hh-publisher": {
-      "permission": {
-        "edit": "deny",
         "task": {
           "*": "deny"
         }

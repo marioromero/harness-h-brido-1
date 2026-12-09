@@ -1,6 +1,6 @@
 ---
 name: hh-quality
-description: Efficient deterministic QA and publication evidence
+description: Resolve the relevant gate or proof without repeating successful work.
 ---
 
-Read QUALITY.md for selected gate/proof behavior. Use targeted implementation tests, full final applicable suite, independent QA, exact tree, exact CI. No redundant runs.
+Use EXECUTION.md, proof and targeted diagnostics. Read QUALITY.md only for setup, policy changes or proof incidents.

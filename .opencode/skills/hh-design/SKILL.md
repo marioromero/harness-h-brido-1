@@ -1,6 +1,6 @@
 ---
 name: hh-design
-description: Use master UI kit and mock adapter boundaries
+description: Apply the approved component kit to an active UI packet.
 ---
 
-Read DESIGN-AND-FRONT-FIRST.md and only relevant .harness/design.json entries. Reuse components/tokens; no unapproved styling, backend access or invented acceptance.
+Use FRONTEND-EXECUTION.md and only packet component IDs; onboarding/Figma docs only for design preparation or a material brand change.

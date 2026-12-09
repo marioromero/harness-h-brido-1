@@ -155,7 +155,7 @@ def header(task,kind,head_sha=None):
     return line
 
 
-def post(root,pid,kind,body):
+def post(root,pid,kind,body,*,observed=None,checked=None):
     """Reply once to the current task. Actual result evidence is checked first."""
     from . import publication, ci
     p=profile(root)
@@ -168,10 +168,11 @@ def post(root,pid,kind,body):
     need(state.get("status")=="ACTIVE","packet is not executable")
     sha=None
     if kind=="RESULT":
-        observed=publication.recover(root,pid,task)
+        observed=observed or publication.recover(root,pid,task)
         need(observed.get("status")=="PUBLISHED","exact reviewed commit not published")
         sha=observed["head"]
-        checked=ci.check(root,sha,observed["branch"],"pull_request" if p["publication"]=="PR" else "push")
+        checked=checked or ci.check(root,sha,observed["branch"],"pull_request" if p["publication"]=="PR" else "push")
+        need(checked["sha"]==sha and checked["branch"]==observed["branch"],"CI evidence identity mismatch")
         need(checked["status"]=="SUCCESS","exact CI not successful: "+checked["status"])
         body="GATES_PASS; QA APPROVED; CI SUCCESS\n"+json.dumps(checked,ensure_ascii=False)+"\n"+json.dumps(observed,ensure_ascii=False)+"\n"+body
     need(isinstance(body,str) and len(body)<=10000 and not any(x.startswith("HH1|") for x in body.splitlines()),

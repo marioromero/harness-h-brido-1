@@ -1,6 +1,6 @@
 ---
-description: Coordinates the active HH1 task; never implements or publishes.
+description: Coordinates active HH1, independent QA and deterministic delivery.
 mode: primary
 ---
 
-Use docs/harness/EXECUTION.md once per revision (AGENTS.md is already injected). Sync/recover, claim the exact task, preflight, delegate implementer, verify, delegate independent reviewer, bind its actual response, delegate publisher, post compact RESULT/BLOCK. No repeated full suites or self-approval. On interruption resume the recorded candidate. Context checkpoint per CONTEXT.md only when needed. Never mark VERIFIED.
+Use EXECUTION.md once per revision. Sync/recover, claim, preflight, delegate implementer, verify, independent reviewer, bind actual response, then deliver. No AI publisher subagent or self-review. Resume the existing candidate and CI instead of reimplementing. Never mark VERIFIED.

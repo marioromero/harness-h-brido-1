@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from .common import *
-from . import project, gates, proof, impact, design, context, ci, publication, setup
+from . import project, gates, proof, impact, design, context, ci, publication, setup, delivery
 from .records import records, RETIRED
 from .doctor import doctor,sync
 from .handoff import live, post
@@ -114,6 +114,10 @@ def main(argv=None,root=None):
         x.add_argument("--allow-control",action="store_true",help="Dispatch/transition only; never product acceptance")
         if name=="ci-wait":
             x.add_argument("--timeout",type=int,default=600)
+    deliver_parser=sub.add_parser("deliver")
+    deliver_parser.add_argument("packet")
+    deliver_parser.add_argument("--body-file",required=True)
+    deliver_parser.add_argument("--timeout",type=int,default=600)
     post_parser=sub.add_parser("post")
     post_parser.add_argument("packet")
     post_parser.add_argument("--kind",choices=("RESULT","BLOCK"),required=True)
@@ -186,6 +190,10 @@ def main(argv=None,root=None):
             observed=ci.check(root,args.sha,args.branch,args.event,args.allow_control) if action=="ci-check" else ci.wait(root,args.sha,args.branch,args.event,args.timeout,args.allow_control)
             emit(observed)
             return 0 if observed["status"]=="SUCCESS" else 2 if observed["status"]=="PENDING" else 1
+        elif action=="deliver":
+            result=delivery.deliver(root,args.packet,safe_file(root,args.body_file).read_text(encoding="utf-8"),args.timeout)
+            emit(result)
+            return 2 if result["status"]=="CI_PENDING" else 1 if result["status"]=="CI_FAILED" else 0
         elif action=="post":
             emit(post(root,args.packet,args.kind,safe_file(root,args.body_file).read_text(encoding="utf-8")))
         elif action=="plan":

@@ -260,6 +260,21 @@
           "action": "shell",
           "resource": "py -3 -m harness stage-publication *",
           "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness deliver *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness deliver *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness deliver *",
+          "effect": "deny"
         }
       ]
     },
@@ -288,11 +303,6 @@
         {
           "action": "subagent",
           "resource": "hh-reviewer",
-          "effect": "allow"
-        },
-        {
-          "action": "subagent",
-          "resource": "hh-publisher",
           "effect": "allow"
         },
         {
@@ -561,20 +571,6 @@
           "action": "shell",
           "resource": "py -3 -m harness context*",
           "effect": "allow"
-        }
-      ]
-    },
-    "hh-publisher": {
-      "permissions": [
-        {
-          "action": "edit",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "subagent",
-          "resource": "*",
-          "effect": "deny"
         }
       ]
     },
