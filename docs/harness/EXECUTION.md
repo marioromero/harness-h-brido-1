@@ -2,7 +2,7 @@
 
 Use the project-selected OpenCode major configuration. Role instructions are in .opencode/agents; no provider/model is mandated. Do not call /init (can overwrite contract). If version/config/delegation differs, report during onboarding and correct with architect approval. Do not blindly apply permission configs for a different major.
 
-On exact OK: resolve GitHub repo, live active HH1 and packet, consume only directed TASK/CORRECTION. Run safe sync once (python -m harness sync) unless explicitly READ_ONLY setup/diagnostic; dirty/conflict means BLOCK, no stash/reset/force. Run readiness/packet validation. Read required acceptance IDs and relevant component index entries, not whole historical docs. If no valid task, no implementation.
+On exact OK: resolve GitHub repo, live active HH1 and packet, consume only directed TASK/CORRECTION. Read live issue and directed actor first. Run safe sync once (python -m harness sync) unless explicitly READ_ONLY setup/diagnostic; dirty/conflict means BLOCK, no stash/reset/force. Run python -m harness handoff --actor OC after sync to validate live TASK/base and consume only PENDING. Run readiness/packet validation. Read required acceptance IDs and relevant component index entries, not whole historical docs. If no valid task, no implementation.
 
 Orchestrator delegates one implementer for the approved scope; explorer optional for a concrete question only. Targeted tests during implementation, no final suite at every edit. Frontend uses approved master kit + mock adapters, never real backend before barrier. Back/integration respect approved contracts. If missing material requirement or component, stop with precise decision request, not improvised UI/business behavior.
 

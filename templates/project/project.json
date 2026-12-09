@@ -54,5 +54,10 @@
     "markers": [],
     "environment_keys": [],
     "ttl_seconds": 7200
+  },
+  "phase_forbidden_paths": {
+    "FRONTEND": [],
+    "BACKEND": [],
+    "INTEGRATION": []
   }
 }

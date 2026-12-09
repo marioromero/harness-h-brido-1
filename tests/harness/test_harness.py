@@ -26,6 +26,7 @@ class Fixture(unittest.TestCase):
         self.root=Path(self.temp.name)
         shutil.copytree(ROOT/"templates",self.root/"templates")
         self.write_text(".gitignore",".harness/.run/\n__pycache__/\n*.pyc\n")
+        shutil.copyfile(ROOT/".gitattributes", self.root/".gitattributes")
         self.git("init","-q")
         self.git("config","core.autocrlf","false")
         self.git("config","user.name","Synthetic QA")
@@ -72,7 +73,7 @@ class Fixture(unittest.TestCase):
             readiness["checks"][key]={"status":"PASS","actor":"ARCH","evidence":"synthetic fixture","observed_at":"2026-12-09"}
         self.put("readiness",readiness)
         self.put("requirements",{"schema":1,"items":[{"id":"R-001","description":"Synthetic workflow","status":"APPROVED",
-                    "source":"fixture","acceptance":["one complete scenario"],"ui":ui!="none"}]})
+                    "source":"fixture","acceptance":["one complete scenario"],"ui":ui!="none","backend":True}]})
         group={"id":"F-001","title":"First group","stage":"FRONTEND" if ui!="none" else "BACKEND",
                "requirements":["R-001"],"depends_on":[],"visual_required":ui!="none","status":"APPROVED"}
         groups=[group]
@@ -82,7 +83,10 @@ class Fixture(unittest.TestCase):
             groups.append(dict(group,id="I-001",stage="INTEGRATION",depends_on=["B-001"],visual_required=True,status="PLANNED"))
             commands.append(self.gate("G-BUILD",[sys.executable,"-m","compileall","-q","app"],("build",)))
             src=self.write_text("app/kit.css","body { color: #123; }\n")
-            self.put("design",{"status":"APPROVED","approval":{"actor":"OWNER","sha":SHA,"receipt":"fixture",
+            self.put("design",{"status":"APPROVED","triage":{"status":"APPROVED","actor":"OWNER","receipt":"fixture","observed_at":"2026-12-09",
+                "visual_direction":"minimal","audience_devices":"desktop","interaction_density":"simple","accessibility":"keyboard",
+                "styling":"plain CSS","frontend_target":"HTML","rationale":"few controls","controls":["button"],"gallery_structure":"one page",
+                "dependencies":[],"export_strategy":"portable CSS"},"approval":{"actor":"OWNER","sha":SHA,"receipt":"fixture",
                 "observed_at":"2026-12-09"},"gallery":"/kit","required_controls":["button"],"tokens":["app/kit.css"],
                 "sources":[{"path":"app/kit.css","sha256":c.hash_file(src)}],
                 "components":[{"id":"button","source":"app/kit.css","variants":["default"],"gallery_locator":"button"}]})
@@ -151,6 +155,24 @@ class Fixture(unittest.TestCase):
         with self.assertRaises(c.Block):
             p.readiness(self.root)
 
+    def test_design_triage_and_frontend_exclusion_are_blocking(self):
+        self.ready("web")
+        design=self.get("design")
+        original=design["triage"]
+        design["triage"]=None
+        self.put("design",design)
+        with self.assertRaisesRegex(c.Block,"design triage"):
+            p.readiness(self.root)
+        design["triage"]=original
+        self.put("design",design)
+        profile=self.get("project")
+        profile["phase_forbidden_paths"]["FRONTEND"]=["app/backend/"]
+        self.put("project",profile)
+        self.commit()
+        self.write_text("app/backend/real.py","not approved in frontend")
+        with self.assertRaisesRegex(c.Block,"forbidden in FRONTEND"):
+            p.packet(self.root,"F-001")
+
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")
         profile,packet,registry=p.packet(self.root,"F-001")
@@ -176,7 +198,7 @@ class Fixture(unittest.TestCase):
         self.assertFalse(g.file_check(self.root,dict(gate,operation="contains",literals=["missing"])))
         for path in (".env","app/../config.py","C:/x.py","app/secret.pem","app/CON.txt"):
             with self.subTest(path=path),self.assertRaises(c.Block):
-                g.typed_check(dict(gate,path=path,kind=None) if False else {"id":"EX-001","path":path,"operation":"exists","mandatory":True})
+                g.typed_check({"id":"EX-001","path":path,"operation":"exists","mandatory":True})
         self.write_text("app/new.py","visible")
         self.assertTrue(g.file_check(self.root,dict(gate,path="app/new.py",operation="exists")))
         self.write_text("app/__pycache__/ignored.py","ignored")
@@ -187,7 +209,7 @@ class Fixture(unittest.TestCase):
         self.write_text("app/model.py","value = 2\n")
         with contextlib.redirect_stdout(io.StringIO()):
             report=proof.verify(self.root,"F-001")
-        self.assertEqual(report["verdict"],"GATES_PASS")
+        self.assertEqual(report["verdict"],"GATES_PASS", report)
         self.assertEqual([r["status"] for r in report["results"]],["PASS","PASS","PASS"])
         self.assertEqual(report["manifest"],["app/model.py"])
         review={"packet":"F-001","verdict":"APROBADO","reviewer":"hh-reviewer","independent":True,

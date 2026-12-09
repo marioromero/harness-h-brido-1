@@ -46,7 +46,7 @@ def requirements(root):
         need(row.get("status")=="APPROVED" and row.get("source") and row.get("description")
              and isinstance(row.get("acceptance"),list) and row["acceptance"]
              and all(isinstance(x,str) and x.strip() for x in row["acceptance"])
-             and type(row.get("ui")) is bool, "incomplete requirement " + rid)
+             and type(row.get("ui")) is bool and type(row.get("backend")) is bool, "incomplete requirement " + rid)
         result[rid] = row
     return result
 
@@ -57,6 +57,8 @@ def roadmap(root, p, req):
     groups = {}
     covered = set()
     ui_covered = set()
+    backend_covered = set()
+    integrated = set()
     last_phase = -1
     for row in rows:
         rid = row.get("id","")
@@ -79,8 +81,16 @@ def roadmap(root, p, req):
         covered.update(rs)
         if stage == "FRONTEND":
             ui_covered.update(rs)
+        elif stage == "BACKEND":
+            backend_covered.update(rs)
+        elif stage == "INTEGRATION":
+            integrated.update(rs)
         groups[rid] = row
     need(covered == set(req), "every approved requirement must map to roadmap")
+    need({k for k,v in req.items() if v["backend"]} <= backend_covered, "backend requirement lacks backend group")
+    need({k for k,v in req.items() if v["ui"] and v["backend"]} <= integrated, "UI+backend requirement lacks integration group")
+    if p["database"]:
+        need(bool(backend_covered), "database project lacks planned backend work")
     if p["ui"] != "none":
         need(any(g["stage"]=="FRONTEND" for g in groups.values()), "missing frontend phase")
         need({k for k,v in req.items() if v["ui"]} <= ui_covered, "UI requirements lack frontend groups")
@@ -107,6 +117,18 @@ def design_check(root,p):
     if p["ui"]=="none":
         need(d.get("status")=="NOT_APPLICABLE" and d.get("reason"), "headless design N/A not recorded")
         return
+    triage = d.get("triage") or {}
+    need(triage.get("status") == "APPROVED" and triage.get("actor") == "OWNER"
+         and triage.get("receipt") and triage.get("observed_at"),
+         "design triage not approved; determine style and compatible styling before Figma")
+    for field in ("visual_direction","audience_devices","interaction_density","accessibility",
+                  "styling","frontend_target","rationale","gallery_structure","export_strategy"):
+        need(isinstance(triage.get(field),str) and triage[field].strip(), "design triage missing "+field)
+    need(isinstance(triage.get("controls"),list) and triage["controls"] and
+         all(isinstance(x,str) and x.strip() for x in triage["controls"]), "design control inventory missing")
+    need(isinstance(triage.get("dependencies"),list) and all(isinstance(dep,dict) and
+         all(isinstance(dep.get(k),str) and dep[k].strip() for k in ("name","version_constraint","purpose","license"))
+         for dep in triage["dependencies"]), "design dependency decision incomplete")
     need(d.get("status")=="APPROVED", "master UI template not approved")
     a = d.get("approval") or {}
     need(a.get("actor")=="OWNER" and a.get("receipt") and a.get("observed_at") and SHA.fullmatch(a.get("sha","")),
@@ -130,6 +152,7 @@ def design_check(root,p):
         need(c.get("id") and c["id"] not in ids and c.get("source") in seen and c.get("variants") and c.get("gallery_locator"),
              "invalid component inventory")
         ids.add(c["id"])
+    need(set(required) == set(triage["controls"]), "master inventory does not match approved triage")
     need(set(required) <= ids, "required component missing from approved master kit")
 
 
@@ -161,6 +184,10 @@ def readiness(root):
         for item in paths:
             relative_path(item,prefix=True)
             need(not any(path_matches(item,x) for x in PROTECTED), "protected phase path")
+        forbidden = p.get("phase_forbidden_paths",{}).get(phase)
+        need(isinstance(forbidden,list), "phase exclusions must be explicit: "+phase)
+        for item in forbidden:
+            relative_path(item,prefix=True)
         applicable(gates,p,phase)
     need(p.get("runtime_probes"), "runtime probes missing")
     return p,req,groups,gates
@@ -204,11 +231,12 @@ def packet(root, pid, *, execution=True):
         git(root,"cat-file","-e","HEAD:"+path)
         dirty = git(root,"status","--porcelain","--untracked-files=all","--",*PROTECTED).decode("utf-8","replace")
         need(not dirty.strip(), "approved packet and protected paths must be committed/clean: "+dirty[:1200])
-        scope(root,pid,q)
+        scope(root,pid,q,p)
     return p,q,gates
 
 
-def scope(root,pid,q):
+def scope(root,pid,q,p=None):
+    p = p or profile(root)
     manifest = []
     for name in changed_names(root):
         if evidence_path(name,pid):
@@ -216,5 +244,6 @@ def scope(root,pid,q):
         relative_path(name)
         need(not any(path_matches(name,a) for a in PROTECTED),"protected path changed: "+name)
         need(any(path_matches(name,a) for a in q["allowed_paths"]),"outside packet scope: "+name)
+        need(not any(path_matches(name,a) for a in p["phase_forbidden_paths"][q["stage"]]),"forbidden in "+q["stage"]+": "+name)
         manifest.append(name)
     return manifest

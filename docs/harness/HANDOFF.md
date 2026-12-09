@@ -1,6 +1,6 @@
 # HH1 — compact GitHub relay
 
-One active product issue titled [HH1] <ID>. The architect creates it and commits the approved packet/state before TASK. Onboarding uses separate [HH-ONBOARDING] issue, not a product issue. Never put credentials, sensitive data or full chats in issues.
+One active product issue titled [HH1] <ID>. The architect creates it without TASK, commits approved packet/state with the issue number, then posts TASK referencing that exact committed base. Onboarding uses separate [HH-ONBOARDING] issue, not a product issue. Never put credentials, sensitive data or full chats in issues.
 
 Every directed comment starts with one line:
 HH1|i=001|src=ARCH|dst=OC|kind=TASK|re=-|id=F-001|base=<40-hex>|ref=.harness/packets/F-001.json

@@ -19,7 +19,7 @@ CHECKS = ("repository", "specification", "architecture", "design", "roadmap",
           "ci_baseline", "harness_config")
 PROTECTED = ("AGENTS.md", "START-HERE.md", "opencode.json", "opencode.jsonc",
              ".gitignore", ".gitattributes", "harness/", "templates/",
-             ".opencode/", ".harness/", "docs/harness/", "docs/project/",
+             ".opencode/", ".harness/", "docs/harness/", "docs/project/", "docs/work/evidence/",
              ".github/workflows/", "tests/harness/")
 
 

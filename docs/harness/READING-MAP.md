@@ -6,7 +6,7 @@ Always: AGENTS.md, .harness/state.json, current packet (if any), live HH1 direct
 | --- | --- |
 | Chat architect / resume | ARCHITECT.md |
 | Initial project setup | ONBOARDING.md and templates/ |
-| UI / Figma | DESIGN-AND-FRONT-FIRST.md and .harness/design.json, indexed component entry |
+| UI / Figma | DESIGN-TRIAGE.md first; then DESIGN-AND-FRONT-FIRST.md and .harness/design.json, indexed component entry |
 | OpenCode task | EXECUTION.md and approved packet |
 | Issue handoff / state transitions | HANDOFF.md |
 | Gate plan / proof / CI | QUALITY.md; use CLI plan to inspect one gate |

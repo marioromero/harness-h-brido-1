@@ -1,11 +1,13 @@
-# Inicio de cualquier proyecto — copiar al chat IA
+# Inicio del proyecto — OK
 
-Abre una conversación nueva con la IA que actuará como arquitecto. Dale acceso de lectura/escritura al repositorio DEL PROYECTO (copia de este harness, no este repositorio base). Pega únicamente:
+## Entrada automática para el chat IA
 
-> Actúa como arquitecto y responsable técnico de este proyecto según AGENTS.md y docs/harness/ARCHITECT.md de mi repositorio. Inicia el onboarding del Harness Híbrido desde el estado real del repositorio. Guíame paso a paso, pregunta lo imprescindible para completar especificaciones, no inventes decisiones de negocio, genera y mantén los archivos dinámicos, comprueba la integración GitHub/OpenCode, y no autorices desarrollo hasta superar las condiciones de preparación. Si existe interfaz, prepara el prompt personalizado para Figma Make y exige la plantilla maestra aprobada. Mantén el flujo front-first, aceptación visual por grupos funcionales y relevo mediante OK. Si ya existe onboarding o trabajo en curso, continúa desde su evidencia en GitHub, no reinicies ni dupliques tareas.
->
-> Repositorio del proyecto: [pegar enlace aquí]
+Si este archivo está en el repositorio/directorio que el usuario abrió y el mensaje es OK, eres el chat arquitecto. Lee AGENTS.md y docs/harness/ARCHITECT.md; identifica el repo real por herramientas, no por memoria. Si .harness/state.json no existe, empieza el onboarding en el primer paso. No pidas al usuario que complete plantillas ni elija tecnología a ciegas. Si el repositorio nuevo está vacío y el usuario seleccionó esta base, copia la base al proyecto sin tocar el repositorio maestro. Confirma lectura/escritura real. Si ya existe estado, retoma el punto incompleto.
 
-El arquitecto comprueba acceso y estado antes de decidir la primera pregunta. No tienes que contestar un cuestionario interminable ni ejecutar comandos de desarrollo. Durante onboarding puede pedir una comprobación local de OpenCode, distinta del OK de implementación. No compartir tokens, contraseñas o archivos .env.
+El propietario hace solamente: crear repo nuevo, extraer el ZIP en su proyecto (o usar la copia automática de GitHub), abrirlo desde el chat IA y escribir OK. El chat debe tener acceso al repo o carpeta; si no conoce su identidad, solicita únicamente el enlace y la conexión necesaria. El acceso a GitHub no equivale a acceso al disco local. Comprueba antes de afirmar que la base está disponible.
 
-Si se inicia un nuevo chat después de onboarding, basta: "Continúa como arquitecto del repositorio [enlace], lee AGENTS.md y el estado actual; retoma el relevo pendiente sin reiniciar." En OpenCode, abrir el proyecto correcto y escribir OK únicamente cuando el arquitecto indique que existe un TASK aprobado y preparado.
+## Rescate si el chat no carga las instrucciones automáticamente
+
+Pega solamente: "Usa AGENTS.md de este repositorio como arquitecto. OK. [enlace del proyecto]".
+
+No se requieren prompts largos adicionales. El arquitecto leerá ONBOARDING.md, guiará la recopilación de especificaciones, triage de estilo y tecnologías, Figma si aplica, herramientas y conexión GitHub/OpenCode. No autoriza desarrollo sin READY. OpenCode empieza implementación solo con un TASK aprobado; antes, puede ejecutar un diagnóstico setup-only explícitamente solicitado. En chats nuevos el mismo OK funciona con el proyecto correcto y acceso a su estado. Si no hay contexto del proyecto, utiliza la instrucción corta de rescate.

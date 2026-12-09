@@ -7,6 +7,7 @@ Python 3.11+ (Windows py -3 or configured python executable), Git, GitHub CLI fo
 - python -m harness doctor
 - python -m harness ready
 - python -m harness sync
+- python -m harness handoff --actor OC
 - python -m harness plan F-001 [--gate G-ID]
 - python -m harness verify F-001 --reuse
 - python -m harness proof F-001
