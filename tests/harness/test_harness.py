@@ -237,14 +237,14 @@ class Fixture(unittest.TestCase):
         self.assertIn("AGENTS.md",first["read_now"])
         self.assertNotIn("docs/harness/BOOTSTRAP.md",first["read_now"])
         self.assertEqual(first["requirements"],["R-001"])
-        second=ctx.route(self.root,"OC",sha)
+        second=ctx.route(self.root,"OC",sha,first["read_now"])
         self.assertIn("AGENTS.md",second["reuse_if_retained"])
         self.assertIn(".harness/state.json",second["read_now"])
         self.assertIn(".harness/packets/F-001.json",second["read_now"])
         self.assertNotIn("docs/harness/QUALITY.md",first["read_now"])
         self.write_text("docs/harness/EXECUTION.md","updated instructions")
         self.commit()
-        third=ctx.route(self.root,"OC",sha)
+        third=ctx.route(self.root,"OC",sha,first["read_now"])
         self.assertIn("docs/harness/EXECUTION.md",third["read_now"])
         self.assertIn("AGENTS.md",third["reuse_if_retained"])
         self.assertEqual(ctx.lookup(self.root,"requirement","R-001")["id"],"R-001")
@@ -252,6 +252,7 @@ class Fixture(unittest.TestCase):
             ctx.lookup(self.root,"requirement","R-999")
         fallback=ctx.route(self.root,"OC","f"*40)
         self.assertFalse(fallback["reuse_if_retained"])
+        self.assertFalse(ctx.route(self.root,"OC",sha)["reuse_if_retained"])
 
     def test_validate_blocks_malformed_active_state_and_packet(self):
         self.ready()
@@ -577,6 +578,20 @@ class Fixture(unittest.TestCase):
         self.git("add","app/alias")
         self.assertEqual(c.index_entries(self.root)["app/alias"],blob)
         self.assertEqual(c.fingerprint(self.root,"F-001"),before)
+
+    def test_planned_component_must_exist_at_verify_not_dispatch(self):
+        self.ready("web")
+        q=self.get("packets/F-001")
+        q["design_changes"]=["app/new-control.astro"]
+        q["components"]=["button","select"]
+        q["new_components"]=[{"id":"select","source":"app/new-control.astro","variants":["default"],"gallery_locator":"select"}]
+        self.put("packets/F-001",q)
+        self.commit()
+        profile,q,registry=p.packet(self.root,"F-001")
+        gate=next(x for x in g.plan_for_packet(self.root,profile,q,registry) if x["id"]=="HH-DESIGN-1")
+        self.assertFalse(g.file_check(self.root,gate))
+        self.write_text("app/new-control.astro","select")
+        self.assertTrue(g.file_check(self.root,gate))
 
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")

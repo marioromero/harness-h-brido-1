@@ -130,6 +130,7 @@ def typed_check(value):
 
 def plan_for_packet(root,p,q,gates):
     extra = [typed_check(x) for x in q.get("file_checks",[])]
+    extra += [{"id":"HH-DESIGN-"+str(i+1),"path":relative_path(path),"operation":"exists","mandatory":True,"kind":"file_check","timeout_s":30} for i,path in enumerate(q.get("design_changes",[]))]
     common = [{"id":"HH-SCOPE","kind":"scope","mandatory":True,"timeout_s":30},
               {"id":"HH-DIFF","kind":"diff","mandatory":True,"timeout_s":30}]
     app = applicable(gates,p,q.get("regression_phase",q["stage"]),q.get("gate_ids",[]))

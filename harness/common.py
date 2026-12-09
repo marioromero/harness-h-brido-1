@@ -157,6 +157,7 @@ def effective_mode(path,entry):
 def visible_entry(root,name,entry):
     """Represent Git links without following them; submodule pointer only."""
     relative_path(name)
+    root=root.resolve()
     path=root/name
     # Ancestors must be within the repo. A final symlink is itself source.
     need(path.parent.resolve()==path.parent,"redirected ancestor path")

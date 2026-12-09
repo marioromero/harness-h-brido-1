@@ -20,7 +20,7 @@ ONBOARDING_DOCS = {
 }
 
 
-def route(root, actor="ARCH", since=None):
+def route(root, actor="ARCH", since=None, retained=()):
     """Identify a small set of relevant files; do not read their bodies.
 
     Reuse hints are only for content actually read and retained in THIS
@@ -42,6 +42,8 @@ def route(root, actor="ARCH", since=None):
         result["model"]=model["name"]
     if type(model.get("context_limit")) is int and model["context_limit"]>0:
         result["context_limit"]=model["context_limit"]
+    if "progress_by_phase" in s:
+        result["progress_by_phase"]=s["progress_by_phase"]
     always=[".harness/state.json"]
     if s.get("phase")=="ONBOARDING":
         checks=read(root,".harness/readiness.json")["checks"]
@@ -69,6 +71,7 @@ def route(root, actor="ARCH", since=None):
                 docs.append("docs/harness/FRONTEND-EXECUTION.md")
                 result["components"]=q.get("components",[])
                 result["design_changes"]=q.get("design_changes",[])
+                result["new_components"]=q.get("new_components",[])
         result["live_handoff"]="Check live HH1 issue and latest directed message before any execution."
     docs=list(dict.fromkeys(docs))
     changed=set(docs)
@@ -85,8 +88,9 @@ def route(root, actor="ARCH", since=None):
             result["compared_with"]=since
     except (Block,OSError,ValueError,subprocess.SubprocessError):
         changed=set(docs)
-    result["read_now"]=always+[path for path in docs if path in changed]
-    result["reuse_if_retained"]=[path for path in docs if path not in changed]
+    retained=set(retained)
+    result["read_now"]=always+[path for path in docs if path in changed or path not in retained]
+    result["reuse_if_retained"]=[path for path in docs if path not in changed and path in retained]
     result["note"]="Reuse only documents actually read and still retained in this session. New chat, missing context or unread document: read it. Always read current packet/state and check live handoff. No gate or approval is bypassed."
     return result
 

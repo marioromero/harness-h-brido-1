@@ -55,7 +55,7 @@ def project_ci(root):
         phase=max((r["stage"] for r in groups),key=PHASES.index)
     if state.get("active_packet"):
         p,q,registry=project.packet(root,state["active_packet"],execution=False,allow_inactive=True)
-        plan=[gates.typed_check(x) for x in q.get("file_checks",[])] + gates.applicable(registry,p,q["regression_phase"],q.get("gate_ids",[]),ci=True)
+        plan=[x for x in gates.plan_for_packet(root,p,q,registry) if x["kind"]=="file_check"] + gates.applicable(registry,p,q["regression_phase"],q.get("gate_ids",[]),ci=True)
         need(len({g["id"] for g in plan})==len(plan),"duplicate CI gate")
     else:
         plan=gates.applicable(registry,p,phase,ci=True)
@@ -96,6 +96,7 @@ def main(argv=None,root=None):
     ctx=sub.add_parser("context")
     ctx.add_argument("--actor",choices=("ARCH","OC"),default="ARCH")
     ctx.add_argument("--since",help="Last exact revision of instructions retained in this chat")
+    ctx.add_argument("--retained",action="append",default=[],help="Actually retained document path (repeatable)")
     selection=ctx.add_mutually_exclusive_group()
     selection.add_argument("--requirement")
     selection.add_argument("--component")
@@ -150,7 +151,7 @@ def main(argv=None,root=None):
             elif args.decision:
                 emit(context.lookup(root,"decision",args.decision))
             else:
-                emit(context.route(root,args.actor,args.since))
+                emit(context.route(root,args.actor,args.since,args.retained))
         elif action=="doctor":
             result=doctor(root)
             emit(result)

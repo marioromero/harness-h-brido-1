@@ -244,6 +244,20 @@ def state_check(root):
     return s
 
 
+def progress_counts(groups):
+    result={p:{"verified":0,"total":0} for p in PHASES}
+    for row in groups.values():
+        if row["status"] not in RETIRED:
+            result[row["stage"]]["total"]+=1
+            result[row["stage"]]["verified"]+=int(row["status"]=="VERIFIED")
+    return result
+
+
+def check_progress(state,groups):
+    if "progress_by_phase" in state:
+        need(state["progress_by_phase"]==progress_counts(groups),"state progress counters differ from active groups")
+
+
 def validate(root):
     from .gates import plan_for_packet
     profile(root)
@@ -255,6 +269,7 @@ def validate(root):
         plan_for_packet(root,p,q,gates)
         return "PROJECT_CONTRACTS_VALID"
     p,req,groups,gates=readiness(root)
+    check_progress(state,groups)
     if state["status"]=="READY":
         remaining=[g for g in groups.values() if g["status"] not in RETIRED|{"VERIFIED"}]
         need(remaining and state.get("next_group") is not None,"READY needs the next actionable group pointer")
@@ -278,6 +293,7 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     design_paths=q.get("design_changes",[])
     need(isinstance(design_paths,list) and all(isinstance(n,str) and any(path_matches(n,a) for a in q.get("allowed_paths",[])) for n in design_paths),"invalid packet design change scope")
     p, req, groups, gates = readiness(root,design_paths)
+    check_progress(state,groups)
     need(q.get("id")==pid and q.get("status")=="APPROVED" and q.get("approval_basis"), "packet not APPROVED")
     group = groups.get(q.get("group_id",pid))
     need(group and q.get("stage")==group["stage"] and group["status"] in (("APPROVED",) if execution else ("APPROVED","PUBLISHED","VISUAL_PENDING","BLOCKED")), "packet/roadmap mismatch")
@@ -299,9 +315,20 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     need(not design_paths or group["visual_required"],"master kit change requires visual acceptance")
     components=q.get("components",[])
     need(isinstance(components,list) and len(set(components))==len(components),"invalid component IDs")
+    proposed=q.get("new_components",[])
+    need(isinstance(proposed,list) and (not proposed or group["visual_required"]),"new controls need visual acceptance")
     if p["ui"]!="none":
-        known={c["id"] for c in read(root,".harness/design.json")["components"]}
-        need(set(components)<=known,"unknown approved component")
+        known={c["id"]:c for c in read(root,".harness/design.json")["components"]}
+        new={}
+        for item in proposed:
+            need(isinstance(item,dict) and isinstance(item.get("id"),str) and item["id"]
+                 and item["id"] not in new and item.get("source") in design_paths
+                 and item.get("variants") and item.get("gallery_locator"),"invalid planned component")
+            need(item["id"] not in known or item==known[item["id"]],"planned component conflicts with index")
+            new[item["id"]]=item
+        need(set(components)<=set(known)|set(new),"unknown approved component")
+    else:
+        need(not components and not proposed,"headless packet cannot use UI components")
     approved = p["phase_paths"][q["stage"]]
     paths = q.get("allowed_paths")
     need(isinstance(paths,list) and paths, "packet allowed paths missing")
