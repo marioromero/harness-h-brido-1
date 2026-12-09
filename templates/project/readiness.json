@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "checks": {
+    "repository": {
+      "status": "PENDING",
+      "actor": null,
+      "evidence": null,
+      "observed_at": null
+    },
+    "specification": {
+      "status": "PENDING",
+      "actor": null,
+      "evidence": null,
+      "observed_at": null
+    },
+    "architecture": {
+      "status": "PENDING",
+      "actor": null,
+      "evidence": null,
+      "observed_at": null
+    },
+    "design": {
+      "status": "PENDING",
+      "actor": null,
+      "evidence": null,
+      "observed_at": null
+    },
+    "roadmap": {
+      "status": "PENDING",
+      "actor": null,
+      "evidence": null,
+      "observed_at": null
+    },
+    "chat_github": {
+      "status": "PENDING",
+      "actor": null,
+      "evidence": null,
+      "observed_at": null
+    },
+    "opencode_github": {
+      "status": "PENDING",
+      "actor": null,
+      "evidence": null,
+      "observed_at": null
+    },
+    "local_toolchain": {
+      "status": "PENDING",
+      "actor": null,
+      "evidence": null,
+      "observed_at": null
+    },
+    "local_baseline": {
+      "status": "PENDING",
+      "actor": null,
+      "evidence": null,
+      "observed_at": null
+    },
+    "ci_baseline": {
+      "status": "PENDING",
+      "actor": null,
+      "evidence": null,
+      "observed_at": null
+    },
+    "harness_config": {
+      "status": "PENDING",
+      "actor": null,
+      "evidence": null,
+      "observed_at": null
+    }
+  }
+}

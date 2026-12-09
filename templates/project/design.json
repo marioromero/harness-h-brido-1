@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "status": "PENDING",
+  "reason": null,
+  "approval": null,
+  "gallery": null,
+  "required_controls": [],
+  "tokens": [],
+  "sources": [],
+  "components": []
+}

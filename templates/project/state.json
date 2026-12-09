@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "phase": "ONBOARDING",
+  "status": "ONBOARDING",
+  "active_packet": null,
+  "issue": null,
+  "next_actor": "ARCH",
+  "last_consumed": null,
+  "checkpoint": null
+}

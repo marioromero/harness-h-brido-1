@@ -1,0 +1,220 @@
+"""Project scaffold, readiness, phase and scope controls."""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from .common import *
+
+
+def init(root: Path, *, name, repository, branch, ui, database, opencode_major):
+    need(REPO.fullmatch(repository), "repository must be owner/name")
+    need(repository.lower() != "marioromero/harness-h-brido-1", "copy base into a project repository first")
+    need(name.strip() and ui in ("none","web","native") and opencode_major in (1,2), "invalid project parameters")
+    template = root / "templates/project"
+    outputs = {}
+    for path in sorted(template.iterdir()):
+        if path.suffix == ".md":
+            outputs["docs/project/" + path.name] = path.read_bytes()
+        elif path.suffix == ".json":
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if path.name == "project.json":
+                data.update(name=name, repository=repository, branch=branch, ui=ui,
+                            database=database, opencode_major=opencode_major)
+            if path.name == "design.json" and ui == "none":
+                data.update(status="NOT_APPLICABLE", reason="Approved project is headless; confirm during onboarding.")
+            outputs[".harness/" + path.name] = (json.dumps(data, ensure_ascii=False, indent=2)+"\n").encode()
+    outputs["opencode.json"] = (root / f"templates/opencode-v{opencode_major}.json").read_bytes()
+    conflicts = [k for k,v in outputs.items() if (root/k).exists() and (root/k).read_bytes() != v]
+    need(not conflicts, "scaffold would overwrite existing files: " + ", ".join(conflicts))
+    for name, data in outputs.items():
+        target = root / name
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+    return sorted(outputs)
+
+
+def requirements(root):
+    rows = read(root, ".harness/requirements.json")["items"]
+    need(isinstance(rows,list) and rows, "requirements baseline is empty")
+    result = {}
+    for row in rows:
+        rid = row.get("id","")
+        need(ID.fullmatch(rid) and rid not in result, "invalid/duplicate requirement ID")
+        need(row.get("status")=="APPROVED" and row.get("source") and row.get("description")
+             and isinstance(row.get("acceptance"),list) and row["acceptance"]
+             and all(isinstance(x,str) and x.strip() for x in row["acceptance"])
+             and type(row.get("ui")) is bool, "incomplete requirement " + rid)
+        result[rid] = row
+    return result
+
+
+def roadmap(root, p, req):
+    rows = read(root, ".harness/roadmap.json")["groups"]
+    need(isinstance(rows,list) and rows, "roadmap is empty")
+    groups = {}
+    covered = set()
+    ui_covered = set()
+    last_phase = -1
+    for row in rows:
+        rid = row.get("id","")
+        stage = row.get("stage")
+        need(ID.fullmatch(rid) and rid not in groups and stage in PHASES, "invalid/duplicate roadmap group")
+        need(row.get("title") and row.get("status") in ("PLANNED","APPROVED","PUBLISHED","VISUAL_PENDING","VERIFIED","BLOCKED"), "incomplete roadmap group " + rid)
+        current_phase = PHASES.index(stage)
+        need(current_phase >= last_phase, "roadmap must be front-first ordered")
+        last_phase = current_phase
+        need(p["ui"] != "none" or stage != "FRONTEND", "headless project cannot contain FRONTEND groups")
+        rs = row.get("requirements")
+        deps = row.get("depends_on")
+        need(isinstance(rs,list) and rs and set(rs) <= req.keys(), "unmapped requirement in " + rid)
+        need(isinstance(deps,list) and set(deps) <= groups.keys(), "roadmap dependency must precede " + rid)
+        need(type(row.get("visual_required")) is bool, "visual requirement missing in " + rid)
+        need(not (stage == "FRONTEND" or (stage == "INTEGRATION" and p["ui"] != "none" and any(req[r]["ui"] for r in rs))) or row["visual_required"], "UI group must require owner acceptance")
+        need(p["ui"] != "none" or not row["visual_required"], "headless group cannot require UI acceptance")
+        if row["status"] == "VERIFIED":
+            verified_group(row)
+        covered.update(rs)
+        if stage == "FRONTEND":
+            ui_covered.update(rs)
+        groups[rid] = row
+    need(covered == set(req), "every approved requirement must map to roadmap")
+    if p["ui"] != "none":
+        need(any(g["stage"]=="FRONTEND" for g in groups.values()), "missing frontend phase")
+        need({k for k,v in req.items() if v["ui"]} <= ui_covered, "UI requirements lack frontend groups")
+    else:
+        need(not any(v["ui"] for v in req.values()), "headless requirement marked as UI")
+    return groups
+
+
+def verified_group(row):
+    e = row.get("evidence") or {}
+    sha = e.get("published_sha","")
+    need(SHA.fullmatch(sha) and e.get("gates")=="GATES_PASS" and e.get("qa")=="APROBADO"
+         and e.get("ci")=="SUCCESS" and e.get("ci_runs") and e.get("review_ref") and e.get("verify_ref"),
+         "VERIFIED without technical evidence: " + row["id"])
+    if row["visual_required"]:
+        a = e.get("owner_acceptance") or {}
+        need(a.get("decision")=="ACCEPTED" and a.get("actor")=="OWNER" and a.get("sha")==sha
+             and a.get("receipt") and a.get("observed_at") and a.get("scenarios"),
+             "VERIFIED without exact owner visual receipt: " + row["id"])
+
+
+def design_check(root,p):
+    d = read(root, ".harness/design.json")
+    if p["ui"]=="none":
+        need(d.get("status")=="NOT_APPLICABLE" and d.get("reason"), "headless design N/A not recorded")
+        return
+    need(d.get("status")=="APPROVED", "master UI template not approved")
+    a = d.get("approval") or {}
+    need(a.get("actor")=="OWNER" and a.get("receipt") and a.get("observed_at") and SHA.fullmatch(a.get("sha","")),
+         "owner master-kit approval missing")
+    need(isinstance(d.get("gallery"),str) and d["gallery"].strip(), "master gallery missing")
+    required = d.get("required_controls")
+    components = d.get("components")
+    sources = d.get("sources")
+    tokens = d.get("tokens")
+    need(isinstance(required,list) and required and isinstance(components,list) and components
+         and isinstance(sources,list) and sources and isinstance(tokens,list) and tokens, "master inventory incomplete")
+    seen = {}
+    for source in sources:
+        path = safe_file(root,source["path"])
+        need(path.is_file() and HEX.fullmatch(source.get("sha256","")) and hash_file(path)==source["sha256"],
+             "master source missing/changed: "+source["path"])
+        seen[source["path"]] = source["sha256"]
+    need(all(isinstance(t,str) and t in seen for t in tokens), "tokens must reference master sources")
+    ids = set()
+    for c in components:
+        need(c.get("id") and c["id"] not in ids and c.get("source") in seen and c.get("variants") and c.get("gallery_locator"),
+             "invalid component inventory")
+        ids.add(c["id"])
+    need(set(required) <= ids, "required component missing from approved master kit")
+
+
+def receipt_ok(row):
+    return isinstance(row,dict) and row.get("status")=="PASS" and row.get("actor") in ("ARCH","OC","OWNER","CI") and bool(row.get("evidence")) and bool(row.get("observed_at"))
+
+
+def readiness(root):
+    """Structural/evidence-reference checks. Human truth is independently observed."""
+    from .gates import registry, applicable
+    p = profile(root)
+    need(p["repository"].lower() != "marioromero/harness-h-brido-1", "base repository cannot be activated as a product")
+    r = read(root, ".harness/readiness.json")["checks"]
+    missing = [x for x in CHECKS if not receipt_ok(r.get(x))]
+    need(not missing, "onboarding evidence missing: " + ", ".join(missing))
+    for name in DOCS:
+        path = root / f"docs/project/{name}.md"
+        need(path.is_file() and re.search(r"(?m)^Status: APPROVED\s*$", path.read_text(encoding="utf-8-sig")),
+             "project contract not approved: " + name)
+    req = requirements(root)
+    groups = roadmap(root,p,req)
+    design_check(root,p)
+    need((root/"opencode.json").is_file(), "project OpenCode config missing")
+    need((root/".github/workflows/project-ci.yml").is_file(), "project CI workflow missing")
+    gates = registry(root,p)
+    for phase in sorted({v["stage"] for v in groups.values()}, key=PHASES.index):
+        paths = p.get("phase_paths",{}).get(phase)
+        need(isinstance(paths,list) and paths, "approved phase paths missing: " + phase)
+        for item in paths:
+            relative_path(item,prefix=True)
+            need(not any(path_matches(item,x) for x in PROTECTED), "protected phase path")
+        applicable(gates,p,phase)
+    need(p.get("runtime_probes"), "runtime probes missing")
+    return p,req,groups,gates
+
+
+def phase_barrier(groups, stage):
+    if stage in ("BACKEND","INTEGRATION"):
+        for g in groups.values():
+            if PHASES.index(g["stage"]) < PHASES.index(stage):
+                need(g["status"]=="VERIFIED","phase barrier: finish "+g["id"]+" ("+g["stage"]+")")
+                verified_group(g)
+
+
+def packet(root, pid, *, execution=True):
+    need(ID.fullmatch(pid),"invalid packet ID")
+    p, req, groups, gates = readiness(root)
+    state = read(root, ".harness/state.json")
+    path = ".harness/packets/"+pid+".json"
+    q = read(root,path)
+    need(q.get("id")==pid and q.get("status")=="APPROVED" and q.get("approval_basis"), "packet not APPROVED")
+    group = groups.get(q.get("group_id",pid))
+    need(group and q.get("stage")==group["stage"] and group["status"] in ("APPROVED","PUBLISHED","VISUAL_PENDING","BLOCKED"), "packet/roadmap mismatch")
+    need(state.get("status")=="ACTIVE" and state.get("active_packet")==pid and state.get("phase")==q["stage"] and type(state.get("issue")) is int and state["issue"]>0, "packet is not active")
+    need(q.get("requirements") and set(q["requirements"])==set(group["requirements"]) and q.get("acceptance"), "packet acceptance/requirements mismatch")
+    need(set(q.get("depends_on",[]))==set(group["depends_on"]), "packet dependencies mismatch")
+    for dep in group["depends_on"]:
+        need(groups[dep]["status"]=="VERIFIED","dependency not VERIFIED: "+dep)
+        verified_group(groups[dep])
+    phase_barrier(groups,q["stage"])
+    need(q.get("publication")==p["publication"], "publication policy mismatch")
+    if group["visual_required"]:
+        need(q.get("visual_scenarios"), "complete visual scenarios missing")
+    approved = p["phase_paths"][q["stage"]]
+    paths = q.get("allowed_paths")
+    need(isinstance(paths,list) and paths, "packet allowed paths missing")
+    for name in paths:
+        relative_path(name,prefix=True)
+        need(any(path_matches(name,a) for a in approved) and not any(path_matches(name,a) for a in PROTECTED),
+             "packet path outside approved phase: "+name)
+    if execution:
+        git(root,"cat-file","-e","HEAD:"+path)
+        dirty = git(root,"status","--porcelain","--untracked-files=all","--",*PROTECTED).decode("utf-8","replace")
+        need(not dirty.strip(), "approved packet and protected paths must be committed/clean: "+dirty[:1200])
+        scope(root,pid,q)
+    return p,q,gates
+
+
+def scope(root,pid,q):
+    manifest = []
+    for name in changed_names(root):
+        if evidence_path(name,pid):
+            continue
+        relative_path(name)
+        need(not any(path_matches(name,a) for a in PROTECTED),"protected path changed: "+name)
+        need(any(path_matches(name,a) for a in q["allowed_paths"]),"outside packet scope: "+name)
+        manifest.append(name)
+    return manifest
