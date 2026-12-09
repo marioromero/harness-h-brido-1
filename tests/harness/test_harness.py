@@ -1,0 +1,283 @@
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from harness import common as c, project as p, gates as g, proof, impact, handoff
+from harness.__main__ import main
+
+ROOT=Path(__file__).resolve().parents[2]
+SHA="a"*40
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name)
+        shutil.copytree(ROOT/"templates",self.root/"templates")
+        self.write_text(".gitignore",".harness/.run/\n__pycache__/\n*.pyc\n")
+        self.git("init","-q")
+        self.git("config","core.autocrlf","false")
+        self.git("config","user.name","Synthetic QA")
+        self.git("config","user.email","qa@example.invalid")
+
+    def git(self,*args):
+        return subprocess.run(["git","-C",str(self.root),*args],check=True,capture_output=True).stdout
+
+    def write_text(self,name,text):
+        path=self.root/name
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text(text,encoding="utf-8")
+        return path
+
+    def put(self,name,value):
+        return c.write(self.root,".harness/"+name+".json",value)
+
+    def get(self,name):
+        return c.read(self.root,".harness/"+name+".json")
+
+    def init(self,ui="none"):
+        p.init(self.root,name="Synthetic product",repository="example/product",branch="main",
+               ui=ui,database=False,opencode_major=2)
+
+    def commit(self):
+        self.git("add",".")
+        self.git("commit","-qm","synthetic fixture")
+
+    def gate(self,gid="G-TEST",argv=None,covers=("test",),stages=("FRONTEND","BACKEND","INTEGRATION")):
+        return {"id":gid,"argv":argv or [sys.executable,"-m","unittest","discover","-s","app/tests"],
+                "covers":list(covers),"stages":list(stages),"mandatory":True,
+                "full_suite":"test" in covers,"ci":True,"timeout_s":60,"cwd":".","env":{}}
+
+    def ready(self,ui="none"):
+        self.init(ui)
+        profile=self.get("project")
+        profile["phase_paths"]={x:["app/","tests/"] for x in c.PHASES}
+        profile["runtime_probes"]=[{"id":"PYTHON","argv":[sys.executable,"--version"],"pattern":"Python [0-9.]+"}]
+        self.put("project",profile)
+        for name in c.DOCS:
+            self.write_text("docs/project/"+name+".md","# Synthetic\nStatus: APPROVED\n\nApproved fixture.\n")
+        readiness=self.get("readiness")
+        for key in c.CHECKS:
+            readiness["checks"][key]={"status":"PASS","actor":"ARCH","evidence":"synthetic fixture","observed_at":"2026-12-09"}
+        self.put("readiness",readiness)
+        self.put("requirements",{"schema":1,"items":[{"id":"R-001","description":"Synthetic workflow","status":"APPROVED",
+                    "source":"fixture","acceptance":["one complete scenario"],"ui":ui!="none"}]})
+        group={"id":"F-001","title":"First group","stage":"FRONTEND" if ui!="none" else "BACKEND",
+               "requirements":["R-001"],"depends_on":[],"visual_required":ui!="none","status":"APPROVED"}
+        groups=[group]
+        commands=[self.gate()]
+        if ui!="none":
+            groups.append(dict(group,id="B-001",stage="BACKEND",depends_on=["F-001"],visual_required=False,status="PLANNED"))
+            groups.append(dict(group,id="I-001",stage="INTEGRATION",depends_on=["B-001"],visual_required=True,status="PLANNED"))
+            commands.append(self.gate("G-BUILD",[sys.executable,"-m","compileall","-q","app"],("build",)))
+            src=self.write_text("app/kit.css","body { color: #123; }\n")
+            self.put("design",{"status":"APPROVED","approval":{"actor":"OWNER","sha":SHA,"receipt":"fixture",
+                "observed_at":"2026-12-09"},"gallery":"/kit","required_controls":["button"],"tokens":["app/kit.css"],
+                "sources":[{"path":"app/kit.css","sha256":c.hash_file(src)}],
+                "components":[{"id":"button","source":"app/kit.css","variants":["default"],"gallery_locator":"button"}]})
+        self.put("roadmap",{"schema":1,"groups":groups})
+        self.put("gates",{"schema":1,"status":"APPROVED","gates":commands})
+        self.put("state",{"schema":1,"status":"ACTIVE","phase":group["stage"],"active_packet":"F-001","issue":1,
+                          "next_actor":"OC","last_consumed":None})
+        packet={"id":"F-001","title":"Synthetic","status":"APPROVED","stage":group["stage"],"approval_basis":"fixture",
+                "requirements":["R-001"],"depends_on":[],"allowed_paths":["app/","tests/"],"acceptance":["workflow"],
+                "gate_ids":[],"file_checks":[],"visual_scenarios":["complete workflow"] if ui!="none" else [],
+                "publication":"AUTO_GIT"}
+        self.put("packets/F-001",packet)
+        self.write_text(".github/workflows/project-ci.yml","name: fixture\n")
+        self.write_text("app/tests/test_example.py","import unittest\nclass TestExample(unittest.TestCase):\n    def test_real(self): self.assertEqual(2+2,4)\n")
+        self.write_text("app/model.py","value = 1\n")
+        self.commit()
+
+    def verified(self,row,visual=False):
+        evidence={"published_sha":SHA,"gates":"GATES_PASS","qa":"APROBADO","ci":"SUCCESS",
+                  "ci_runs":[1,2],"review_ref":"review","verify_ref":"verify"}
+        if visual:
+            evidence["owner_acceptance"]={"actor":"OWNER","decision":"ACCEPTED","sha":SHA,
+                   "receipt":"owner said yes","observed_at":"2026-12-09","scenarios":["workflow"]}
+        return dict(row,status="VERIFIED",evidence=evidence)
+
+    def test_scaffold_is_draft_and_never_overwrites(self):
+        self.init()
+        self.assertEqual(self.get("state")["phase"],"ONBOARDING")
+        self.assertEqual(self.get("design")["status"],"NOT_APPLICABLE")
+        self.init()
+        with self.assertRaises(c.Block):
+            p.readiness(self.root)
+        (self.root/"docs/project/PRODUCT.md").write_text("preserve",encoding="utf-8")
+        with self.assertRaises(c.Block):
+            self.init()
+        self.assertEqual((self.root/"docs/project/PRODUCT.md").read_text(),"preserve")
+
+    def test_headless_and_scope(self):
+        self.ready()
+        profile,packet,registry=p.packet(self.root,"F-001")
+        self.assertEqual(packet["stage"],"BACKEND")
+        self.write_text("app/model.py","value = 2\n")
+        self.assertEqual(p.scope(self.root,"F-001",packet),["app/model.py"])
+        self.write_text("unrelated.txt","not approved")
+        with self.assertRaises(c.Block):
+            p.packet(self.root,"F-001")
+        (self.root/"unrelated.txt").unlink()
+        self.write_text("AGENTS.md","modified")
+        with self.assertRaises(c.Block):
+            p.packet(self.root,"F-001")
+
+    def test_front_first_and_owner_barrier(self):
+        self.ready("web")
+        profile,req,groups,registry=p.readiness(self.root)
+        with self.assertRaises(c.Block):
+            p.phase_barrier(groups,"BACKEND")
+        with self.assertRaises(c.Block):
+            p.verified_group(self.verified(groups["F-001"]))
+        groups["F-001"]=self.verified(groups["F-001"],True)
+        p.phase_barrier(groups,"BACKEND")
+        with self.assertRaises(c.Block):
+            p.phase_barrier(groups,"INTEGRATION")
+        groups["B-001"]=self.verified(groups["B-001"])
+        p.phase_barrier(groups,"INTEGRATION")
+        self.write_text("app/kit.css","changed kit")
+        with self.assertRaises(c.Block):
+            p.readiness(self.root)
+
+    def test_coverage_duplicate_and_packet_command_rejection(self):
+        self.ready("web")
+        profile,packet,registry=p.packet(self.root,"F-001")
+        self.assertIn("build",{x for r in g.applicable(registry,profile,"FRONTEND") for x in r["covers"]})
+        with self.assertRaises(c.Block):
+            g.applicable({k:v for k,v in registry.items() if k!="G-BUILD"},profile,"FRONTEND")
+        with self.assertRaises(c.Block):
+            g.typed_check({"id":"BAD-001","path":"app/model.py","operation":"exists","mandatory":True,"cmd":["echo","fake"]})
+        data=self.get("gates")
+        data["gates"].append(dict(data["gates"][0],id="G-DUP"))
+        self.put("gates",data)
+        with self.assertRaises(c.Block):
+            g.registry(self.root,profile)
+
+    def test_real_git_nul_crlf_and_ignored_sources(self):
+        self.ready()
+        path=self.root/"app/model.py"
+        path.write_bytes(b"first\r\nsecond\r\n")
+        self.assertIn("app/model.py",c.source_names(self.root))
+        gate=g.typed_check({"id":"EX-001","path":"app/model.py","operation":"contains","literals":["first\nsecond"],"mandatory":True})
+        self.assertTrue(g.file_check(self.root,gate))
+        self.assertTrue(g.file_check(self.root,dict(gate,operation="not_contains",literals=["missing"])))
+        self.assertFalse(g.file_check(self.root,dict(gate,operation="contains",literals=["missing"])))
+        for path in (".env","app/../config.py","C:/x.py","app/secret.pem","app/CON.txt"):
+            with self.subTest(path=path),self.assertRaises(c.Block):
+                g.typed_check(dict(gate,path=path,kind=None) if False else {"id":"EX-001","path":path,"operation":"exists","mandatory":True})
+        self.write_text("app/new.py","visible")
+        self.assertTrue(g.file_check(self.root,dict(gate,path="app/new.py",operation="exists")))
+        self.write_text("app/__pycache__/ignored.py","ignored")
+        self.assertFalse(g.file_check(self.root,dict(gate,path="app/__pycache__/ignored.py",operation="exists")))
+
+    def test_full_verify_and_exact_publication(self):
+        self.ready()
+        self.write_text("app/model.py","value = 2\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            report=proof.verify(self.root,"F-001")
+        self.assertEqual(report["verdict"],"GATES_PASS")
+        self.assertEqual([r["status"] for r in report["results"]],["PASS","PASS","PASS"])
+        self.assertEqual(report["manifest"],["app/model.py"])
+        review={"packet":"F-001","verdict":"APROBADO","reviewer":"hh-reviewer","independent":True,
+                "candidate_digest":report["candidate"]["digest"],
+                "verify_sha256":c.hash_file(self.root/proof.local("F-001","latest.json")),
+                "checked":["synthetic test"],"observed_at":"2026-12-09"}
+        c.write(self.root,proof.local("F-001","review.json"),review)
+        staged=proof.prepare_publication(self.root,"F-001")
+        self.git("add","--",*staged)
+        self.assertEqual(proof.publish_check(self.root,"F-001")["status"],"PUBLISH_READY")
+        self.write_text("app/model.py","value = 3\n")
+        with self.assertRaises(c.Block):
+            proof.publish_check(self.root,"F-001")
+
+    def test_fail_fast_and_mutation(self):
+        self.ready()
+        packet=self.get("packets/F-001")
+        packet["file_checks"]=[{"id":"EX-001","path":"app/model.py","operation":"contains",
+                               "literals":["no match"],"mandatory":True}]
+        self.put("packets/F-001",packet)
+        self.commit()
+        with contextlib.redirect_stdout(io.StringIO()):
+            report=proof.verify(self.root,"F-001")
+        self.assertEqual(report["verdict"],"GATES_FAIL")
+        self.assertEqual([r["status"] for r in report["results"]][-2:],["FAIL","NOT_RUN"])
+        packet["file_checks"]=[]
+        self.put("packets/F-001",packet)
+        self.commit()
+        original=proof.execute
+        def mutate(root,gate,**kwargs):
+            result=original(root,gate,**kwargs)
+            if gate["id"]=="G-TEST":
+                self.write_text("app/model.py","mutated after test")
+            return result
+        with mock.patch.object(proof,"execute",side_effect=mutate),contextlib.redirect_stdout(io.StringIO()):
+            report=proof.verify(self.root,"F-001")
+        self.assertEqual(report["verdict"],"GATES_FAIL")
+
+    def test_reuse_is_opt_in_and_exact(self):
+        self.ready()
+        profile=self.get("project")
+        profile["reuse"]={"enabled":True,"reviewed_basis":"synthetic fixture","isolated_environment":True,
+                          "markers":["app/tests/test_example.py"],"environment_keys":[],"ttl_seconds":7200}
+        self.put("project",profile)
+        self.commit()
+        with contextlib.redirect_stdout(io.StringIO()):
+            first=proof.verify(self.root,"F-001",True)
+            second=proof.verify(self.root,"F-001",True)
+        self.assertEqual(first["run"],second["run"])
+        self.write_text("app/model.py","changed")
+        with contextlib.redirect_stdout(io.StringIO()):
+            third=proof.verify(self.root,"F-001",True)
+        self.assertNotEqual(first["run"],third["run"])
+        self.assertEqual(third["verdict"],"GATES_PASS")
+
+
+class ProtocolTests(unittest.TestCase):
+    def test_handoff_chain_and_stale_base(self):
+        task=f"HH1|i=001|src=ARCH|dst=OC|kind=TASK|re=-|id=F-001|base={SHA}|ref=.harness/packets/F-001.json"
+        rows=[{"id":1,"body":task}]
+        self.assertEqual(handoff.pending(rows,"OC","F-001",SHA)["status"],"PENDING")
+        with self.assertRaises(c.Block):
+            handoff.pending(rows,"OC","F-001","b"*40)
+        result=f"HH1|i=002|src=OC|dst=ARCH|kind=RESULT|re=001|id=F-001|base={SHA}|head={'b'*40}|ref=.harness/packets/F-001.json"
+        self.assertEqual(handoff.pending(rows+[{"id":2,"body":result}],"OC","F-001",SHA)["status"],"NO_PENDING_HANDOFF")
+
+    def test_impact_narrow_paths_and_no_reuse_chain(self):
+        def raw(path,old="100644",new="100644",status="M"):
+            return f":{old} {new} 111 222 {status}\0{path}\0".encode()
+        allow=["docs/work/evidence/"]
+        self.assertTrue(impact.admin_diff(raw("docs/work/evidence/F-001/VERIFY.json"),allow))
+        self.assertFalse(impact.admin_diff(raw(".harness/project.json"),allow))
+        self.assertFalse(impact.admin_diff(raw("docs/work/evidence/F-001/VERIFY.json",new="120000"),allow))
+        now=dt.datetime.now(dt.timezone.utc)
+        run={"head_sha":SHA,"head_branch":"main","event":"push","status":"completed","conclusion":"success",
+             "path":".github/workflows/project-ci.yml","id":1,"updated_at":now.isoformat()}
+        self.assertTrue(impact.full_parent(run,SHA,"main","project-ci.yml",now))
+        self.assertFalse(impact.full_parent(dict(run,event="pull_request"),SHA,"main","project-ci.yml",now))
+        expected={"Full project gates":["Execute full project gate plan"]}
+        jobs=[{"name":"Full project gates","conclusion":"success",
+               "steps":[{"name":"Execute full project gate plan","conclusion":"success"}]}]
+        self.assertTrue(impact.full_jobs(jobs,expected))
+        jobs[0]["conclusion"]="skipped"
+        self.assertFalse(impact.full_jobs(jobs,expected))
+
+    def test_base_cli_status(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["status"],root=ROOT),0)
+        self.assertIn("BASE_TEMPLATE",out.getvalue())
+
+
+if __name__=="__main__":
+    unittest.main()

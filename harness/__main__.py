@@ -1,0 +1,152 @@
+"""CLI for the portable harness. No automatic commits, pushes or deployment."""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from .common import *
+from . import project, gates, proof, impact
+from .doctor import doctor,sync
+from .handoff import live
+
+
+def emit(value):
+    print(json.dumps(value,ensure_ascii=False,indent=2))
+
+
+def status(root):
+    if not (root/".harness/project.json").is_file():
+        return {"status":"BASE_TEMPLATE","next":"Copy to a project repository; start architect onboarding from START-HERE.md."}
+    p=profile(root)
+    s=read(root,".harness/state.json")
+    checks=read(root,".harness/readiness.json")["checks"]
+    missing=[x for x in CHECKS if not project.receipt_ok(checks.get(x))]
+    rows=read(root,".harness/roadmap.json")["groups"]
+    stages={}
+    for phase in PHASES:
+        subset=[r for r in rows if r.get("stage")==phase]
+        stages[phase]={"verified":sum(r.get("status")=="VERIFIED" for r in subset),"total":len(subset)}
+    first=missing[0] if missing else None
+    return {"project":p["name"],"repository":p["repository"],"state":s,"onboarding":{"completed":len(CHECKS)-len(missing),
+            "total":len(CHECKS),"missing":missing,"next":first},"progress_by_phase":stages,
+            "verified_total":sum(r.get("status")=="VERIFIED" for r in rows),"groups_total":len(rows)}
+
+
+def project_ci(root):
+    p=profile(root)
+    registry=gates.registry(root,p)
+    state=read(root,".harness/state.json")
+    groups=read(root,".harness/roadmap.json")["groups"]
+    phase=state["phase"]
+    if phase=="ONBOARDING":
+        phase="FRONTEND" if p["ui"]!="none" else "BACKEND"
+    elif phase=="COMPLETE":
+        phase=max((r["stage"] for r in groups),key=PHASES.index)
+    plan=gates.applicable(registry,p,phase,ci=True)
+    fail=False
+    for gate in plan:
+        if fail:
+            print(gate["id"]+" NOT_RUN")
+            continue
+        result,tail=gates.execute(root,gate)
+        print(f"{result['id']} {result['status']} {result['seconds']}s",flush=True)
+        if result["mandatory"] and result["status"]!="PASS":
+            # CI prints bounded redacted diagnostics, never raw full logs.
+            if tail:
+                print(tail)
+            fail=True
+    print("PROJECT_CI_FAIL" if fail else "PROJECT_CI_PASS")
+    return int(fail)
+
+
+def main(argv=None,root=None):
+    root=Path(root or Path.cwd()).resolve()
+    a=argparse.ArgumentParser(description="Hybrid Harness")
+    sub=a.add_subparsers(dest="action",required=True)
+    i=sub.add_parser("init")
+    for key in ("name","repo"):
+        i.add_argument("--"+key,required=True)
+    i.add_argument("--branch",default="main")
+    i.add_argument("--ui",choices=("none","web","native"),required=True)
+    i.add_argument("--database",choices=("yes","no"),required=True)
+    i.add_argument("--opencode-major",type=int,choices=(1,2),required=True)
+    for cmd in ("status","doctor","ready","sync","ci","impact","validate"):
+        sub.add_parser(cmd)
+    h=sub.add_parser("handoff")
+    h.add_argument("--actor",choices=("ARCH","OC"),default="OC")
+    for cmd in ("plan","verify","proof","prepare-publication","publish-check"):
+        x=sub.add_parser(cmd)
+        x.add_argument("packet")
+        if cmd=="plan":
+            x.add_argument("--gate")
+        if cmd=="verify":
+            x.add_argument("--reuse",action="store_true")
+    args=a.parse_args(argv)
+    try:
+        action=args.action
+        if action=="init":
+            emit({"status":"SCAFFOLDED_DRAFT","files":project.init(root,name=args.name,repository=args.repo,
+                 branch=args.branch,ui=args.ui,database=args.database=="yes",opencode_major=args.opencode_major)})
+        elif action=="status":
+            emit(status(root))
+        elif action=="doctor":
+            result=doctor(root)
+            emit(result)
+            return int(any(x["status"]!="PASS" for x in result["checks"].values()))
+        elif action=="ready":
+            p,req,groups,registry=project.readiness(root)
+            emit({"status":"READY_STRUCTURE_VALID","requirements":len(req),"groups":len(groups),
+                  "registered_gates":len(registry),"note":"Architect must independently verify original evidence and explicit owner receipts."})
+        elif action=="validate":
+            if (root/".harness/project.json").is_file():
+                p=profile(root)
+                state=read(root,".harness/state.json")
+                if state.get("phase")!="ONBOARDING":
+                    p,req,groups,registry=project.readiness(root)
+                    if state.get("phase") in PHASES:
+                        project.phase_barrier(groups,state["phase"])
+                else:
+                    print("ONBOARDING_INCOMPLETE: product implementation blocked")
+            print("HARNESS_CONTRACTS_PASS")
+        elif action=="sync":
+            emit(sync(root))
+        elif action=="handoff":
+            emit(live(root,args.actor))
+        elif action=="plan":
+            p,q,registry=project.packet(root,args.packet,execution=False)
+            plan=gates.plan_for_packet(root,p,q,registry)
+            if args.gate:
+                selected=[g for g in plan if g["id"]==args.gate]
+                need(len(selected)==1,"unknown gate")
+                emit(selected[0])
+            else:
+                for g in plan:
+                    print(g["id"]+" | "+("mandatory" if g["mandatory"] else "optional")+" | "+str(g["timeout_s"])+"s | "+
+                          (" ".join(g["argv"][:3]) if g["kind"]=="command" else g["kind"]))
+        elif action=="verify":
+            return int(proof.verify(root,args.packet,args.reuse)["verdict"]!="GATES_PASS")
+        elif action=="proof":
+            report=read(root,proof.local(args.packet,"latest.json"))
+            emit({"packet":args.packet,"verdict":report["verdict"],"candidate":report["candidate"],
+                  "run":report["run"],"verify_sha256":hash_file(root/proof.local(args.packet,"latest.json")),
+                  "timings":[{k:r[k] for k in ("id","status","seconds")} for r in report["results"]],
+                  "current_candidate_matches":report["candidate"]==fingerprint(root,args.packet)})
+        elif action=="prepare-publication":
+            emit({"status":"EVIDENCE_PREPARED","stage_explicitly":proof.prepare_publication(root,args.packet)})
+        elif action=="publish-check":
+            emit(proof.publish_check(root,args.packet))
+        elif action=="ci":
+            return project_ci(root)
+        elif action=="impact":
+            return impact.run(root)
+        return 0
+    except (Block,OSError,ValueError,KeyError,TypeError,AttributeError,subprocess.SubprocessError) as exc:
+        print("BLOCK: "+str(exc)[:1600],file=sys.stderr)
+        return 1
+
+
+if __name__=="__main__":
+    raise SystemExit(main())
