@@ -1,23 +1,25 @@
 # Local CLI — selective reference
 
-Python 3.11+, Git, GitHub CLI, actual approved stack. Use compatible python/python3/py -3 executable. From project root (ID examples are placeholders):
+Use the Python invocation recorded in profile.python_command (examples use python). From project root:
 
 - python -m harness init --name "Project" --repo owner/project --branch main --ui web --database yes --opencode-major 2
 - python -m harness status; doctor; ready; validate
-- python -m harness context --actor ARCH (or OC) [--since SHA]
+- python -m harness context --actor ARCH (or OC) [--since SHA --retained PATH (repeatable)]
 - python -m harness context --requirement R-001 (also --group, --decision, --component)
 - python -m harness design-prompt
-- python -m harness baseline-clean; sync
+- python -m harness setup check|run|verify|publish (onboarding only)
+- python -m harness baseline-clean; sync [--carry]
+- python -m harness handoff --actor ARCH --emit ID (generate header)
 - python -m harness handoff --actor OC --claim
 - python -m harness preflight ID; plan ID [--gate G-ID]
-- python -m harness verify ID --reuse; proof ID
+- python -m harness verify ID; proof ID
 - python -m harness bind-review ID --response .harness/.run/ID/reviewer-response.json
 - python -m harness recover ID
-- python -m harness publish ID (publisher only)
+- python -m harness deliver ID --body-file .harness/.run/ID/result.md [--timeout 600]
 - python -m harness ci-check SHA [--branch BRANCH --event push|pull_request]
 - python -m harness ci-wait SHA [--branch BRANCH --event push|pull_request --timeout 600]
-- python -m harness post ID --kind RESULT|BLOCK --body-file .harness/.run/ID/result.md
-- python -m harness ci; core-impact; impact (CI usage)
-- prepare-publication ID; stage-publication ID; publish-check ID (diagnostic primitives; normal publisher uses publish)
+- python -m harness post ID --kind BLOCK --body-file .harness/.run/ID/block.md
+- python -m harness ci; core-impact; product-mode; impact (CI usage)
+- publish ID; prepare-publication ID; stage-publication ID; publish-check ID (diagnostic publication primitives; normal orchestrator uses deliver)
 
-Each semicolon separates commands, not one shell instruction. init creates DRAFT project files without overwrite. doctor observes actual environment and connectivity; readiness validates structure and references, not human truth. context/plan read-only selective lookup. preflight checks scope and plan before coding. verify executes actual gates and writes local proof; REUSE_OFF explains invalid/off policy. bind-review binds actual delegated response, not a new review. recover is read-only. publish is the only reviewed commit/push operation; no deploy or force. ci-wait uses a bounded local loop and returns compact JSON; exit 2 means pending, not failure. post is the directed reply operation; no duplicate implementation. CI always validates current contracts; core-impact selects harness regression, optional impact defaults full. Read EXECUTION.md for ordinary sequence.
+Semicolon-separated examples are separate commands. init creates DRAFT without overwrite. doctor observes local tools; readiness validates structure, not human truth. context/plan read-only; preflight validates scope before coding. verify uses configured reuse automatically, prints failure tail and diagnostic path; bind-review binds actual delegated response. recover is read-only. deliver performs exact reviewed publication, CI and reply once; no AI publisher. Exit 2 means pending, not failure. ci-check/ci-wait --allow-control is for structural dispatch evidence only, never product acceptance. See EXECUTION.md for normal flow, SETUP.md for onboarding, HANDOFF.md for transitions. No auto deploy.

@@ -24,3 +24,9 @@ Legacy schema-1 inline requirement/roadmap indexes are read for compatibility. N
 - Local handoff checkpoint: .harness/.run/<packet>/handoff.json (issue, sequence, comment ID, base, packet); created by handoff --claim, recovered from actual local tree/commit and live issue. Never commit local checkpoints.
 
 GitHub-only setup copies templates/project/*.json to .harness/ and *.md to docs/project/, fills actual project identity, and selects catalog adapter as root opencode.json; never overwrites existing approved files. Local init does the same. .harness-base identifies the template upstream; do not initialize that upstream as a product. A renamed/forked upstream template updates its marker deliberately.
+
+## 1.2 additions
+- project.python_command: actual local invocation array; ci.reuse_pr_merge enables original full PR proof only on exact identical merged tree.
+- state.correction_epoch: nonnegative integer, default 0; increment only after documented ARCH reconciliation. state.progress_by_phase: counts {FRONTEND/BACKEND/INTEGRATION: {verified,total}}, validated from active groups; maintain atomically. See HANDOFF.md.
+- packet.components: existing or proposed control IDs; design_changes: exact approved master source paths inside packet scope; new_components: proposed {id,source,variants,gallery_locator}. Visual acceptance mandatory; existence checked at verification, updated hashes/index before close.
+- .harness/setup.json: approved setup-only plan from templates/setup.json; issue, ID, approval basis, allowed_paths, approved commands, publication mode. SETUP.md is operational contract.

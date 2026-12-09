@@ -1,2 +1,2 @@
-"""Project-neutral hybrid development harness."""
-__version__ = "1.1.0"
+"""Hybrid Harness core."""
+__version__ = "1.2.0"
