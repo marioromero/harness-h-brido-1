@@ -38,6 +38,36 @@ def remote_head(root,branch):
     return sha
 
 
+def ancestor(root,old,new):
+    return subprocess.run(["git","-C",str(root),"merge-base","--is-ancestor",old,new],
+                          capture_output=True,timeout=30).returncode==0
+
+
+def base_allowed(root,p,target,base):
+    remote=remote_head(root,target)
+    if remote==base:
+        return True
+    return target!=p["branch"] and remote_head(root,p["branch"])==base and (
+        remote is None or ancestor(root,remote,base))
+
+
+def switch_topic(root,target,base):
+    # After a merged PR, a visual correction can reuse its group branch.
+    # Move only a local ancestor ref forward, never rewrite remote history.
+    proc=subprocess.run(["git","-C",str(root),"rev-parse","--verify","refs/heads/"+target],
+                        capture_output=True,timeout=30)
+    if proc.returncode!=0:
+        git(root,"switch","-c",target)
+        return
+    old=proc.stdout.decode().strip()
+    need(ancestor(root,old,base),"topic has divergent local work")
+    worktrees=git(root,"worktree","list","--porcelain").decode("utf-8","replace")
+    need("branch refs/heads/"+target+"\n" not in worktrees,"topic checked out in another worktree")
+    if old!=base:
+        git(root,"update-ref","refs/heads/"+target,base,old)
+    git(root,"switch",target)
+
+
 def tree_entries(root,sha):
     entries={}
     for raw in git(root,"ls-tree","-r","-z",sha).split(b"\x00"):
@@ -151,7 +181,7 @@ def recover(root,pid,task=None):
     remote=remote_head(root,target)
     if remote==sha:
         return dict(evidence,status="PUBLISHED",branch=target)
-    need(remote==base or (target!=p["branch"] and remote is None),"publication branch moved; never force push")
+    need(base_allowed(root,p,target,base),"publication branch moved; never force push")
     return dict(evidence,status="COMMITTED_LOCAL",branch=target)
 
 
@@ -184,13 +214,12 @@ def publish(root,pid):
     status=observed["status"]
     if status in ("READY_TO_CLAIM","RESUME_WORKTREE"):
         need(status=="RESUME_WORKTREE","claim active task before implementation/publication")
-        expected=remote_head(root,target)
-        need(expected==base or (target!=p["branch"] and expected is None and remote_head(root,p["branch"])==base),
+        need(base_allowed(root,p,target,base),
              "approved remote base moved; use sync --carry for non-overlapping changes")
         proof.stage_publication(root,pid)
         expected_tree=git(root,"write-tree").decode().strip()
         if current_branch(root)!=target:
-            git(root,"switch","-c",target)
+            switch_topic(root,target,base)
         git(root,"commit","-m","Implement "+pid,timeout=120)
         sha=head(root)
         need(git(root,"rev-parse",sha+"^{tree}").decode().strip()==expected_tree,
@@ -198,8 +227,7 @@ def publish(root,pid):
         observed=recover(root,pid,task)
         status=observed["status"]
     if status=="COMMITTED_LOCAL":
-        expected=remote_head(root,target)
-        need(expected==base or (target!=p["branch"] and expected is None and remote_head(root,p["branch"])==base),
+        need(base_allowed(root,p,target,base),
              "approved remote base moved; preserve committed candidate and reconcile")
         git(root,"push","origin","HEAD:refs/heads/"+target,timeout=120)
         observed=recover(root,pid,task)

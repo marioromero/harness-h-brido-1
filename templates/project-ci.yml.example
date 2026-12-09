@@ -8,6 +8,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  pull-requests: read
+  actions: read
 jobs:
   product:
     name: Full project gates
@@ -23,13 +25,17 @@ jobs:
       - name: Classify product changes
         id: mode
         env:
-          HH_BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HH_BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: python -m harness product-mode
+      - name: Confirm equivalent PR tree
+        if: ${{ steps.mode.outputs.mode == 'MERGE_REUSED' }}
+        run: echo 'Exact PR tree and original full run verified by classification'
       - name: Validate control transition
         if: ${{ steps.mode.outputs.mode == 'CONTROL_ONLY' }}
         run: python -m harness validate
       # INSERT stack setup/install steps; each must use:
-      # if: ${{ steps.mode.outputs.mode != 'CONTROL_ONLY' }}
+      # if: ${{ steps.mode.outputs.mode == 'FULL' }}
       - name: Execute full project gate plan
-        if: ${{ steps.mode.outputs.mode != 'CONTROL_ONLY' }}
+        if: ${{ steps.mode.outputs.mode == 'FULL' }}
         run: python -m harness ci

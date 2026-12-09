@@ -593,6 +593,102 @@ class Fixture(unittest.TestCase):
         self.write_text("app/new-control.astro","select")
         self.assertTrue(g.file_check(self.root,gate))
 
+    def test_disjoint_carry_preserves_work_and_requires_new_proof(self):
+        from harness import doctor
+        self.ready()
+        self.git("branch","-M","main")
+        base=c.head(self.root)
+        remote=self.root.parent/("carry-"+self.root.name+".git")
+        other=self.root.parent/("arch-"+self.root.name)
+        self.addCleanup(lambda: shutil.rmtree(remote,ignore_errors=True))
+        self.addCleanup(lambda: shutil.rmtree(other,ignore_errors=True))
+        subprocess.run(["git","init","--bare",str(remote)],check=True,capture_output=True)
+        self.git("remote","add","origin",str(remote))
+        self.git("push","origin","main")
+        subprocess.run(["git","clone","-b","main",str(remote),str(other)],check=True,capture_output=True)
+        c.git(other,"config","user.name","ARCH")
+        c.git(other,"config","user.email","arch@example.invalid")
+        task={"id":11,"body":handoff.dispatch_header("F-001",base)}
+        with mock.patch.object(handoff,"live_comments",return_value=(self.get("state"),[task])):
+            handoff.live(self.root,"OC",True)
+        self.write_text("app/model.py","value = 77\n")
+        q=self.get("packets/F-001")
+        c.write(other,".harness/packets/F-002.json",dict(q,id="F-002",group_id="F-001"))
+        c.write(other,".harness/state.json",dict(self.get("state"),active_packet="F-002",last_consumed="002"))
+        (other/".gitignore").write_text(".harness/.run/\n__pycache__/\n*.pyc\n/coverage/\n",encoding="utf-8")
+        c.git(other,"add",".")
+        c.git(other,"commit","-m","approved setup correction")
+        c.git(other,"push","origin","main")
+        new=c.head(other)
+        reply={"id":12,"body":handoff.header(handoff.parse(task["body"]),"BLOCK")}
+        correction={"id":13,"body":handoff.dispatch_header("F-002",new,handoff.parse(reply["body"]))}
+        comments=[task,reply,correction]
+        with mock.patch.object(publication,"origin_check"),mock.patch.object(handoff,"live_comments",return_value=(self.get("state"),comments)):
+            result=doctor.sync(self.root,carry=True)
+        self.assertTrue(result["carried"])
+        self.assertEqual(c.head(self.root),new)
+        self.assertIn("77",(self.root/"app/model.py").read_text())
+        with mock.patch.object(handoff,"live_comments",return_value=(self.get("state"),comments)):
+            self.assertEqual(handoff.live(self.root,"OC",True)["status"],"PENDING")
+        with contextlib.redirect_stdout(io.StringIO()):
+            report=proof.verify(self.root,"F-002")
+        self.assertEqual(report["candidate"]["head"],new)
+
+    def test_pr_branch_continues_corrected_packet_before_merge(self):
+        from harness import doctor
+        self.ready()
+        profile=self.get("project")
+        profile["publication"]="PR"
+        self.put("project",profile)
+        q=self.get("packets/F-001")
+        q["publication"]="PR"
+        self.put("packets/F-001",q)
+        self.commit()
+        self.git("branch","-M","main")
+        base=c.head(self.root)
+        remote=self.root.parent/("pr-"+self.root.name+".git")
+        other=self.root.parent/("pr-arch-"+self.root.name)
+        self.addCleanup(lambda: shutil.rmtree(remote,ignore_errors=True))
+        self.addCleanup(lambda: shutil.rmtree(other,ignore_errors=True))
+        subprocess.run(["git","init","--bare",str(remote)],check=True,capture_output=True)
+        self.git("remote","add","origin",str(remote))
+        self.git("push","origin","main")
+        task={"id":1,"body":handoff.dispatch_header("F-001",base)}
+        def reviewed(pid):
+            with contextlib.redirect_stdout(io.StringIO()):
+                report=proof.verify(self.root,pid)
+            proof.bind_review(self.root,pid,{"packet":pid,"run":report["run"],"reviewer":"hh-reviewer",
+                "verdict":"APPROVED","checked":["workflow"],"observed_at":"2026-12-09"})
+        with mock.patch.object(publication,"origin_check"),mock.patch.object(publication,"ensure_pr",return_value=7),mock.patch.object(handoff,"live_comments",return_value=(self.get("state"),[task])):
+            handoff.live(self.root,"OC",True)
+            self.write_text("app/model.py","value = 2\n")
+            reviewed("F-001")
+            first=publication.publish(self.root,"F-001")
+            self.assertEqual(first["branch"],"hh/f-001")
+            self.assertEqual(handoff.live(self.root,"OC",True)["status"],"PUBLISHED")
+        subprocess.run(["git","clone","-b","hh/f-001",str(remote),str(other)],check=True,capture_output=True)
+        c.git(other,"config","user.name","ARCH")
+        c.git(other,"config","user.email","arch@example.invalid")
+        c.write(other,".harness/packets/F-002.json",dict(q,id="F-002",group_id="F-001"))
+        c.write(other,".harness/state.json",dict(self.get("state"),active_packet="F-002",last_consumed="002"))
+        c.git(other,"add",".")
+        c.git(other,"commit","-m","correct CI on same PR")
+        c.git(other,"push","origin","hh/f-001")
+        new=c.head(other)
+        reply={"id":2,"body":handoff.header(handoff.parse(task["body"]),"BLOCK")}
+        correction={"id":3,"body":handoff.dispatch_header("F-002",new,handoff.parse(reply["body"]))}
+        with mock.patch.object(publication,"origin_check"),mock.patch.object(publication,"ensure_pr",return_value=7):
+            self.assertEqual(doctor.sync(self.root)["head"],new)
+            with mock.patch.object(handoff,"live_comments",return_value=(self.get("state"),[task,reply,correction])):
+                handoff.live(self.root,"OC",True)
+                self.write_text("app/model.py","value = 3\n")
+                reviewed("F-002")
+                second=publication.publish(self.root,"F-002")
+        self.assertEqual(second["branch"],first["branch"])
+        self.assertEqual(second["pr"],first["pr"])
+        self.assertEqual(publication.remote_head(self.root,"main"),base)
+        self.assertEqual(publication.remote_head(self.root,"hh/f-001"),second["head"])
+
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")
         profile,packet,registry=p.packet(self.root,"F-001")

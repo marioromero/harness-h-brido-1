@@ -40,7 +40,7 @@ def classify(root):
 
 
 CONTROL_PATHS=(".harness/state.json",".harness/requirements.json",".harness/roadmap.json",
-               ".harness/decisions.json",".harness/requirements/",".harness/groups/",
+               ".harness/decisions.json",".harness/design.json",".harness/readiness.json",".harness/requirements/",".harness/groups/",
                ".harness/decisions/",".harness/packets/","docs/work/","docs/project/")
 
 
@@ -72,8 +72,47 @@ def control_only(root,before,event):
         return False
 
 
+def merge_source(root,p,sha,event,ref):
+    if p["publication"]!="PR" or not p.get("ci",{}).get("reuse_pr_merge",False):
+        return None
+    if event!="push" or ref!="refs/heads/"+p["branch"] or head(root)!=sha:
+        return None
+    try:
+        parents=git(root,"show","-s","--format=%P",sha).decode().split()
+        if len(parents)!=2:
+            return None
+        candidate=parents[1]
+        if git(root,"rev-parse",sha+"^{tree}")!=git(root,"rev-parse",candidate+"^{tree}"):
+            return None
+        repo=p["repository"]
+        prs=gh_json("api",f"repos/{repo}/commits/{sha}/pulls?per_page=100")
+        matches=[x for x in prs if x.get("merged_at") and x.get("merge_commit_sha")==sha
+                 and x.get("head",{}).get("sha")==candidate and x.get("base",{}).get("ref")==p["branch"]
+                 and x.get("head",{}).get("repo",{}).get("full_name","").lower()==repo.lower()]
+        if len(matches)!=1:
+            return None
+        topic=matches[0]["head"]["ref"]
+        endpoint=f"repos/{repo}/actions/workflows/project-ci.yml/runs?head_sha={candidate}&event=pull_request&branch={quote(topic,safe='')}&per_page=30"
+        run=select_run(gh_json("api",endpoint).get("workflow_runs",[]),candidate,topic,"pull_request","project-ci.yml")
+        if not run or run.get("status")!="completed" or run.get("conclusion")!="success":
+            return None
+        jobs=gh_json("api",f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100").get("jobs",[])
+        expected=p.get("ci",{}).get("impact",{}).get("jobs",{"Full project gates":["Execute full project gate plan"]})
+        if full_jobs(jobs,expected):
+            return {"run":run["id"],"sha":candidate,"tree":git(root,"rev-parse",sha+"^{tree}").decode().strip()}
+    except (Block,OSError,ValueError,KeyError,TypeError,AttributeError,subprocess.SubprocessError):
+        pass
+    return None
+
+
 def product_mode(root):
     mode="CONTROL_ONLY" if control_only(root,os.environ.get("HH_BEFORE",""),os.environ.get("GITHUB_EVENT_NAME","")) else "FULL"
+    source=None
+    if mode=="FULL":
+        source=merge_source(root,profile(root),head(root),os.environ.get("GITHUB_EVENT_NAME",""),os.environ.get("GITHUB_REF",""))
+        if source:
+            mode="MERGE_REUSED"
+            print("Original PR execution: "+json.dumps(source))
     if mode=="CONTROL_ONLY":
         from .project import validate
         validate(root)
@@ -99,6 +138,10 @@ def job_proof(root,p,workflow,run,jobs,sha,branch,event):
             return "EXECUTED"
         if full_jobs(jobs,{"Full project gates":["Classify product changes","Validate control transition"]}):
             return "CONTROL_ONLY"
+        if full_jobs(jobs,{"Full project gates":["Classify product changes","Confirm equivalent PR tree"]}):
+            source=merge_source(root,p,sha,event,"refs/heads/"+branch)
+            if source:
+                return "MERGE_REUSED:"+str(source["run"])
         # Only the reviewed opt-in impact path can explain a skipped product
         # gate; reconstruct the original fully executed parent proof.
         policy=p.get("ci",{}).get("impact",{})

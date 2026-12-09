@@ -46,7 +46,8 @@
         ]
       }
     },
-    "required_jobs": {}
+    "required_jobs": {},
+    "reuse_pr_merge": true
   },
   "reuse": {
     "enabled": false,

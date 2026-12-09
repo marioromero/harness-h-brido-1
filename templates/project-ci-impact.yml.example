@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  pull-requests: read
   actions: read
 jobs:
   product:
@@ -25,13 +26,17 @@ jobs:
       - name: Classify product changes
         id: mode
         env:
-          HH_BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HH_BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: python -m harness product-mode
+      - name: Confirm equivalent PR tree
+        if: ${{ steps.mode.outputs.mode == 'MERGE_REUSED' }}
+        run: echo 'Exact PR tree and original full run verified by classification'
       - name: Validate control transition
         if: ${{ steps.mode.outputs.mode == 'CONTROL_ONLY' }}
         run: python -m harness validate
       - name: Administrative impact proof
-        if: ${{ steps.mode.outputs.mode != 'CONTROL_ONLY' }}
+        if: ${{ steps.mode.outputs.mode == 'FULL' }}
         id: impact
         continue-on-error: true
         env:
@@ -39,7 +44,7 @@ jobs:
           HH_BEFORE: ${{ github.event.before }}
         run: python -m harness impact
       # INSERT stack runtime/setup/install steps with:
-      # if: ${{ steps.mode.outputs.mode != 'CONTROL_ONLY' && (steps.impact.outputs.reuse != 'true' || steps.impact.outcome != 'success') }}
+      # if: ${{ steps.mode.outputs.mode == 'FULL' && (steps.impact.outputs.reuse != 'true' || steps.impact.outcome != 'success') }}
       - name: Execute full project gate plan
-        if: ${{ steps.mode.outputs.mode != 'CONTROL_ONLY' && (steps.impact.outputs.reuse != 'true' || steps.impact.outcome != 'success') }}
+        if: ${{ steps.mode.outputs.mode == 'FULL' && (steps.impact.outputs.reuse != 'true' || steps.impact.outcome != 'success') }}
         run: python -m harness ci

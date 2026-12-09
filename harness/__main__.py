@@ -208,7 +208,7 @@ def main(argv=None,root=None):
                     print(g["id"]+" | "+("mandatory" if g["mandatory"] else "optional")+" | "+str(g["timeout_s"])+"s | "+
                           (" ".join(g["argv"][:3]) if g["kind"]=="command" else g["kind"]))
         elif action=="verify":
-            return int(proof.verify(root,args.packet,args.reuse)["verdict"]!="GATES_PASS")
+            return int(proof.verify(root,args.packet,args.reuse or profile(root).get("reuse",{}).get("enabled",False))["verdict"]!="GATES_PASS")
         elif action=="proof":
             report=read(root,proof.local(args.packet,"latest.json"))
             emit({"packet":args.packet,"verdict":report["verdict"],"candidate":report["candidate"],

@@ -70,7 +70,7 @@ def sync(root,carry=False):
     from .publication import origin_check, current_branch
     origin_check(root,p)
     branch=current_branch(root)
-    need(branch==p["branch"] or (p["publication"]=="PR" and re.fullmatch(r"hh/[a-z0-9][a-z0-9-]{2,63}",branch)),
+    need(branch==p["branch"] or ((p["publication"]=="PR" or branch.startswith("hh/setup-")) and re.fullmatch(r"hh/[a-z0-9][a-z0-9-]{2,63}",branch)),
          "SYNC_BLOCKED: unexpected branch")
     dirty=bool(git(root,"status","--porcelain","--untracked-files=all").strip())
     need(not dirty or carry,"SYNC_BLOCKED: dirty worktree; use sync --carry only with a directed correction")
