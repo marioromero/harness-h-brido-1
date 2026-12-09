@@ -47,7 +47,13 @@
       }
     },
     "required_jobs": {},
-    "reuse_pr_merge": true
+    "reuse_pr_merge": false,
+    "pr_merge_reviewed_basis": "",
+    "control": {
+      "enabled": false,
+      "reviewed_basis": "",
+      "paths": []
+    }
   },
   "reuse": {
     "enabled": false,

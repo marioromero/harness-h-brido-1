@@ -54,10 +54,7 @@ def project_ci(root,packet_specific=None):
     elif phase=="COMPLETE":
         phase=max((r["stage"] for r in groups),key=PHASES.index)
     if packet_specific is None:
-        # Acceptance checks belong to actual published candidate, not a
-        # stack/config setup commit that dispatches future work.
-        pid=state.get("active_packet")
-        packet_specific=bool(pid and (root/"docs/work/evidence"/pid/"VERIFY.json").is_file())
+        packet_specific=ci.packet_checks_required(root,state,os.environ.get("HH_BEFORE",""),os.environ.get("GITHUB_EVENT_NAME",""))
     if state.get("active_packet") and packet_specific:
         p,q,registry=project.packet(root,state["active_packet"],execution=False,allow_inactive=True)
         plan=[x for x in gates.plan_for_packet(root,p,q,registry) if x["kind"]=="file_check"] + gates.applicable(registry,p,q["regression_phase"],q.get("gate_ids",[]),ci=True)

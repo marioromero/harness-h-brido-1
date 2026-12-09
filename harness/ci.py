@@ -44,10 +44,61 @@ CONTROL_PATHS=(".harness/state.json",".harness/requirements.json",".harness/road
                ".harness/decisions/",".harness/packets/","docs/work/","docs/project/")
 
 
+def control_policy(p):
+    """Only reviewed project-specific independence, never a universal docs skip."""
+    policy=p.get("ci",{}).get("control",{})
+    allow=policy.get("paths",[])
+    if (policy.get("enabled") is not True or not policy.get("reviewed_basis") or
+            not isinstance(allow,list) or not allow):
+        return ()
+    try:
+        for path in allow:
+            relative_path(path,prefix=True)
+            need(any(path_matches(path,base) for base in CONTROL_PATHS),
+                 "control-only path outside administrative scope")
+    except (Block,TypeError,ValueError):
+        return ()
+    return tuple(allow)
+
+
+def packet_checks_required(root,state,before="",event=""):
+    """Classify actual changes separately from eligibility to skip full CI.
+
+    A new packet may describe files that do not exist yet. Compare the
+    candidate delta, not the presence of an old or missing VERIFY.json.
+    For a PR, inspect its actual tip commit (a prior product commit may
+    belong to a rejected packet). Manual runs likewise inspect the tip.
+    Unknown comparisons conservatively include active acceptance checks.
+    """
+    pid=state.get("active_packet")
+    if not pid:
+        return False
+    try:
+        sha=head(root)
+        if event!="push" or not before:
+            parents=git(root,"show","-s","--format=%P",sha).decode().split()
+            need(bool(parents),"comparison base unavailable")
+            before=parents[0]
+        need(SHA.fullmatch(before) and before!="0"*40,"comparison base unavailable")
+        git(root,"cat-file","-e",before+"^{commit}")
+        changed=names(git(root,"diff","--no-renames","--name-only","-z",before,sha,"--"))
+        for path in changed:
+            if evidence_path(path,pid):
+                return True
+            if not any(path_matches(path,base) for base in (*CONTROL_PATHS,*PROTECTED)):
+                return True
+        return False
+    except (Block,OSError,ValueError,TypeError,subprocess.SubprocessError):
+        return True
+
+
 def control_only(root,before,event):
     if event not in ("push","pull_request") or not SHA.fullmatch(before) or before=="0"*40:
         return False
     try:
+        allow=control_policy(profile(root))
+        if not allow:
+            return False
         git(root,"cat-file","-e",before+"^{commit}")
         old=json.loads(git(root,"show",before+":.harness/state.json"))
         new=read(root,".harness/state.json")
@@ -62,7 +113,7 @@ def control_only(root,before,event):
             name=os.fsdecode(raw[i+1])
             if len(meta)!=5 or meta[0] not in (":100644",":000000") or meta[1]!="100644" or meta[4] not in ("A","M"):
                 return False
-            if not any(path_matches(name,p) for p in CONTROL_PATHS):
+            if not any(path_matches(name,p) for p in allow):
                 return False
             # Publication evidence is not an administrative transition.
             if re.search(r"/(?:VERIFY|REVIEW|ORIGINAL-[0-9a-f]+)\.json$",name):
@@ -73,7 +124,8 @@ def control_only(root,before,event):
 
 
 def merge_source(root,p,sha,event,ref):
-    if p["publication"]!="PR" or not p.get("ci",{}).get("reuse_pr_merge",False):
+    if (p["publication"]!="PR" or p.get("ci",{}).get("reuse_pr_merge") is not True
+            or not p.get("ci",{}).get("pr_merge_reviewed_basis")):
         return None
     if event!="push" or ref!="refs/heads/"+p["branch"] or head(root)!=sha:
         return None

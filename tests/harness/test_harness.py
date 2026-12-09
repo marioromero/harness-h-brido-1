@@ -471,6 +471,10 @@ class Fixture(unittest.TestCase):
 
     def test_control_dispatch_is_not_product_ci(self):
         self.ready()
+        profile=self.get("project")
+        profile["ci"]["control"]={"enabled":True,"reviewed_basis":"fixture has no control-file dependencies","paths":[".harness/packets/"]}
+        self.put("project",profile)
+        self.commit()
         base=c.head(self.root)
         packet=self.get("packets/F-001")
         packet["file_checks"]=[{"id":"G-NEW","path":"app/future.astro","operation":"exists","mandatory":True}]
@@ -704,7 +708,9 @@ class Fixture(unittest.TestCase):
         self.ready()
         profile=self.get("project")
         profile["publication"]="PR"
+        self.assertFalse(profile["ci"]["reuse_pr_merge"])
         profile["ci"]["reuse_pr_merge"]=True
+        profile["ci"]["pr_merge_reviewed_basis"]="fixture is independent of commit, branch, event and runtime inputs"
         self.put("project",profile)
         self.commit()
         self.git("branch","-M","main")
@@ -728,6 +734,10 @@ class Fixture(unittest.TestCase):
             return {"jobs":[{"name":"Full project gates","conclusion":"success",
                      "steps":[{"name":"Execute full project gate plan","conclusion":"success"}]}]}
         with mock.patch.object(ci,"gh_json",side_effect=api):
+            disabled=dict(profile,ci=dict(profile["ci"],reuse_pr_merge=False))
+            unreviewed=dict(profile,ci=dict(profile["ci"],pr_merge_reviewed_basis=""))
+            self.assertIsNone(ci.merge_source(self.root,disabled,merged,"push","refs/heads/main"))
+            self.assertIsNone(ci.merge_source(self.root,unreviewed,merged,"push","refs/heads/main"))
             result=ci.merge_source(self.root,profile,merged,"push","refs/heads/main")
             self.assertEqual(result["run"],7)
             self.assertIsNone(ci.merge_source(self.root,profile,merged,"pull_request","refs/heads/main"))
@@ -788,6 +798,110 @@ class Fixture(unittest.TestCase):
         self.assertEqual(g.run_command(self.root,gate)[0],124)
         time.sleep(2.5)
         self.assertFalse(marker.exists(),"timed-out gate left a running descendant")
+
+    def test_document_consuming_project_runs_full_ci_unless_paths_reviewed(self):
+        from harness.__main__ import project_ci
+        self.ready()
+        profile=self.get("project")
+        profile["ci"]["control"]={"enabled":True,"reviewed_basis":"only packets independent",
+                                 "paths":[".harness/packets/"]}
+        self.put("project",profile)
+        self.write_text("docs/project/DOMAIN.md","# Contract\nStatus: APPROVED\nexpected")
+        self.write_text("app/tests/test_example.py",
+                        "import unittest\nfrom pathlib import Path\nclass TestDoc(unittest.TestCase):\n"
+                        "    def test_contract(self): self.assertIn('expected',Path('docs/project/DOMAIN.md').read_text())\n")
+        self.commit()
+        before=c.head(self.root)
+        self.write_text("docs/project/DOMAIN.md","# Contract\nStatus: APPROVED\nchanged")
+        self.commit()
+        self.assertFalse(ci.control_only(self.root,before,"push"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(project_ci(self.root),1)
+        before=c.head(self.root)
+        q=self.get("packets/F-001")
+        q["title"]="administrative edit"
+        self.put("packets/F-001",q)
+        self.commit()
+        self.assertTrue(ci.control_only(self.root,before,"push"))
+        # Missing review or an overly broad path cannot opt out of tests.
+        for policy in ({},{"enabled":True,"reviewed_basis":"","paths":[".harness/packets/"]},
+                       {"enabled":True,"reviewed_basis":"fixture","paths":["app/"]}):
+            profile["ci"]["control"]=policy
+            self.put("project",profile)
+            self.assertFalse(ci.control_only(self.root,before,"push"))
+
+    def test_packet_ci_classifies_actual_changes_not_old_verify_file(self):
+        from harness.__main__ import project_ci
+        self.ready()
+        q=self.get("packets/F-001")
+        q["file_checks"]=[{"id":"G-FUTURE","path":"app/future.astro","operation":"exists","mandatory":True}]
+        self.put("packets/F-001",q)
+        self.commit()
+        state=self.get("state")
+        self.assertFalse(ci.packet_checks_required(self.root,state))
+        before=c.head(self.root)
+        self.write_text("app/model.py","value = 42\n")
+        self.commit()
+        self.assertTrue(ci.packet_checks_required(self.root,state,before,"push"))
+        self.assertTrue(ci.packet_checks_required(self.root,state,"","pull_request"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(project_ci(self.root),1)
+        before=c.head(self.root)
+        self.write_text("docs/work/evidence/F-001/VERIFY.json","{}")
+        self.commit()
+        self.assertTrue(ci.packet_checks_required(self.root,state,before,"push"))
+        self.put("state",dict(state,last_consumed="002"))
+        self.commit()
+        self.assertFalse(ci.packet_checks_required(self.root,self.get("state")))
+        self.assertTrue(ci.packet_checks_required(self.root,state,"0"*40,"push"))
+
+    def test_tracked_link_disables_exact_reuse_without_blocking_full_gates(self):
+        self.ready()
+        profile=self.get("project")
+        profile["reuse"]={"enabled":True,"reviewed_basis":"fixture","isolated_environment":True,
+                          "markers":["app/tests/test_example.py"],"ttl_seconds":7200}
+        self.put("project",profile)
+        self.git("config","core.symlinks","false")
+        self.write_text("app/alias","model.py")
+        self.git("add",".")
+        blob=self.git("hash-object","app/alias").decode().strip()
+        self.git("update-index","--add","--cacheinfo","120000,"+blob+",app/alias")
+        self.git("commit","-m","tracked link")
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            first=proof.verify(self.root,"F-001",True)
+            second=proof.verify(self.root,"F-001",True)
+        self.assertIn("linked inputs require fresh gate execution",output.getvalue())
+        self.assertEqual(first["verdict"],"GATES_PASS")
+        self.assertEqual(second["verdict"],"GATES_PASS")
+        self.assertNotEqual(first["run"],second["run"])
+
+    def test_external_untracked_link_cannot_reuse_changed_target(self):
+        self.ready()
+        profile=self.get("project")
+        profile["reuse"]={"enabled":True,"reviewed_basis":"fixture","isolated_environment":True,
+                          "markers":["app/tests/test_example.py"],"ttl_seconds":7200}
+        self.put("project",profile)
+        with tempfile.TemporaryDirectory() as outside:
+            target=Path(outside)/"input.txt"
+            target.write_text("good",encoding="utf-8")
+            link=self.root/"app"/"external-input"
+            try:
+                link.symlink_to(target)
+            except (OSError,NotImplementedError):
+                self.skipTest("symlink unavailable on runner")
+            self.write_text("app/tests/test_example.py",
+                            "import unittest\nfrom pathlib import Path\nclass TestInput(unittest.TestCase):\n"
+                            "    def test_input(self): self.assertEqual(Path('app/external-input').read_text(),'good')\n")
+            # Commit just the policy and test; leave link untracked.
+            self.git("add",".harness/project.json","app/tests/test_example.py")
+            self.git("commit","-m","test external input")
+            with contextlib.redirect_stdout(io.StringIO()):
+                first=proof.verify(self.root,"F-001",True)
+                target.write_text("bad",encoding="utf-8")
+                second=proof.verify(self.root,"F-001",True)
+            self.assertEqual(first["verdict"],"GATES_PASS")
+            self.assertEqual(second["verdict"],"GATES_FAIL")
+            self.assertNotEqual(first["run"],second["run"])
 
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")

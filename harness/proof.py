@@ -33,6 +33,12 @@ def runtime(root,p,plan):
     need(policy.get("enabled") is True and policy.get("reviewed_basis") and
          policy.get("isolated_environment") is True and policy.get("markers"),
          "runtime reuse not approved")
+    # The Git fingerprint tracks link text and submodule pointers, not every
+    # possible resolved dependency. Preserve ordinary full execution, but
+    # never reuse a proof across such an unmodelled input boundary.
+    need(not any(e["mode"] in ("120000","160000") for e in index_entries(root).values())
+         and not any((root/name).is_symlink() for name in changed_names(root)),
+         "linked inputs require fresh gate execution")
     ttl=policy.get("ttl_seconds",7200)
     need(type(ttl) is int and 0<ttl<=7200,"invalid proof TTL")
     markers={}
