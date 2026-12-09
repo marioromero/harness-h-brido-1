@@ -89,7 +89,7 @@ class Fixture(unittest.TestCase):
                 "tokens_direction":"neutral, readable, accessible focus", "control_details":{"button":{"description":"semantic button","states":["default","focus","disabled"]}},
                 "dependencies":[],"export_strategy":"portable CSS"},"approval":{"actor":"OWNER","sha":SHA,"receipt":"fixture",
                 "observed_at":"2026-12-09"},"gallery":"/kit","required_controls":["button"],"tokens":["app/kit.css"],
-                "sources":[{"path":"app/kit.css","sha256":c.hash_file(src)}],
+                "sources":[{"path":"app/kit.css","sha256":ds.source_digest(src)}],
                 "components":[{"id":"button","source":"app/kit.css","variants":["default"],"gallery_locator":"button"}]})
         self.put("roadmap",{"schema":1,"groups":groups})
         self.put("gates",{"schema":1,"status":"APPROVED","gates":commands})
@@ -152,6 +152,8 @@ class Fixture(unittest.TestCase):
             p.phase_barrier(groups,"INTEGRATION")
         groups["B-001"]=self.verified(groups["B-001"])
         p.phase_barrier(groups,"INTEGRATION")
+        self.root.joinpath("app/kit.css").write_bytes(b"body { color: #123; }\r\n")
+        p.readiness(self.root)
         self.write_text("app/kit.css","changed kit")
         with self.assertRaises(c.Block):
             p.readiness(self.root)
@@ -218,6 +220,7 @@ class Fixture(unittest.TestCase):
         self.assertEqual(report["verdict"],"GATES_PASS", report)
         self.assertEqual([r["status"] for r in report["results"]],["PASS","PASS","PASS"])
         self.assertEqual(report["manifest"],["app/model.py"])
+        self.assertEqual(report["blobs"]["app/model.py"]["blob"],self.git("hash-object","--path=app/model.py","app/model.py").decode().strip())
         review={"packet":"F-001","verdict":"APROBADO","reviewer":"hh-reviewer","independent":True,
                 "candidate_digest":report["candidate"]["digest"],
                 "verify_sha256":c.hash_file(self.root/proof.local("F-001","latest.json")),
@@ -226,6 +229,9 @@ class Fixture(unittest.TestCase):
         staged=proof.prepare_publication(self.root,"F-001")
         self.git("add","--",*staged)
         self.assertEqual(proof.publish_check(self.root,"F-001")["status"],"PUBLISH_READY")
+        self.assertEqual(self.git("show",":docs/work/evidence/F-001/VERIFY.json"),
+                         (self.root/proof.local("F-001","latest.json")).read_bytes())
+        self.assertEqual(c.index_entries(self.root)["app/model.py"],report["blobs"]["app/model.py"])
         previous=self.write_text("docs/work/evidence/OLD-001/VERIFY.json","do not allow previous evidence edits")
         with self.assertRaises(c.Block):
             proof.publish_check(self.root,"F-001")

@@ -40,7 +40,8 @@ def write(root: Path, relative: str, value):
     path = root / relative
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # Evidence hashes must match the committed LF JSON on Windows and Linux.
+    tmp.write_bytes((json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     os.replace(tmp, path)
     return path
 
@@ -117,6 +118,43 @@ def changed_names(root: Path):
                   set(names(git(root, "ls-files", "--others", "--exclude-standard", "-z"))))
 
 
+def index_entries(root):
+    """Read canonical Git index entries (mode/blob), reject conflicted paths."""
+    result = {}
+    for record in git(root,"ls-files","--stage","-z").split(b"\x00"):
+        if not record:
+            continue
+        meta,sep,name=record.partition(b"\t")
+        need(sep,"invalid Git index record")
+        mode,blob,stage=meta.decode("ascii").split()
+        need(stage=="0" and mode in ("100644","100755"),"conflict, symlink or unsupported index file")
+        result[os.fsdecode(name)]={"mode":mode,"blob":blob}
+    return result
+
+
+def effective_mode(path,entry):
+    # On Windows the Git index, not NTFS permission bits, carries executable mode.
+    if os.name=="nt":
+        return entry["mode"] if entry else "100644"
+    return "100755" if path.stat().st_mode & 0o111 else "100644"
+
+
+def changed_blobs(root,manifest):
+    """Record the canonical blobs Git would commit, only for changed paths."""
+    index=index_entries(root)
+    result={}
+    for name in manifest:
+        path=safe_file(root,name)
+        if not path.exists():
+            result[name]=None
+            continue
+        need(path.is_file(),"unsupported changed file")
+        blob=git(root,"hash-object","--path="+name,"--",name).decode("ascii").strip()
+        need(re.fullmatch(r"[0-9a-f]{40,64}",blob),"invalid Git blob")
+        result[name]={"mode":effective_mode(path,index.get(name)),"blob":blob}
+    return result
+
+
 def evidence_path(path: str, packet: str):
     prefix = "docs/work/evidence/" + packet + "/"
     if not path.startswith(prefix):
@@ -132,6 +170,7 @@ def fingerprint(root: Path, packet: str, exclude=()):
     sha = head(root)
     h.update(b"HH1\0" + sha.encode() + b"\0")
     count = 0
+    index=index_entries(root)
     for name in source_names(root):
         if name.startswith(".harness/.run/") or evidence_path(name, packet):
             continue
@@ -141,8 +180,7 @@ def fingerprint(root: Path, packet: str, exclude=()):
             continue
         h.update(os.fsencode(name) + b"\0")
         if path.is_file():
-            executable = bool(path.stat().st_mode & 0o111) if os.name != "nt" else False
-            h.update(b"X" if executable else b"F")
+            h.update(effective_mode(path,index.get(name)).encode("ascii"))
             h.update(bytes.fromhex(hash_file(path)))
         elif not path.exists():
             h.update(b"MISSING")

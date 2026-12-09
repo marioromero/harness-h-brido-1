@@ -49,7 +49,7 @@ def runtime(root,p,plan):
         need(exe,"runtime executable unavailable")
         path=Path(exe).resolve()
         s=path.stat()
-        executables[name]=[str(path),s.st_size,s.st_mtime_ns,s.st_ctime_ns]
+        executables[name]=[hash_bytes(str(path).encode("utf-8")),s.st_size,s.st_mtime_ns,s.st_ctime_ns]
     env={}
     for key in policy.get("environment_keys",[]):
         need(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",key) and not re.search(r"(?i)key|token|secret|pass|credential",key),
@@ -120,6 +120,7 @@ def verify(root,pid,reuse=False):
     plan=plan_for_packet(root,p,q,gates)
     before=fingerprint(root,pid)
     manifest=scope(root,pid,q)
+    blobs=changed_blobs(root,manifest)
     rt=None
     ttl=p.get("reuse",{}).get("ttl_seconds",7200)
     if reuse:
@@ -131,7 +132,7 @@ def verify(root,pid,reuse=False):
     prior=load_optional(root,latest)
     if rt is not None and prior:
         try:
-            need(prior["candidate"]==before and prior["runtime"]==rt and age_ok(prior["created"],ttl),
+            need(prior["candidate"]==before and prior["blobs"]==blobs and prior["runtime"]==rt and age_ok(prior["created"],ttl),
                  "candidate/runtime changed")
             validate_result(prior,plan)
             original=root/report_path(pid,prior["run"])
@@ -194,7 +195,7 @@ def verify(root,pid,reuse=False):
     verdict="GATES_FAIL" if blocked else "GATES_PASS"
     reason=None
     try:
-        need(before==fingerprint(root,pid),"candidate changed during verification")
+        need(before==fingerprint(root,pid) and blobs==changed_blobs(root,manifest),"candidate changed during verification")
         if rt is not None:
             need(rt==runtime(root,p,plan),"runtime changed during verification")
         reused_valid(root,pid,{"results":rows},rt,ttl)
@@ -204,7 +205,7 @@ def verify(root,pid,reuse=False):
         new_proofs={}
         reusable={}
     report={"schema":1,"packet":pid,"run":run_id,"created":created,"candidate":before,
-            "manifest":manifest,"runtime":rt,"results":rows,"verdict":verdict,"reason":reason}
+            "manifest":manifest,"blobs":blobs,"runtime":rt,"results":rows,"verdict":verdict,"reason":reason}
     original=write(root,report_path(pid,run_id),report)
     write(root,latest,report)
     if diagnostics:
@@ -223,6 +224,7 @@ def approved(root,pid):
     report=read(root,local(pid,"latest.json"))
     need(report["packet"]==pid and report["candidate"]==fingerprint(root,pid),"candidate no longer matches final verification")
     need(report["manifest"]==scope(root,pid,q),"changed-file manifest mismatch")
+    need(report["blobs"]==changed_blobs(root,report["manifest"]),"candidate Git blobs changed")
     validate_result(report,plan)
     path=root/report_path(pid,report["run"])
     report_hash=hash_file(root/local(pid,"latest.json"))
@@ -272,6 +274,9 @@ def publish_check(root,pid):
         need(safe_file(root,name).is_file() and hash_file(root/name)==hash_file(source),"final evidence differs")
     staged=set(names(git(root,"diff","--cached","--no-renames","--name-only","-z","HEAD","--")))
     need(staged==expected,"staged paths do not equal exact reviewed manifest and selected evidence")
+    entries=index_entries(root)
+    expected_blobs=dict(report["blobs"],**changed_blobs(root,sorted(files)))
+    need(all(entries.get(name)==blob for name,blob in expected_blobs.items()),"staged blob/mode differs from reviewed candidate")
     need(not names(git(root,"diff","--name-only","-z","--")),"unstaged tracked change remains")
     need(not names(git(root,"ls-files","--others","--exclude-standard","-z")),"untracked source remains")
     return {"status":"PUBLISH_READY","candidate":report["candidate"],"paths":sorted(expected),"mode":p["publication"]}
