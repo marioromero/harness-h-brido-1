@@ -5,6 +5,7 @@ Always: AGENTS.md, .harness/state.json, current packet (if any), live HH1 direct
 | Need | Read |
 | --- | --- |
 | Chat architect / resume | ARCHITECT.md |
+| No repository/tools yet, or only a ZIP | START-HERE.md and BOOTSTRAP.md (optional step 0) |
 | Initial project setup | ONBOARDING.md and templates/ |
 | UI / Figma | DESIGN-TRIAGE.md first; then DESIGN-AND-FRONT-FIRST.md and .harness/design.json, indexed component entry |
 | OpenCode task | EXECUTION.md and approved packet |

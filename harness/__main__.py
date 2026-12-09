@@ -19,7 +19,7 @@ def emit(value):
 
 def status(root):
     if not (root/".harness/project.json").is_file():
-        return {"status":"BASE_TEMPLATE","next":"Copy to a project repository; start architect onboarding from START-HERE.md."}
+        return {"status":"BASE_TEMPLATE","next":"Start architect onboarding from START-HERE.md; if no repository or tools exist, follow docs/harness/BOOTSTRAP.md step 0."}
     p=profile(root)
     s=read(root,".harness/state.json")
     checks=read(root,".harness/readiness.json")["checks"]

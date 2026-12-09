@@ -2,6 +2,10 @@
 
 Base agnóstica de proyecto: chat IA arquitecto + OpenCode ejecutor + GitHub para estado, relevos y CI. Front-first, sistema de diseño maestro, aceptación visual humana y QA independiente.
 
+## Si partes desde cero
+
+Adjunta el ZIP al chat IA y escribe **OK**. Si aún no tienes GitHub, repositorio, Git, Python, GitHub CLI u OpenCode, el arquitecto debe guiarte desde el primer requisito faltante según `docs/harness/BOOTSTRAP.md`. No necesitas preparar todo de antemano ni saber programar. Si el chat no puede inspeccionar el ZIP, extrae y adjunta `START-HERE.md` y `AGENTS.md`.
+
 ## Primer uso: crear, descomprimir, abrir, OK
 
 1. Crea un repositorio vacío para el nuevo proyecto en GitHub (o usa esta base como plantilla).

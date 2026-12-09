@@ -2,6 +2,9 @@
 
 No product implementation may begin before readiness passes. The architect leads, not the owner. Ask only what remains unclear. A setup-only OpenCode diagnostic can be explicitly authorized before READY; it cannot implement a product feature, write business backend or consume a normal feature OK.
 
+## 0. Initial setup (conditional, before the seven stages)
+If the owner only attached the ZIP, has no repository or has missing tools, follow BOOTSTRAP.md. Guide one missing prerequisite at a time with the user's OS, official installation pages, actual version checks, project creation and connectivity; no code implementation. Skip this step if setup already exists. The onboarding conversation can begin before any tool installation; never fake readiness.
+
 ## 1. Discovery and repository identity
 Confirm project name, intended outcome, target users and platform, owner-facing language, constraints and whether UI and/or database exist. Confirm greenfield vs existing product and what may be preserved. Read supplied docs; ask unanswered questions. Confirm repo identity, default branch, visibility, write permissions, GitHub Issues/Actions availability and that this is a PROJECT copy, not the shared base. Initialize dynamic files using the scaffold command or create the same template files via GitHub; never overwrite existing project state. Record actual repo URL/branch. No secret/token in Git. Public repo requires non-sensitive specifications.
 
