@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from harness import common as c, project as p, gates as g, proof, impact, handoff, design as ds, context as ctx
+from harness import common as c, project as p, gates as g, proof, impact, handoff, design as ds, context as ctx, ci, publication
 from harness.__main__ import main
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -379,6 +379,74 @@ class Fixture(unittest.TestCase):
         self.assertEqual(result["status"],"PUBLISH_READY")
         self.assertIn("app/model.py",result["paths"])
 
+    def test_real_git_publication_recovers_after_commit_without_reexecution(self):
+        self.ready()
+        self.git("branch","-M","main")
+        remote=self.root.parent/("hh-remote-"+self.root.name+".git")
+        self.addCleanup(lambda: shutil.rmtree(remote,ignore_errors=True))
+        subprocess.run(["git","init","--bare",str(remote)],check=True,capture_output=True)
+        self.git("remote","add","origin",str(remote))
+        self.git("push","origin","main")
+        base=c.head(self.root)
+        task={"id":123,"body":f"HH1|i=001|src=ARCH|dst=OC|kind=TASK|re=-|id=F-001|base={base}|ref=.harness/packets/F-001.json"}
+        with mock.patch.object(handoff,"live_comments",return_value=(self.get("state"),[task])), \
+             mock.patch.object(publication,"origin_check"):
+            self.assertEqual(handoff.live(self.root,"OC",True)["status"],"PENDING")
+            self.assertEqual(handoff.live(self.root,"OC",True)["status"],"RESUME_PENDING")
+            self.write_text("app/model.py","value = 2\n")
+            self.assertEqual(publication.recover(self.root,"F-001")["status"],"RESUME_WORKTREE")
+            with contextlib.redirect_stdout(io.StringIO()):
+                report=proof.verify(self.root,"F-001")
+            proof.bind_review(self.root,"F-001",{"packet":"F-001","run":report["run"],"reviewer":"hh-reviewer",
+                "verdict":"APPROVED","checked":["workflow"],"observed_at":"2026-12-09"})
+            original=publication.git
+            def interrupt(root,*args,**kwargs):
+                if args[0]=="push":
+                    raise c.Block("simulated connection interruption")
+                return original(root,*args,**kwargs)
+            with mock.patch.object(publication,"git",side_effect=interrupt):
+                with self.assertRaisesRegex(c.Block,"simulated connection"):
+                    publication.publish(self.root,"F-001")
+            committed=c.head(self.root)
+            self.assertNotEqual(committed,base)
+            self.assertEqual(publication.recover(self.root,"F-001")["status"],"COMMITTED_LOCAL")
+            result=publication.publish(self.root,"F-001")
+            self.assertEqual(result["status"],"PUBLISHED")
+            self.assertEqual(result["head"],committed)
+            self.assertEqual(publication.remote_head(self.root,"main"),committed)
+            self.assertEqual(publication.publish(self.root,"F-001")["head"],committed)
+            self.assertEqual(self.git("rev-list","--count",base+"..HEAD").decode().strip(),"1")
+
+    def test_exact_ci_and_core_classification(self):
+        self.ready()
+        sha=c.head(self.root)
+        self.write_text("app/model.py","value = 9\n")
+        self.commit()
+        newer=c.head(self.root)
+        self.assertFalse(ci.core_changed(self.root,sha,"push"))
+        self.assertTrue(ci.core_changed(self.root,"0"*40,"push"))
+        self.write_text("AGENTS.md","changed core")
+        self.commit()
+        self.assertTrue(ci.core_changed(self.root,newer,"push"))
+        exact=c.head(self.root)
+        def api(*args):
+            endpoint=args[-1]
+            if "/workflows/" in endpoint:
+                workflow=endpoint.split("/workflows/")[1].split("/runs?")[0]
+                rid=1 if workflow=="harness.yml" else 2
+                return {"workflow_runs":[{"id":rid,"head_sha":exact,"head_branch":"main","event":"push",
+                    "path":".github/workflows/"+workflow,"run_number":1,"status":"completed","conclusion":"success"},
+                    {"id":rid+10,"head_sha":"c"*40,"head_branch":"main","event":"push","path":".github/workflows/"+workflow,
+                    "run_number":9,"status":"completed","conclusion":"success"}]}
+            job="Validate project contracts" if "/runs/1/" in endpoint else "Full project gates"
+            step=job if job=="Validate project contracts" else "Execute full project gate plan"
+            return {"jobs":[{"name":job,"conclusion":"success","steps":[{"name":step,"conclusion":"success"}]}]}
+        with mock.patch.object(ci,"gh_json",side_effect=api):
+            result=ci.check(self.root,exact)
+            self.assertEqual(result["status"],"SUCCESS")
+            self.assertEqual([r["run_id"] for r in result["workflows"]],[1,2])
+            self.assertEqual(ci.check(self.root,"d"*40)["status"],"PENDING")
+
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")
         profile,packet,registry=p.packet(self.root,"F-001")
@@ -516,6 +584,9 @@ class ProtocolTests(unittest.TestCase):
         task=f"HH1|i=001|src=ARCH|dst=OC|kind=TASK|re=-|id=F-001|base={SHA}|ref=.harness/packets/F-001.json"
         rows=[{"id":1,"body":task}]
         self.assertEqual(handoff.pending(rows,"OC","F-001",SHA)["status"],"PENDING")
+        record=handoff.latest_record(rows)
+        reply=handoff.parse(handoff.header(record,"RESULT","b"*40))
+        self.assertEqual((reply["i"],reply["re"],reply["head"]),("002","001","b"*40))
         with self.assertRaises(c.Block):
             handoff.pending(rows,"OC","F-001","b"*40)
         result=f"HH1|i=002|src=OC|dst=ARCH|kind=RESULT|re=001|id=F-001|base={SHA}|head={'b'*40}|ref=.harness/packets/F-001.json"

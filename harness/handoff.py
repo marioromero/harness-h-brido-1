@@ -1,4 +1,4 @@
-"""Read-only live issue relay validation, without exposing credentials."""
+"""Live issue relay, task checkpoint and deterministic replies."""
 from __future__ import annotations
 
 import subprocess
@@ -140,7 +140,7 @@ def post(root,pid,kind,body):
         sha=observed["head"]
         checked=ci.check(root,sha,observed["branch"],"pull_request" if p["publication"]=="PR" else "push")
         need(checked["status"]=="SUCCESS","exact CI not successful: "+checked["status"])
-        body="GATES_PASS; QA APPROVED; CI SUCCESS\n"+json.dumps(checked,ensure_ascii=False)+"\n"+body
+        body="GATES_PASS; QA APPROVED; CI SUCCESS\n"+json.dumps(checked,ensure_ascii=False)+"\n"+json.dumps(observed,ensure_ascii=False)+"\n"+body
     need(isinstance(body,str) and len(body)<=10000 and not any(x.startswith("HH1|") for x in body.splitlines()),
          "reply must be compact evidence/preview details, not another handoff")
     line=header(task,kind,sha)

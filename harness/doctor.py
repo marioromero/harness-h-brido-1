@@ -67,13 +67,22 @@ def doctor(root):
 
 def sync(root):
     p=profile(root)
-    check_origin(root,p)
+    from .publication import origin_check, current_branch
+    origin_check(root,p)
+    branch=current_branch(root)
+    need(branch==p["branch"] or (p["publication"]=="PR" and re.fullmatch(r"hh/[a-z0-9][a-z0-9-]{2,63}",branch)),
+         "SYNC_BLOCKED: unexpected branch")
     need(not git(root,"status","--porcelain","--untracked-files=all").strip(),
          "SYNC_BLOCKED: dirty worktree; preserve existing work")
     before=head(root)
     git(root,"fetch","--no-tags","origin","refs/heads/"+p["branch"],timeout=120)
     remote=git(root,"rev-parse","FETCH_HEAD").decode().strip()
     need(SHA.fullmatch(remote),"SYNC_BLOCKED: remote SHA unknown")
+    if branch!=p["branch"]:
+        merged=subprocess.run(["git","-C",str(root),"merge-base","--is-ancestor",before,remote],capture_output=True,timeout=30,check=False)
+        need(merged.returncode==0,"SYNC_BLOCKED: publication PR has not been merged with preserved ancestry")
+        git(root,"switch",p["branch"])
+        before=head(root)
     if before!=remote:
         # Git merge --ff-only refuses divergence; explicitly block local-ahead
         # so no pending local commit is accidentally treated as synced.

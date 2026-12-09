@@ -200,6 +200,36 @@
           "action": "subagent",
           "resource": "*",
           "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness publish *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness stage-publication *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness publish *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness stage-publication *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness publish *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness stage-publication *",
+          "effect": "deny"
         }
       ]
     },
@@ -259,6 +289,36 @@
           "action": "subagent",
           "resource": "hh-explorer",
           "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness publish *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness stage-publication *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness publish *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness stage-publication *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness publish *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness stage-publication *",
+          "effect": "deny"
         }
       ]
     },

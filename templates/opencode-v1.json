@@ -50,7 +50,13 @@
           "git commit*": "deny",
           "git push*": "deny",
           "git add*": "deny",
-          "gh pr merge*": "deny"
+          "gh pr merge*": "deny",
+          "python -m harness publish *": "deny",
+          "python -m harness stage-publication *": "deny",
+          "python3 -m harness publish *": "deny",
+          "python3 -m harness stage-publication *": "deny",
+          "py -3 -m harness publish *": "deny",
+          "py -3 -m harness stage-publication *": "deny"
         },
         "task": {
           "*": "deny"
@@ -67,7 +73,13 @@
           "git commit*": "deny",
           "git push*": "deny",
           "git add*": "deny",
-          "gh pr merge*": "deny"
+          "gh pr merge*": "deny",
+          "python -m harness publish *": "deny",
+          "python -m harness stage-publication *": "deny",
+          "python3 -m harness publish *": "deny",
+          "python3 -m harness stage-publication *": "deny",
+          "py -3 -m harness publish *": "deny",
+          "py -3 -m harness stage-publication *": "deny"
         },
         "task": {
           "*": "deny",

@@ -1,4 +1,4 @@
-"""CLI for the portable harness. No automatic commits, pushes or deployment."""
+"""CLI for the portable harness. Reviewed publication only; never deploy."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from .common import *
-from . import project, gates, proof, impact, design, context, ci
+from . import project, gates, proof, impact, design, context, ci, publication
 from .records import records, RETIRED
 from .doctor import doctor,sync
 from .handoff import live, post
@@ -104,7 +104,7 @@ def main(argv=None,root=None):
     post_parser.add_argument("packet")
     post_parser.add_argument("--kind",choices=("RESULT","BLOCK"),required=True)
     post_parser.add_argument("--body-file",required=True)
-    for cmd in ("plan","verify","proof","prepare-publication","stage-publication","publish-check","preflight","bind-review"):
+    for cmd in ("plan","verify","proof","prepare-publication","stage-publication","publish-check","preflight","bind-review","publish","recover"):
         x=sub.add_parser(cmd)
         x.add_argument("packet")
         if cmd=="plan":
@@ -186,6 +186,10 @@ def main(argv=None,root=None):
                   "current_candidate_matches":report["candidate"]==fingerprint(root,args.packet)})
         elif action=="bind-review":
             emit(proof.bind_review(root,args.packet,read(root,relative_path(args.response))))
+        elif action=="publish":
+            emit(publication.publish(root,args.packet))
+        elif action=="recover":
+            emit(publication.recover(root,args.packet))
         elif action=="stage-publication":
             emit(proof.stage_publication(root,args.packet))
         elif action=="prepare-publication":
