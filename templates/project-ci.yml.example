@@ -1,0 +1,43 @@
+# Copy to .github/workflows/project-ci.yml only after stack-specific setup is filled.
+# No placeholder/echo install step is accepted as ready evidence.
+name: Project CI
+on:
+  pull_request:
+  push:
+    branches: [main] # replace with actual default branch
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  impact:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.proof.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HH_BEFORE: ${{ github.event.before }}
+        run: python -m harness impact
+  product:
+    name: Full project gates
+    needs: impact
+    if: ${{ always() && !cancelled() && (needs.impact.result != 'success' || needs.impact.outputs.reuse != 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      # INSERT approved stack runtime setup, locked dependency install, synthetic test env.
+      - name: Execute full project gate plan
+        run: python -m harness ci

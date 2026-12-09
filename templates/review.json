@@ -1,0 +1,12 @@
+{
+  "packet": "F-001",
+  "verdict": "CAMBIOS NECESARIOS",
+  "reviewer": "hh-reviewer",
+  "independent": true,
+  "candidate_digest": "",
+  "verify_sha256": "",
+  "findings": [],
+  "checked": [],
+  "deferred": [],
+  "observed_at": ""
+}

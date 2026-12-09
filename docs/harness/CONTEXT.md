@@ -1,0 +1,10 @@
+# Context continuity and model limits
+
+The harness is model/provider agnostic. No hard-coded paid model, no assumed infinite context or precise token consumption. During onboarding record selected models and real context limit if known in project profile; model choice can change without resetting the project.
+
+Both architect and OpenCode actively monitor:
+- Actual visible provider context/usage or compaction signals if available. At roughly 70% of a known context window, plan a clean checkpoint; by roughly 85%, recommend new chat before another large step. These are policy thresholds, not measured usage. For a 200k-context free model, respect its real window; never claim exact remaining tokens without provider evidence.
+- If usage unavailable, use honest qualitative signals: compaction, repeated reads/confusion, conflicting decisions, long history, provider limit warnings, inability to fit independent review. Do not estimate token counts from elapsed time or file bytes.
+- Never wait until the session is already unusable. Restart between feature groups or correction cycles when possible; do not restart in the middle of an unrecorded write. If forced mid-task, preserve exact worktree state, changes and pending operation; no force reset or duplicate execution.
+
+Before recommending a new chat: commit canonical approved state/decisions (architect-owned), record latest issue/comment, exact SHA, active packet, completed steps, evidence pointers, dirty worktree summary if applicable and next actor/action. Do not dump old prompts or create a large repetitive summary file. OpenCode uses .harness/.run checkpoint for uncommitted work and live HH1 BLOCK/RESULT if needed. Architect uses state and issue. Tell owner explicitly which chat (architect or OpenCode) needs restarting and provide one short resume instruction. For new architect: "Continue <repo> from AGENTS.md, .harness/state.json and live HH1." For new OC: open correct project, confirm safe sync/dirty state, consume latest valid TASK on OK. Never start new feature due to context reset.

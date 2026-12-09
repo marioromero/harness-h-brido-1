@@ -1,0 +1,15 @@
+# OpenCode execution
+
+Use the project-selected OpenCode major configuration. Role instructions are in .opencode/agents; no provider/model is mandated. Do not call /init (can overwrite contract). If version/config/delegation differs, report during onboarding and correct with architect approval. Do not blindly apply permission configs for a different major.
+
+On exact OK: resolve GitHub repo, live active HH1 and packet, consume only directed TASK/CORRECTION. Run safe sync once (python -m harness sync) unless explicitly READ_ONLY setup/diagnostic; dirty/conflict means BLOCK, no stash/reset/force. Run readiness/packet validation. Read required acceptance IDs and relevant component index entries, not whole historical docs. If no valid task, no implementation.
+
+Orchestrator delegates one implementer for the approved scope; explorer optional for a concrete question only. Targeted tests during implementation, no final suite at every edit. Frontend uses approved master kit + mock adapters, never real backend before barrier. Back/integration respect approved contracts. If missing material requirement or component, stop with precise decision request, not improvised UI/business behavior.
+
+After candidate complete, run python -m harness verify <ID> --reuse (common and packet-selected gates; fail fast). If mandatory FAIL, correct targeted cause and retry changed candidate; no automatic retry to disguise fail. Maximum three correction rounds, then BLOCK. Never skip final full applicable suite. Use exact-tree proof only within approved policy; do not repeat a valid unchanged run just for a handoff. Read report summaries, not huge logs.
+
+Delegate independent hh-reviewer after final deterministic PASS. Reviewer reads exact diff incl untracked and gate report, checks acceptance, adversarial cases, phase/mock boundary, design reuse, required coverage and candidate fingerprint. It may inspect targeted tests when needed but not rerun valid full suite routinely. Reviewer returns APROBADO or CAMBIOS NECESARIOS, exact fingerprint/report hash, findings and deferred checks. Orchestrator writes the actual returned review record; it cannot approve itself. If candidate changes, evidence/QA must match changed tree. Review is read-only.
+
+Publisher alone: use python -m harness prepare-publication <ID> (copies selected final evidence after validation; no Git commit). Stage explicit manifest paths and final reports, no git add -A/.. Validate python -m harness publish-check <ID> after staging; if any mismatch BLOCK. Commit exactly reviewed files, push per publication policy without generic extra OK. For protected branches create PR, respect owner-approved merge mode; report exact head/merged SHA. Verify exact-SHA CI in GitHub, not previous commit success. Never deploy or touch actual DB. Post compact RESULT with evidence, preview instructions/scenario checklist if UI. Only architect marks VERIFIED and requests/records visual approval.
+
+Local diagnostics: status, doctor, plan, verify, proof, timing commands. No recurring observers. Read CONTEXT.md when limit risk; new chat must resume same directed message/checkpoint.
