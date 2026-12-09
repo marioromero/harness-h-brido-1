@@ -1,6 +1,13 @@
 # Selective reading map
 
-Always: AGENTS.md, .harness/state.json, current packet (if any), live HH1 directed message, exact SHA. If no .harness/project.json exists: START-HERE.md and ONBOARDING.md.
+At session start: AGENTS.md and the relevant role contract. At each OK: exact SHA, current state and packet (if relevant), live HH1 directed message. If no .harness/project.json exists: START-HERE.md and applicable bootstrap/onboarding step.
+
+## Progressive loading (mandatory)
+- Local: use `python -m harness context --actor ARCH` or `--actor OC` when starting a session or changing stage. For subsequent interactions use `--since <exact SHA of previously read instructions>` to obtain only changed/newly applicable document hints. `reuse_if_retained` means reuse only if the document was actually read and remains available in this session; a new chat or compacted/lost context must read it. Never advance the reference SHA for an instruction that has not been read. The command is read-only and does not validate approval, run tests, or authorize work.
+- GitHub-only chat: apply the same routing using the exact live state/packet, small relevant role/stage document set, and Git blob identities or compare metadata for previously read documents. If unchanged and retained, do not fetch the body again. If revisions cannot be checked, read the current relevant documents. Don't enumerate the full repository or load all history just to compare a handful of paths.
+- For a requirement use `python -m harness context --requirement R-ID`; for a control use `--component CONTROL-ID`; for a gate use `python -m harness plan ID --gate G-ID`. A GitHub-only chat reads/filter the relevant indexed JSON once per revision, returns only matching records and keeps their IDs; use targeted file search/range access where supported. Do not claim the GitHub connector filters JSON server-side if it does not.
+- Onboarding: consult completed readiness receipts; ask only unresolved questions and open the first incomplete step. Approved decisions are not repeated unless changed, contradicted, invalidated or material to a new task. Completed onboarding is not replayed each feature.
+- Do not rerun valid proof or re-audit historical evidence merely to refresh context. Exact-candidate and CI checks remain mandatory. No separate memory database, persistent read ledger, telemetry agent or per-OK whole-repo audit.
 
 | Need | Read |
 | --- | --- |

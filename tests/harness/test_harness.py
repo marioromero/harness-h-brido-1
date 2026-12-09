@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from harness import common as c, project as p, gates as g, proof, impact, handoff, design as ds
+from harness import common as c, project as p, gates as g, proof, impact, handoff, design as ds, context as ctx
 from harness.__main__ import main
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -216,6 +216,39 @@ class Fixture(unittest.TestCase):
         saved["logo"]={"mode":"NONE","rationale":"no visual mark needed"}
         self.put("design",design)
         self.assertIn("No generes logotipo",ds.prompt(self.root))
+
+    def test_context_routing_uses_current_state_and_only_changed_instructions(self):
+        self.init()
+        route=ctx.route(self.root)
+        self.assertEqual(route["first_incomplete"],"repository")
+        self.assertIn("docs/harness/BOOTSTRAP.md",route["read_now"])
+        # Use a separate temporary fixture for an initialized active project.
+        # The scaffold is idempotent and ready() populates the DRAFT records.
+        self.ready()
+        self.write_text("AGENTS.md","binding contract")
+        self.write_text("docs/harness/EXECUTION.md","execution instructions")
+        self.write_text("docs/harness/QUALITY.md","quality instructions")
+        self.write_text("docs/harness/HANDOFF.md","handoff protocol")
+        self.commit()
+        sha=c.head(self.root)
+        first=ctx.route(self.root,"OC")
+        self.assertIn("AGENTS.md",first["read_now"])
+        self.assertNotIn("docs/harness/BOOTSTRAP.md",first["read_now"])
+        self.assertEqual(first["requirements"],["R-001"])
+        second=ctx.route(self.root,"OC",sha)
+        self.assertIn("AGENTS.md",second["reuse_if_retained"])
+        self.assertIn(".harness/state.json",second["read_now"])
+        self.assertIn(".harness/packets/F-001.json",second["read_now"])
+        self.write_text("docs/harness/QUALITY.md","updated instructions")
+        self.commit()
+        third=ctx.route(self.root,"OC",sha)
+        self.assertIn("docs/harness/QUALITY.md",third["read_now"])
+        self.assertIn("AGENTS.md",third["reuse_if_retained"])
+        self.assertEqual(ctx.lookup(self.root,"requirement","R-001")["id"],"R-001")
+        with self.assertRaises(c.Block):
+            ctx.lookup(self.root,"requirement","R-999")
+        fallback=ctx.route(self.root,"OC","f"*40)
+        self.assertFalse(fallback["reuse_if_retained"])
 
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")

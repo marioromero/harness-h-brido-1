@@ -4,6 +4,9 @@ Python 3.11+ (Windows py -3 or configured python executable), Git, GitHub CLI fo
 
 - python -m harness init --name "Project" --repo owner/project --branch main --ui web --database yes --opencode-major 2
 - python -m harness status
+- python -m harness context --actor ARCH (or OC) [--since <last-read-sha>]
+- python -m harness context --requirement R-001 (or --component CONTROL-ID)
+  Context routing and lookup are read-only; reuse hints require actual retained content. No tests or approvals are run.
 - python -m harness doctor
 - python -m harness ready
 - python -m harness design-prompt (requires approved UI triage; renders the tailored Figma Make prompt)

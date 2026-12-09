@@ -1,6 +1,6 @@
 # Context continuity and model limits
 
-The harness is model/provider agnostic. No hard-coded paid model, no assumed infinite context or precise token consumption. During onboarding record selected models and real context limit if known in project profile; model choice can change without resetting the project.
+The harness is model/provider agnostic. Use READING-MAP.md selective loading; retain already-read instructions only within the actual available context, never assume a new or compacted chat remembers them. Do not keep a separate read-history file. No hard-coded paid model, no assumed infinite context or precise token consumption. During onboarding record selected models and real context limit if known in project profile; model choice can change without resetting the project.
 
 Both architect and OpenCode actively monitor:
 - Actual visible provider context/usage or compaction signals if available. At roughly 70% of a known context window, plan a clean checkpoint; by roughly 85%, recommend new chat before another large step. These are policy thresholds, not measured usage. For a 200k-context free model, respect its real window; never claim exact remaining tokens without provider evidence.

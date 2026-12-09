@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from .common import *
-from . import project, gates, proof, impact, design
+from . import project, gates, proof, impact, design, context
 from .doctor import doctor,sync
 from .handoff import live
 
@@ -75,6 +75,12 @@ def main(argv=None,root=None):
     i.add_argument("--opencode-major",type=int,choices=(1,2),required=True)
     for cmd in ("status","doctor","ready","sync","ci","impact","validate","design-prompt"):
         sub.add_parser(cmd)
+    ctx=sub.add_parser("context")
+    ctx.add_argument("--actor",choices=("ARCH","OC"),default="ARCH")
+    ctx.add_argument("--since",help="Last exact revision of instructions retained in this chat")
+    selection=ctx.add_mutually_exclusive_group()
+    selection.add_argument("--requirement")
+    selection.add_argument("--component")
     h=sub.add_parser("handoff")
     h.add_argument("--actor",choices=("ARCH","OC"),default="OC")
     for cmd in ("plan","verify","proof","prepare-publication","publish-check"):
@@ -92,6 +98,13 @@ def main(argv=None,root=None):
                  branch=args.branch,ui=args.ui,database=args.database=="yes",opencode_major=args.opencode_major)})
         elif action=="status":
             emit(status(root))
+        elif action=="context":
+            if args.requirement:
+                emit(context.lookup(root,"requirement",args.requirement))
+            elif args.component:
+                emit(context.lookup(root,"component",args.component))
+            else:
+                emit(context.route(root,args.actor,args.since))
         elif action=="doctor":
             result=doctor(root)
             emit(result)
