@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .common import *
-from .project import receipt_ok
+from .project import receipt_ok, architecture_refs
 from .records import read_record
 
 ONBOARDING_DOCS = {
@@ -53,6 +53,7 @@ def route(root, actor="ARCH", since=None, retained=()):
         docs.extend("docs/harness/"+name for name in ONBOARDING_DOCS.get(result["first_incomplete"],("ONBOARDING.md",)))
         always.append(".harness/readiness.json")
     else:
+        docs.append("docs/project/ARCHITECTURE.md")
         if actor=="ARCH":
             docs.append("docs/harness/HANDOFF.md")
         pid=s.get("active_packet")
@@ -63,6 +64,7 @@ def route(root, actor="ARCH", since=None, retained=()):
             need(q.get("id")==pid,"active packet identity mismatch")
             always.append(path)
             result["requirements"]=q.get("requirements",[])
+            docs.extend(architecture_refs(root,q))
             result["group"]=q.get("group_id",pid)
             result["depends_on"]=q.get("depends_on",[])
             result["selected_gate_ids"]=q.get("gate_ids",[])

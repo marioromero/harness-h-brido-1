@@ -903,6 +903,31 @@ class Fixture(unittest.TestCase):
             self.assertEqual(second["verdict"],"GATES_FAIL")
             self.assertNotEqual(first["run"],second["run"])
 
+    def test_architecture_rules_selectively_loaded_and_approved(self):
+        self.ready()
+        self.write_text("docs/project/architecture/backend.md","# Backend rules\nStatus: APPROVED\nUse domain services.\n")
+        self.write_text("docs/project/architecture/unrelated.md","# Other rules\nStatus: APPROVED\nUnrelated.\n")
+        q=self.get("packets/F-001")
+        q["architecture_refs"]=["docs/project/architecture/backend.md"]
+        self.put("packets/F-001",q)
+        self.commit()
+        sha=c.head(self.root)
+        first=ctx.route(self.root,"OC")
+        self.assertIn("docs/project/ARCHITECTURE.md",first["read_now"])
+        self.assertIn(q["architecture_refs"][0],first["read_now"])
+        self.assertNotIn("docs/project/architecture/unrelated.md",first["read_now"])
+        p.packet(self.root,"F-001")
+        second=ctx.route(self.root,"OC",sha,first["read_now"])
+        self.assertIn(q["architecture_refs"][0],second["reuse_if_retained"])
+        self.write_text(q["architecture_refs"][0],"# Backend\nStatus: APPROVED\nRevised rule.\n")
+        self.commit()
+        third=ctx.route(self.root,"OC",sha,first["read_now"])
+        self.assertIn(q["architecture_refs"][0],third["read_now"])
+        self.assertIn("docs/project/ARCHITECTURE.md",third["reuse_if_retained"])
+        self.write_text(q["architecture_refs"][0],"# Backend\nStatus: DRAFT\n")
+        with self.assertRaisesRegex(c.Block,"architecture rules not approved"):
+            p.packet(self.root,"F-001")
+
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")
         profile,packet,registry=p.packet(self.root,"F-001")

@@ -16,7 +16,7 @@ At session start: AGENTS.md and the relevant role contract. At each OK: exact SH
 | Initial project setup | ONBOARDING.md; SETUP.md when local work needed |
 | UI / Figma onboarding | DESIGN-TRIAGE.md, DESIGN-AND-FRONT-FIRST.md |
 | Active UI packet | FRONTEND-EXECUTION.md, relevant design component entry |
-| OpenCode task | EXECUTION.md and approved packet |
+| OpenCode task | EXECUTION.md, approved packet, concise docs/project/ARCHITECTURE.md and only packet.architecture_refs |
 | Issue handoff / state transitions | HANDOFF.md |
 | Gate plan / proof / CI | QUALITY.md; use CLI plan to inspect one gate |
 | Context reset | CONTEXT.md |

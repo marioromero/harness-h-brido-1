@@ -47,4 +47,6 @@ jobs:
       # if: ${{ steps.mode.outputs.mode == 'FULL' && (steps.impact.outputs.reuse != 'true' || steps.impact.outcome != 'success') }}
       - name: Execute full project gate plan
         if: ${{ steps.mode.outputs.mode == 'FULL' && (steps.impact.outputs.reuse != 'true' || steps.impact.outcome != 'success') }}
+        env:
+          HH_BEFORE: ${{ github.event.before }}
         run: python -m harness ci

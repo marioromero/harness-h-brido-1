@@ -285,6 +285,20 @@ def validate(root):
     return "PROJECT_CONTRACTS_VALID"
 
 
+def architecture_refs(root,q):
+    refs=q.get("architecture_refs",[])
+    need(isinstance(refs,list) and all(isinstance(path,str) for path in refs)
+         and len(set(refs))==len(refs),"invalid architecture references")
+    for path in refs:
+        relative_path(path)
+        need(path.startswith("docs/project/architecture/") and path.endswith(".md"),
+             "architecture reference outside canonical rules directory")
+        rule=safe_file(root,path)
+        need(rule.is_file() and re.search(r"(?m)^Status: APPROVED\s*$",rule.read_text(encoding="utf-8-sig")),
+             "referenced architecture rules not approved: "+path)
+    return refs
+
+
 def packet(root, pid, *, execution=True, allow_inactive=False):
     need(ID.fullmatch(pid),"invalid packet ID")
     state = state_check(root)
@@ -295,6 +309,7 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     p, req, groups, gates = readiness(root,design_paths)
     check_progress(state,groups)
     need(q.get("id")==pid and q.get("status")=="APPROVED" and q.get("approval_basis"), "packet not APPROVED")
+    architecture_refs(root,q)
     group = groups.get(q.get("group_id",pid))
     need(group and q.get("stage")==group["stage"] and group["status"] in (("APPROVED",) if execution else ("APPROVED","PUBLISHED","VISUAL_PENDING","BLOCKED")), "packet/roadmap mismatch")
     need(state.get("status") in (("ACTIVE","PUBLISHED","BLOCKED","VISUAL_PENDING") if allow_inactive and not execution else ("ACTIVE",)) and state.get("active_packet")==pid and state.get("phase")==q["stage"] and type(state.get("issue")) is int and state["issue"]>0, "packet is not active")
