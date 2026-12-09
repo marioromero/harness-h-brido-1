@@ -222,6 +222,15 @@ def repo_name(url: str):
     return value
 
 
+def template_repository(root):
+    marker=root/".harness-base"
+    if not marker.is_file():
+        return None
+    value=read(root,".harness-base")
+    need(value.get("kind")=="TEMPLATE" and REPO.fullmatch(value.get("repository","")),"invalid base marker")
+    return value["repository"]
+
+
 def profile(root):
     p = read(root, ".harness/project.json")
     need(p.get("schema") == 1 and isinstance(p.get("name"),str) and p["name"].strip(), "project identity incomplete")

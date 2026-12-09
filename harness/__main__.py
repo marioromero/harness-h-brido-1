@@ -8,10 +8,10 @@ import sys
 from pathlib import Path
 
 from .common import *
-from . import project, gates, proof, impact, design, context
+from . import project, gates, proof, impact, design, context, ci
 from .records import records, RETIRED
 from .doctor import doctor,sync
-from .handoff import live
+from .handoff import live, post
 
 
 def emit(value):
@@ -80,7 +80,7 @@ def main(argv=None,root=None):
     i.add_argument("--ui",choices=("none","web","native"),required=True)
     i.add_argument("--database",choices=("yes","no"),required=True)
     i.add_argument("--opencode-major",type=int,required=True)
-    for cmd in ("status","doctor","ready","sync","ci","impact","validate","design-prompt","baseline-clean"):
+    for cmd in ("status","doctor","ready","sync","ci","impact","validate","design-prompt","baseline-clean","core-impact"):
         sub.add_parser(cmd)
     ctx=sub.add_parser("context")
     ctx.add_argument("--actor",choices=("ARCH","OC"),default="ARCH")
@@ -92,6 +92,18 @@ def main(argv=None,root=None):
     selection.add_argument("--decision")
     h=sub.add_parser("handoff")
     h.add_argument("--actor",choices=("ARCH","OC"),default="OC")
+    h.add_argument("--claim",action="store_true")
+    for name in ("ci-check","ci-wait"):
+        x=sub.add_parser(name)
+        x.add_argument("sha")
+        x.add_argument("--branch")
+        x.add_argument("--event",choices=("push","pull_request"),default="push")
+        if name=="ci-wait":
+            x.add_argument("--timeout",type=int,default=600)
+    post_parser=sub.add_parser("post")
+    post_parser.add_argument("packet")
+    post_parser.add_argument("--kind",choices=("RESULT","BLOCK"),required=True)
+    post_parser.add_argument("--body-file",required=True)
     for cmd in ("plan","verify","proof","prepare-publication","stage-publication","publish-check","preflight","bind-review"):
         x=sub.add_parser(cmd)
         x.add_argument("packet")
@@ -144,7 +156,15 @@ def main(argv=None,root=None):
         elif action=="sync":
             emit(sync(root))
         elif action=="handoff":
-            emit(live(root,args.actor))
+            emit(live(root,args.actor,args.claim))
+        elif action=="core-impact":
+            return ci.classify(root)
+        elif action in ("ci-check","ci-wait"):
+            observed=ci.check(root,args.sha,args.branch,args.event) if action=="ci-check" else ci.wait(root,args.sha,args.branch,args.event,args.timeout)
+            emit(observed)
+            return 0 if observed["status"]=="SUCCESS" else 2 if observed["status"]=="PENDING" else 1
+        elif action=="post":
+            emit(post(root,args.packet,args.kind,safe_file(root,args.body_file).read_text(encoding="utf-8")))
         elif action=="plan":
             p,q,registry=project.packet(root,args.packet,execution=False)
             plan=gates.plan_for_packet(root,p,q,registry)

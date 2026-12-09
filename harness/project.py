@@ -11,8 +11,8 @@ from .records import records, scope_decision, group_evidence, RETIRED
 
 def init(root: Path, *, name, repository, branch, ui, database, opencode_major):
     need(REPO.fullmatch(repository), "repository must be owner/name")
-    need((root/".harness-base").is_file() or not (root/".harness/project.json").exists() or
-         read(root,".harness/project.json").get("repository")==repository,"existing project identity differs")
+    need(repository.lower()!=(template_repository(root) or "").lower(),"copy template into a different project repository first")
+    need(not (root/".harness/project.json").exists() or read(root,".harness/project.json").get("repository")==repository,"existing project identity differs")
     versions=supported_opencode(root)
     need(name.strip() and ui in ("none","web","native") and str(opencode_major) in versions, "invalid project parameters")
     template = root / "templates/project"
@@ -182,7 +182,7 @@ def readiness(root):
     """Structural/evidence-reference checks. Human truth is independently observed."""
     from .gates import registry, applicable
     p = profile(root)
-    need(p.get("kind","PROJECT")=="PROJECT", "base repository cannot be activated as a product")
+    need(p.get("kind","PROJECT")=="PROJECT" and p["repository"].lower()!=(template_repository(root) or "").lower(), "base repository cannot be activated as a product")
     r = read(root, ".harness/readiness.json")["checks"]
     missing = [x for x in CHECKS if not receipt_ok(r.get(x))]
     need(not missing, "onboarding evidence missing: " + ", ".join(missing))

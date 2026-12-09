@@ -1,0 +1,36 @@
+# Optional only after exact administrative independence is reviewed.
+# Keep impact in the same job; no second runner or serial job. Put the
+# condition on EVERY project stack setup/install step (not checkout/Python).
+name: Project CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  product:
+    name: Full project gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Administrative impact proof
+        id: impact
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HH_BEFORE: ${{ github.event.before }}
+        run: python -m harness impact
+      # INSERT stack runtime/setup/install steps with:
+      # if: ${{ steps.impact.outputs.reuse != 'true' || steps.impact.outcome != 'success' }}
+      - name: Execute full project gate plan
+        if: ${{ steps.impact.outputs.reuse != 'true' || steps.impact.outcome != 'success' }}
+        run: python -m harness ci

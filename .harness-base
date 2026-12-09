@@ -1,1 +1,4 @@
-Hybrid harness template. Copy to a new project; init creates the explicit PROJECT profile.
+{
+  "kind": "TEMPLATE",
+  "repository": "marioromero/harness-h-brido-1"
+}
