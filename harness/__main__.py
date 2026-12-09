@@ -33,8 +33,9 @@ def status(root):
         subset=[r for r in rows if r.get("stage")==phase]
         stages[phase]={"verified":sum(r.get("status")=="VERIFIED" for r in subset),"total":len(subset)}
     first=missing[0] if missing else None
+    onboarding_stage=7 if first is None else min(CHECKS.index(first)+1,6)
     return {"project":p["name"],"repository":p["repository"],"state":s,"onboarding":{"completed":len(CHECKS)-len(missing),
-            "total":len(CHECKS),"missing":missing,"next":first},"progress_by_phase":stages,
+            "total":len(CHECKS),"missing":missing,"next":first,"stage":onboarding_stage,"stages_total":7},"progress_by_phase":stages,
             "verified_total":sum(r.get("status")=="VERIFIED" for r in rows),"groups_total":len(rows),"retired_groups":retired}
 
 
@@ -52,7 +53,12 @@ def project_ci(root):
         phase="FRONTEND" if p["ui"]!="none" else "BACKEND"
     elif phase=="COMPLETE":
         phase=max((r["stage"] for r in groups),key=PHASES.index)
-    plan=gates.applicable(registry,p,phase,ci=True)
+    if state.get("active_packet"):
+        p,q,registry=project.packet(root,state["active_packet"],execution=False,allow_inactive=True)
+        plan=[gates.typed_check(x) for x in q.get("file_checks",[])] + gates.applicable(registry,p,q["regression_phase"],q.get("gate_ids",[]),ci=True)
+        need(len({g["id"] for g in plan})==len(plan),"duplicate CI gate")
+    else:
+        plan=gates.applicable(registry,p,phase,ci=True)
     fail=False
     for gate in plan:
         if fail:

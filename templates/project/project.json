@@ -45,7 +45,8 @@
           "Execute full project gate plan"
         ]
       }
-    }
+    },
+    "required_jobs": {}
   },
   "reuse": {
     "enabled": false,

@@ -241,10 +241,11 @@ class Fixture(unittest.TestCase):
         self.assertIn("AGENTS.md",second["reuse_if_retained"])
         self.assertIn(".harness/state.json",second["read_now"])
         self.assertIn(".harness/packets/F-001.json",second["read_now"])
-        self.write_text("docs/harness/QUALITY.md","updated instructions")
+        self.assertNotIn("docs/harness/QUALITY.md",first["read_now"])
+        self.write_text("docs/harness/EXECUTION.md","updated instructions")
         self.commit()
         third=ctx.route(self.root,"OC",sha)
-        self.assertIn("docs/harness/QUALITY.md",third["read_now"])
+        self.assertIn("docs/harness/EXECUTION.md",third["read_now"])
         self.assertIn("AGENTS.md",third["reuse_if_retained"])
         self.assertEqual(ctx.lookup(self.root,"requirement","R-001")["id"],"R-001")
         with self.assertRaises(c.Block):
@@ -446,6 +447,18 @@ class Fixture(unittest.TestCase):
             self.assertEqual(result["status"],"SUCCESS")
             self.assertEqual([r["run_id"] for r in result["workflows"]],[1,2])
             self.assertEqual(ci.check(self.root,"d"*40)["status"],"PENDING")
+
+    def test_ci_executes_packet_specific_typed_checks(self):
+        from harness.__main__ import project_ci
+        self.ready()
+        q=self.get("packets/F-001")
+        q["file_checks"]=[{"id":"G-EXTRA","path":"app/model.py","operation":"contains",
+                           "literals":["not present"],"mandatory":True}]
+        self.put("packets/F-001",q)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(project_ci(self.root),1)
+        self.assertIn("G-EXTRA FAIL",output.getvalue())
+        self.assertIn("G-TEST NOT_RUN",output.getvalue())
 
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")

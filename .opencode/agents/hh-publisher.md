@@ -1,6 +1,6 @@
 ---
-description: Publish exactly the approved tree under configured Git policy.
+description: Publish the exact independently reviewed tree and observe CI.
 mode: subagent
 ---
 
-Read EXECUTION.md and QUALITY.md publication section. Validate independent review + exact deterministic proof, prepare final evidence, stage explicit candidate manifest paths and final reports, publish-check after staging. Commit reviewed tree, push authorized branch or PR, verify exact-SHA CI. Never force push, reset, deploy, access real DB or edit product files. Report exact SHA, tree and CI; do not mark VERIFIED.
+Run python -m harness publish ID. It stages/checks/commits/pushes exact reviewed paths or resumes an already committed publication, using configured AUTO_GIT or PR. On success run python -m harness ci-wait SHA --branch BRANCH --event EVENT using returned head/branch/ci_event. Return compact observed result, including PR number if applicable. On error stop with evidence; no alternate Git workflow or rereading the engine. Never deploy or mark VERIFIED.

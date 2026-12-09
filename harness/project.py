@@ -250,7 +250,13 @@ def validate(root):
     if state["phase"]=="ONBOARDING":
         return "ONBOARDING_INCOMPLETE: product implementation blocked"
     p,req,groups,gates=readiness(root)
-    if state.get("next_group") is not None:
+    if state["status"]=="READY":
+        remaining=[g for g in groups.values() if g["status"] not in RETIRED|{"VERIFIED"}]
+        need(remaining and state.get("next_group") is not None,"READY needs the next actionable group pointer")
+        nxt=groups.get(state["next_group"])
+        need(nxt and nxt["status"] in ("PLANNED","APPROVED") and nxt["stage"]==state["phase"] and
+             all(groups[d]["status"]=="VERIFIED" for d in nxt["depends_on"]), "next group not actionable in current phase")
+    elif state.get("next_group") is not None:
         need(state["next_group"] in groups and groups[state["next_group"]]["status"] not in RETIRED|{"VERIFIED"},"next group is retired, verified or unknown")
     if state["active_packet"]:
         p,q,gates=packet(root,state["active_packet"],execution=False,allow_inactive=True)
@@ -270,7 +276,7 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     q = read(root,path)
     need(q.get("id")==pid and q.get("status")=="APPROVED" and q.get("approval_basis"), "packet not APPROVED")
     group = groups.get(q.get("group_id",pid))
-    need(group and q.get("stage")==group["stage"] and group["status"] in ("APPROVED","PUBLISHED","VISUAL_PENDING","BLOCKED"), "packet/roadmap mismatch")
+    need(group and q.get("stage")==group["stage"] and group["status"] in (("APPROVED",) if execution else ("APPROVED","PUBLISHED","VISUAL_PENDING","BLOCKED")), "packet/roadmap mismatch")
     need(state.get("status") in (("ACTIVE","PUBLISHED","BLOCKED","VISUAL_PENDING") if allow_inactive and not execution else ("ACTIVE",)) and state.get("active_packet")==pid and state.get("phase")==q["stage"] and type(state.get("issue")) is int and state["issue"]>0, "packet is not active")
     need(q.get("requirements") and set(q["requirements"])==set(group["requirements"]) and q.get("acceptance"), "packet acceptance/requirements mismatch")
     need(set(q.get("depends_on",[]))==set(group["depends_on"]), "packet dependencies mismatch")
