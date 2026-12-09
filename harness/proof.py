@@ -1,0 +1,277 @@
+"""Exact-candidate final gates, optional original build reuse and publication."""
+from __future__ import annotations
+
+import os
+import platform
+import shutil
+import sys
+import time
+import uuid
+from pathlib import Path
+
+from .common import *
+from .gates import execute,plan_for_packet
+from .project import packet,scope
+
+
+def local(packet_id,name):
+    need(ID.fullmatch(packet_id),"invalid packet ID")
+    return ".harness/.run/"+packet_id+"/"+name
+
+
+def report_path(pid,rid):
+    need(re.fullmatch(r"[0-9a-f]{32}",rid),"invalid proof run ID")
+    return local(pid,"run-"+rid+".json")
+
+
+def age_ok(created,ttl):
+    return type(created) in (int,float) and 0 <= time.time()-created <= ttl
+
+
+def runtime(root,p,plan):
+    policy=p.get("reuse",{})
+    need(policy.get("enabled") is True and policy.get("reviewed_basis") and
+         policy.get("isolated_environment") is True and policy.get("markers"),
+         "runtime reuse not approved")
+    ttl=policy.get("ttl_seconds",7200)
+    need(type(ttl) is int and 0<ttl<=7200,"invalid proof TTL")
+    markers={}
+    for name in policy["markers"]:
+        path=safe_file(root,name)
+        need(path.is_file(),"dependency/runtime marker missing")
+        markers[name]=hash_file(path)
+    executables={}
+    for g in plan:
+        if g["kind"]!="command":
+            continue
+        name=g["argv"][0]
+        exe=shutil.which(name)
+        need(exe,"runtime executable unavailable")
+        path=Path(exe).resolve()
+        s=path.stat()
+        executables[name]=[str(path),s.st_size,s.st_mtime_ns,s.st_ctime_ns]
+    env={}
+    for key in policy.get("environment_keys",[]):
+        need(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",key) and not re.search(r"(?i)key|token|secret|pass|credential",key),
+             "sensitive runtime key not allowed")
+        # No values from actual credentials; only approved non-secret identity.
+        env[key]=hash_bytes(os.environ.get(key,"").encode())
+    return {"python":sys.version,"os":platform.platform(),"markers":markers,"executables":executables,"env":env}
+
+
+def artifacts(root,g):
+    result={}
+    for name in g["reuse"]["artifacts"]:
+        path=safe_file(root,name)
+        need(path.is_file(),"build artifact missing")
+        result[name]=hash_file(path)
+    return result
+
+
+def scoped(root,pid,g):
+    return fingerprint(root,pid,g["reuse"]["exclude_paths"])
+
+
+def original_valid(root,pid,g,proof,rt,ttl):
+    try:
+        if not age_ok(proof["created"],ttl) or proof["runtime"]!=rt or proof["definition"]!=g:
+            return False
+        path=root/report_path(pid,proof["run"])
+        if path.is_symlink() or hash_file(path)!=proof["report_sha256"]:
+            return False
+        original=read(root,report_path(pid,proof["run"]))
+        if original["packet"]!=pid or original["run"]!=proof["run"] or original["created"]!=proof["created"]:
+            return False
+        results=[r for r in original["results"] if r["id"]==g["id"]]
+        if len(results)!=1 or results[0]["status"]!="PASS" or results[0]["exit"]!=0 or results[0]["definition"]!=g:
+            return False
+        return proof["scope"]==scoped(root,pid,g) and proof["artifacts"]==artifacts(root,g)
+    except (Block,OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
+        return False
+
+
+def load_optional(root,path):
+    try:
+        p=root/path
+        return None if p.is_symlink() else read(root,path)
+    except (OSError,ValueError):
+        return None
+
+
+def validate_result(report,plan):
+    need(report["verdict"]=="GATES_PASS","verification verdict not PASS")
+    rows=report["results"]
+    need([r["id"] for r in rows]==[g["id"] for g in plan],"verification plan changed")
+    for row,g in zip(rows,plan):
+        need(row["definition"]==g and row["mandatory"]==g["mandatory"],"gate definition changed")
+        if g["mandatory"]:
+            need(row["status"] in ("PASS","REUSED_PASS") and row["exit"]==0,"mandatory gate not successful")
+
+
+def reused_valid(root,pid,report,rt,ttl):
+    for row in report["results"]:
+        if row["status"]=="REUSED_PASS":
+            need(rt is not None and original_valid(root,pid,row["definition"],row["original"],rt,ttl),
+                 "original build proof no longer valid")
+
+
+def verify(root,pid,reuse=False):
+    p,q,gates=packet(root,pid)
+    plan=plan_for_packet(root,p,q,gates)
+    before=fingerprint(root,pid)
+    manifest=scope(root,pid,q)
+    rt=None
+    ttl=p.get("reuse",{}).get("ttl_seconds",7200)
+    if reuse:
+        try:
+            rt=runtime(root,p,plan)
+        except (Block,OSError,ValueError,TypeError,subprocess.SubprocessError):
+            pass
+    latest=local(pid,"latest.json")
+    prior=load_optional(root,latest)
+    if rt is not None and prior:
+        try:
+            need(prior["candidate"]==before and prior["runtime"]==rt and age_ok(prior["created"],ttl),
+                 "candidate/runtime changed")
+            validate_result(prior,plan)
+            original=root/report_path(pid,prior["run"])
+            need(hash_file(original)==hash_file(root/latest),"original exact-tree report changed")
+            reused_valid(root,pid,prior,rt,ttl)
+            print("GATES_PASS REUSED_PREVIOUS_EXECUTION "+prior["run"])
+            return prior
+        except (Block,OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
+            pass
+
+    # Invalidate the aggregate before every real attempt. A failed attempt
+    # cannot leave an older successful result eligible for publication.
+    (root/latest).unlink(missing_ok=True)
+    (root/local(pid,"review.json")).unlink(missing_ok=True)
+    cache_path=local(pid,"build-proofs.json")
+    cache=load_optional(root,cache_path) if rt is not None else None
+    (root/cache_path).unlink(missing_ok=True)
+    cache=cache if isinstance(cache,dict) else {}
+    created=time.time()
+    run_id=uuid.uuid4().hex
+    rows=[]
+    diagnostics={}
+    new_proofs={}
+    reusable={}
+    blocked=None
+    for g in plan:
+        gid=g["id"]
+        if blocked:
+            rows.append({"id":gid,"mandatory":g["mandatory"],"status":"NOT_RUN","exit":None,
+                         "seconds":0,"definition":g,"blocked_by":blocked})
+            continue
+        old=cache.get(gid)
+        if rt is not None and g.get("reuse") and old and original_valid(root,pid,g,old,rt,ttl):
+            row={"id":gid,"mandatory":g["mandatory"],"status":"REUSED_PASS","exit":0,
+                 "seconds":0,"definition":g,"original":old}
+            rows.append(row)
+            reusable[gid]=old
+            print(gid+" REUSED_PASS (original "+old["run"]+")")
+            continue
+        scope_before=None
+        if rt is not None and g.get("reuse"):
+            try:
+                scope_before=scoped(root,pid,g)
+            except (Block,OSError,ValueError):
+                pass
+        row,tail=execute(root,g,packet=q)
+        rows.append(row)
+        if tail:
+            diagnostics[gid]=tail
+        print(f"{gid} {row['status']} {row['seconds']}s",flush=True)
+        if g["mandatory"] and row["status"]!="PASS":
+            blocked=gid
+        if scope_before is not None and row["status"]=="PASS":
+            try:
+                if scoped(root,pid,g)==scope_before:
+                    new_proofs[gid]={"created":created,"run":run_id,"runtime":rt,
+                                     "definition":g,"scope":scope_before,"artifacts":artifacts(root,g)}
+            except (Block,OSError,ValueError):
+                pass
+    verdict="GATES_FAIL" if blocked else "GATES_PASS"
+    reason=None
+    try:
+        need(before==fingerprint(root,pid),"candidate changed during verification")
+        if rt is not None:
+            need(rt==runtime(root,p,plan),"runtime changed during verification")
+        reused_valid(root,pid,{"results":rows},rt,ttl)
+    except (Block,OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError):
+        verdict="GATES_FAIL"
+        reason="candidate or runtime/proof changed; execute again"
+        new_proofs={}
+        reusable={}
+    report={"schema":1,"packet":pid,"run":run_id,"created":created,"candidate":before,
+            "manifest":manifest,"runtime":rt,"results":rows,"verdict":verdict,"reason":reason}
+    original=write(root,report_path(pid,run_id),report)
+    write(root,latest,report)
+    if diagnostics:
+        write(root,local(pid,"diagnostics-"+run_id+".json"),diagnostics)
+    for proof in new_proofs.values():
+        proof["report_sha256"]=hash_file(original)
+    if reusable or new_proofs:
+        write(root,cache_path,dict(reusable,**new_proofs))
+    print(verdict+" "+run_id+" fingerprint="+before["digest"])
+    return report
+
+
+def approved(root,pid):
+    p,q,gates=packet(root,pid)
+    plan=plan_for_packet(root,p,q,gates)
+    report=read(root,local(pid,"latest.json"))
+    need(report["packet"]==pid and report["candidate"]==fingerprint(root,pid),"candidate no longer matches final verification")
+    need(report["manifest"]==scope(root,pid,q),"changed-file manifest mismatch")
+    validate_result(report,plan)
+    path=root/report_path(pid,report["run"])
+    report_hash=hash_file(root/local(pid,"latest.json"))
+    need(hash_file(path)==report_hash,"original report mismatch")
+    rt=None
+    if report["runtime"] is not None:
+        rt=runtime(root,p,plan)
+        need(rt==report["runtime"],"verified runtime changed")
+    reused_valid(root,pid,report,rt,p.get("reuse",{}).get("ttl_seconds",7200))
+    review=read(root,local(pid,"review.json"))
+    need(review.get("packet")==pid and review.get("verdict")=="APROBADO" and review.get("reviewer")=="hh-reviewer"
+         and review.get("independent") is True and review.get("candidate_digest")==report["candidate"]["digest"]
+         and review.get("verify_sha256")==report_hash and review.get("checked") and review.get("observed_at"),
+         "independent exact-candidate QA missing")
+    return p,q,report,review
+
+
+def publication_files(root,pid,report):
+    prefix="docs/work/evidence/"+pid+"/"
+    files={prefix+"VERIFY.json":root/local(pid,"latest.json"),
+           prefix+"REVIEW.json":root/local(pid,"review.json")}
+    for row in report["results"]:
+        if row["status"]=="REUSED_PASS":
+            rid=row["original"]["run"]
+            files[prefix+"ORIGINAL-"+rid+".json"]=root/report_path(pid,rid)
+    return files
+
+
+def prepare_publication(root,pid):
+    p,q,report,review=approved(root,pid)
+    files=publication_files(root,pid,report)
+    for name,source in files.items():
+        dest=safe_file(root,name)
+        need(not dest.exists() or dest.read_bytes()==source.read_bytes(),"final evidence already exists with different content; use new packet")
+    for name,source in files.items():
+        dest=root/name
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        dest.write_bytes(source.read_bytes())
+    return sorted(set(report["manifest"])|set(files))
+
+
+def publish_check(root,pid):
+    p,q,report,review=approved(root,pid)
+    files=publication_files(root,pid,report)
+    expected=set(report["manifest"])|set(files)
+    for name,source in files.items():
+        need(safe_file(root,name).is_file() and hash_file(root/name)==hash_file(source),"final evidence differs")
+    staged=set(names(git(root,"diff","--cached","--no-renames","--name-only","-z","HEAD","--")))
+    need(staged==expected,"staged paths do not equal exact reviewed manifest and selected evidence")
+    need(not names(git(root,"diff","--name-only","-z","--")),"unstaged tracked change remains")
+    need(not names(git(root,"ls-files","--others","--exclude-standard","-z")),"untracked source remains")
+    return {"status":"PUBLISH_READY","candidate":report["candidate"],"paths":sorted(expected),"mode":p["publication"]}
