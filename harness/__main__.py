@@ -73,7 +73,7 @@ def main(argv=None,root=None):
     i.add_argument("--ui",choices=("none","web","native"),required=True)
     i.add_argument("--database",choices=("yes","no"),required=True)
     i.add_argument("--opencode-major",type=int,choices=(1,2),required=True)
-    for cmd in ("status","doctor","ready","sync","ci","impact","validate","design-prompt"):
+    for cmd in ("status","doctor","ready","sync","ci","impact","validate","design-prompt","baseline-clean"):
         sub.add_parser(cmd)
     ctx=sub.add_parser("context")
     ctx.add_argument("--actor",choices=("ARCH","OC"),default="ARCH")
@@ -83,7 +83,7 @@ def main(argv=None,root=None):
     selection.add_argument("--component")
     h=sub.add_parser("handoff")
     h.add_argument("--actor",choices=("ARCH","OC"),default="OC")
-    for cmd in ("plan","verify","proof","prepare-publication","publish-check"):
+    for cmd in ("plan","verify","proof","prepare-publication","publish-check","preflight"):
         x=sub.add_parser(cmd)
         x.add_argument("packet")
         if cmd=="plan":
@@ -117,15 +117,15 @@ def main(argv=None,root=None):
                   "registered_gates":len(registry),"note":"Architect must independently verify original evidence and explicit owner receipts."})
         elif action=="validate":
             if (root/".harness/project.json").is_file():
-                p=profile(root)
-                state=read(root,".harness/state.json")
-                if state.get("phase")!="ONBOARDING":
-                    p,req,groups,registry=project.readiness(root)
-                    if state.get("phase") in PHASES:
-                        project.phase_barrier(groups,state["phase"])
-                else:
-                    print("ONBOARDING_INCOMPLETE: product implementation blocked")
+                print(project.validate(root))
             print("HARNESS_CONTRACTS_PASS")
+        elif action=="baseline-clean":
+            need(not git(root,"status","--porcelain","--untracked-files=all").strip(), "baseline left Git-visible changes; inspect git status and configure generated paths in .gitignore")
+            print("BASELINE_CLEAN")
+        elif action=="preflight":
+            p,q,registry=project.packet(root,args.packet)
+            gates.plan_for_packet(root,p,q,registry)
+            print("PREFLIGHT_PASS")
         elif action=="sync":
             emit(sync(root))
         elif action=="handoff":

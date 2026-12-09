@@ -9,6 +9,9 @@ Python 3.11+ (Windows py -3 or configured python executable), Git, GitHub CLI fo
   Context routing and lookup are read-only; reuse hints require actual retained content. No tests or approvals are run.
 - python -m harness doctor
 - python -m harness ready
+- python -m harness validate (structural state, active packet and resolved plan)
+- python -m harness preflight F-001 (before coding)
+- python -m harness baseline-clean (after committed setup build/test)
 - python -m harness design-prompt (requires approved UI triage; renders the tailored Figma Make prompt)
 - python -m harness sync
 - python -m harness handoff --actor OC

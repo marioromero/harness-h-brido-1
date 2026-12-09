@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 from .common import *
-from .gates import execute,plan_for_packet
+from .gates import execute,plan_for_packet,adapter_env
 from .project import packet,scope
 
 
@@ -51,6 +51,9 @@ def runtime(root,p,plan):
         s=path.stat()
         executables[name]=[hash_bytes(str(path).encode("utf-8")),s.st_size,s.st_mtime_ns,s.st_ctime_ns]
     env={}
+    for g in plan:
+        if g["kind"]=="command":
+            env[g["id"]]=hash_bytes(json.dumps(adapter_env(g),sort_keys=True).encode("utf-8"))
     for key in policy.get("environment_keys",[]):
         need(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",key) and not re.search(r"(?i)key|token|secret|pass|credential",key),
              "sensitive runtime key not allowed")
@@ -126,8 +129,8 @@ def verify(root,pid,reuse=False):
     if reuse:
         try:
             rt=runtime(root,p,plan)
-        except (Block,OSError,ValueError,TypeError,subprocess.SubprocessError):
-            pass
+        except (Block,OSError,ValueError,TypeError,subprocess.SubprocessError) as exc:
+            print("REUSE_OFF: "+str(exc)[:200])
     latest=local(pid,"latest.json")
     prior=load_optional(root,latest)
     if rt is not None and prior:
@@ -199,9 +202,20 @@ def verify(root,pid,reuse=False):
         if rt is not None:
             need(rt==runtime(root,p,plan),"runtime changed during verification")
         reused_valid(root,pid,{"results":rows},rt,ttl)
-    except (Block,OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError):
+    except (Block,OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError) as exc:
         verdict="GATES_FAIL"
-        reason="candidate or runtime/proof changed; execute again"
+        reason=str(exc)[:300]
+        try:
+            after=changed_names(root)
+            added=sorted(set(after)-set(manifest))
+            modified=[n for n,v in changed_blobs(root,manifest).items() if blobs.get(n)!=v]
+            affected=[n for n in sorted(set(added+modified)) if not evidence_path(n,pid)]
+            if affected:
+                reason += "; changed paths: "+", ".join(affected[:8])
+                reason += "; configure stack-generated outputs during onboarding; do not blindly retry"
+        except (Block,OSError,ValueError,subprocess.SubprocessError):
+            pass
+        print("VERIFY_BLOCK: "+reason)
         new_proofs={}
         reusable={}
     report={"schema":1,"packet":pid,"run":run_id,"created":created,"candidate":before,

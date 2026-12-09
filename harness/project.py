@@ -193,16 +193,55 @@ def phase_barrier(groups, stage):
                 verified_group(g)
 
 
-def packet(root, pid, *, execution=True):
+def state_check(root):
+    s=read(root,".harness/state.json")
+    phase=s.get("phase")
+    status=s.get("status")
+    need(s.get("schema")==1 and phase in ("ONBOARDING",*PHASES,"COMPLETE"),"invalid project phase")
+    allowed = ({"ONBOARDING","BLOCKED_ONBOARDING"} if phase=="ONBOARDING"
+               else {"COMPLETE","RELEASED"} if phase=="COMPLETE"
+               else {"READY","ACTIVE","PUBLISHED","BLOCKED","VISUAL_PENDING"})
+    need(status in allowed,"invalid status for project phase")
+    need(s.get("next_actor") in ("ARCH","OC","OWNER",None),"invalid next actor")
+    active=status in ("ACTIVE","PUBLISHED","BLOCKED","VISUAL_PENDING")
+    if active:
+        need(ID.fullmatch(s.get("active_packet") or "") and type(s.get("issue")) is int and s["issue"]>0,
+             "active state requires packet and issue")
+        need((root/(".harness/packets/"+s["active_packet"]+".json")).is_file(),"active packet missing")
+    else:
+        need(s.get("active_packet") is None and s.get("issue") is None,"inactive state must not retain active packet/issue")
+    need(s.get("last_consumed") is None or isinstance(s["last_consumed"],str) and
+         re.fullmatch(r"\d{3,6}",s["last_consumed"]),"invalid last consumed sequence")
+    return s
+
+
+def validate(root):
+    from .gates import plan_for_packet
+    profile(root)
+    state=state_check(root)
+    if state["phase"]=="ONBOARDING":
+        return "ONBOARDING_INCOMPLETE: product implementation blocked"
+    p,req,groups,gates=readiness(root)
+    if state["active_packet"]:
+        p,q,gates=packet(root,state["active_packet"],execution=False,allow_inactive=True)
+        plan_for_packet(root,p,q,gates)
+    elif state["phase"] in PHASES:
+        phase_barrier(groups,state["phase"])
+    else:
+        need(all(g["status"]=="VERIFIED" for g in groups.values()),"complete project has unfinished groups")
+    return "PROJECT_CONTRACTS_VALID"
+
+
+def packet(root, pid, *, execution=True, allow_inactive=False):
     need(ID.fullmatch(pid),"invalid packet ID")
     p, req, groups, gates = readiness(root)
-    state = read(root, ".harness/state.json")
+    state = state_check(root)
     path = ".harness/packets/"+pid+".json"
     q = read(root,path)
     need(q.get("id")==pid and q.get("status")=="APPROVED" and q.get("approval_basis"), "packet not APPROVED")
     group = groups.get(q.get("group_id",pid))
     need(group and q.get("stage")==group["stage"] and group["status"] in ("APPROVED","PUBLISHED","VISUAL_PENDING","BLOCKED"), "packet/roadmap mismatch")
-    need(state.get("status")=="ACTIVE" and state.get("active_packet")==pid and state.get("phase")==q["stage"] and type(state.get("issue")) is int and state["issue"]>0, "packet is not active")
+    need(state.get("status") in (("ACTIVE","PUBLISHED","BLOCKED","VISUAL_PENDING") if allow_inactive and not execution else ("ACTIVE",)) and state.get("active_packet")==pid and state.get("phase")==q["stage"] and type(state.get("issue")) is int and state["issue"]>0, "packet is not active")
     need(q.get("requirements") and set(q["requirements"])==set(group["requirements"]) and q.get("acceptance"), "packet acceptance/requirements mismatch")
     need(set(q.get("depends_on",[]))==set(group["depends_on"]), "packet dependencies mismatch")
     for dep in group["depends_on"]:

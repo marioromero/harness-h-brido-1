@@ -250,6 +250,40 @@ class Fixture(unittest.TestCase):
         fallback=ctx.route(self.root,"OC","f"*40)
         self.assertFalse(fallback["reuse_if_retained"])
 
+    def test_validate_blocks_malformed_active_state_and_packet(self):
+        self.ready()
+        self.assertEqual(p.validate(self.root),"PROJECT_CONTRACTS_VALID")
+        state=self.get("state")
+        for field,bad in (("phase","BACKNED"),("status","ACTIVO"),("next_actor","NADIE")):
+            invalid=dict(state,**{field:bad})
+            self.put("state",invalid)
+            with self.assertRaises(c.Block):
+                p.validate(self.root)
+        self.put("state",state)
+        path=self.root/".harness/packets/F-001.json"
+        path.unlink()
+        with self.assertRaises(c.Block):
+            p.validate(self.root)
+
+    def test_adapter_does_not_inherit_application_environment(self):
+        env={"PATH":"toolchain","DATABASE_URL":"production-marker","APP_ENV":"production","JAVA_HOME":"sdk"}
+        actual=g.adapter_env({"inherit_env":["JAVA_HOME"],"env":{"APP_ENV":"testing"}},env)
+        self.assertEqual(actual,{"PATH":"toolchain","JAVA_HOME":"sdk","APP_ENV":"testing"})
+
+    def test_generated_output_diagnostic_and_disabled_reuse(self):
+        self.ready()
+        original=proof.execute
+        def generate(root,gate,**kwargs):
+            result=original(root,gate,**kwargs)
+            if gate["id"]=="G-TEST":
+                self.write_text("coverage/lcov.info","generated")
+            return result
+        with mock.patch.object(proof,"execute",side_effect=generate),contextlib.redirect_stdout(io.StringIO()) as output:
+            report=proof.verify(self.root,"F-001",True)
+        self.assertEqual(report["verdict"],"GATES_FAIL")
+        self.assertIn("coverage/lcov.info",report["reason"])
+        self.assertIn("REUSE_OFF",output.getvalue())
+
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")
         profile,packet,registry=p.packet(self.root,"F-001")
@@ -413,7 +447,8 @@ class ProtocolTests(unittest.TestCase):
 
     def test_base_cli_status(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(main(["status"],root=ROOT),0)
+            with tempfile.TemporaryDirectory() as empty:
+                self.assertEqual(main(["status"],root=Path(empty)),0)
         self.assertIn("BASE_TEMPLATE",out.getvalue())
 
 

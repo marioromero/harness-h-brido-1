@@ -12,6 +12,23 @@ from pathlib import Path
 from .common import *
 
 
+# Environment isolation is a test correctness control, not a sandbox.
+# Preserve platform/tool resolution only; project-specific toolchain variables
+# are declared as names, never inherited production application configuration.
+BASE_ENV = frozenset({"PATH","PATHEXT","SYSTEMROOT","WINDIR","COMSPEC","TEMP","TMP","TMPDIR",
+    "HOME","USERPROFILE","HOMEDRIVE","HOMEPATH","APPDATA","LOCALAPPDATA","PROGRAMDATA",
+    "PROGRAMFILES","PROGRAMFILES(X86)","LANG","LANGUAGE","LC_ALL","LC_CTYPE","TERM",
+    "NUMBER_OF_PROCESSORS","OS","PROCESSOR_ARCHITECTURE"})
+
+
+def adapter_env(g, environ=None):
+    environ=os.environ if environ is None else environ
+    keys=BASE_ENV | set(g.get("inherit_env",[]))
+    env={k:v for k,v in environ.items() if k.upper() in keys}
+    env.update(g.get("env",{}))
+    return env
+
+
 def valid_argv(argv):
     need(isinstance(argv,list) and argv and all(isinstance(s,str) and s and "\0" not in s and "\n" not in s for s in argv),"invalid adapter argv")
     # Commands are reviewed project configuration, never authored by a packet.
@@ -21,6 +38,8 @@ def valid_argv(argv):
 def registry(root,p):
     value = read(root,".harness/gates.json")
     need(value.get("schema")==1 and value.get("status")=="APPROVED","gate registry not approved")
+    passthrough=p.get("toolchain_env",[])
+    need(isinstance(passthrough,list) and all(isinstance(k,str) and re.fullmatch(r"[A-Z_][A-Z0-9_]*",k) for k in passthrough),"invalid toolchain environment names")
     rows = value.get("gates")
     need(isinstance(rows,list) and rows,"empty gate registry")
     gates = {}
@@ -57,7 +76,7 @@ def registry(root,p):
                 need(any(path_matches(item,x) for x in p.get("test_only_paths",[])),"unproven incremental exclusion")
             for item in reuse["artifacts"]:
                 relative_path(item)
-        gates[gid] = dict(g,kind="command")
+        gates[gid] = dict(g,kind="command",inherit_env=passthrough)
     return gates
 
 
@@ -96,7 +115,7 @@ def typed_check(value):
     path = relative_path(value.get("path"))
     parts = path.split("/")
     need(not any(p.startswith(".") for p in parts) and not any(p.lower().split(".")[0] in
-         {"secret","secrets","credential","credentials","storage","node_modules","vendor"} for p in parts),
+         {"secret","secrets","credential","credentials","node_modules","vendor"} for p in parts),
          "file check must target visible source")
     need(Path(path).suffix.lower() in {".php",".py",".rb",".go",".rs",".java",".kt",".cs",".c",".h",".cpp",
          ".js",".jsx",".ts",".tsx",".vue",".svelte",".html",".css",".scss",".md",".json",".xml",".yaml",".yml",
@@ -154,7 +173,7 @@ def run_command(root,g):
     resolved = shutil.which(argv[0])
     if resolved:
         argv[0] = resolved
-    env = dict(os.environ,**g.get("env",{}))
+    env = adapter_env(g)
     # Approved adapters must use isolated synthetic environment; credentials
     # never originate from harness config. No shell strings from packets.
     try:
