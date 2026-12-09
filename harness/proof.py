@@ -249,11 +249,32 @@ def approved(root,pid):
         need(rt==report["runtime"],"verified runtime changed")
     reused_valid(root,pid,report,rt,p.get("reuse",{}).get("ttl_seconds",7200))
     review=read(root,local(pid,"review.json"))
-    need(review.get("packet")==pid and review.get("verdict")=="APROBADO" and review.get("reviewer")=="hh-reviewer"
+    need(review.get("packet")==pid and review.get("verdict") in ("APPROVED","APROBADO") and review.get("reviewer")=="hh-reviewer"
          and review.get("independent") is True and review.get("candidate_digest")==report["candidate"]["digest"]
          and review.get("verify_sha256")==report_hash and review.get("checked") and review.get("observed_at"),
          "independent exact-candidate QA missing")
     return p,q,report,review
+
+
+def bind_review(root,pid,response):
+    """Bind the actual independent review response to the observed run.
+    Hashes are derived by code; role independence remains a workflow fact.
+    """
+    p,q,gates=packet(root,pid)
+    report=read(root,local(pid,"latest.json"))
+    validate_result(report,plan_for_packet(root,p,q,gates))
+    need(report["candidate"]==fingerprint(root,pid),"review candidate changed")
+    need(response.get("run")==report["run"] and response.get("packet")==pid,
+         "review response is for a different verification run")
+    need(response.get("reviewer")=="hh-reviewer" and response.get("verdict") in ("APPROVED","CHANGES_REQUIRED")
+         and isinstance(response.get("checked"),list) and response["checked"]
+         and response.get("observed_at"),"independent reviewer response incomplete")
+    latest=root/local(pid,"latest.json")
+    digest=hash_file(latest)
+    need(hash_file(root/report_path(pid,report["run"]))==digest,"original verification report changed")
+    review=dict(response,independent=True,candidate_digest=report["candidate"]["digest"],verify_sha256=digest)
+    write(root,local(pid,"review.json"),review)
+    return {"status":review["verdict"],"packet":pid,"run":report["run"]}
 
 
 def publication_files(root,pid,report):
@@ -278,6 +299,18 @@ def prepare_publication(root,pid):
         dest.parent.mkdir(parents=True,exist_ok=True)
         dest.write_bytes(source.read_bytes())
     return sorted(set(report["manifest"])|set(files))
+
+
+def stage_publication(root,pid):
+    paths=prepare_publication(root,pid)
+    # Stage only exact reviewed paths, including deletions. NUL stdin avoids
+    # Windows argument limits and Git pathspec interpretation.
+    raw=b"".join(os.fsencode(name)+b"\x00" for name in paths)
+    result=subprocess.run(["git","-C",str(root),"--literal-pathspecs","add","-A",
+                           "--pathspec-from-file=-","--pathspec-file-nul"],
+                          input=raw,capture_output=True,timeout=60)
+    need(result.returncode==0,"staging failed: "+diagnostic(result.stderr))
+    return publish_check(root,pid)
 
 
 def publish_check(root,pid):

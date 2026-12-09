@@ -65,6 +65,8 @@ class Fixture(unittest.TestCase):
         profile=self.get("project")
         profile["phase_paths"]={x:["app/","tests/"] for x in c.PHASES}
         profile["runtime_probes"]=[{"id":"PYTHON","argv":[sys.executable,"--version"],"pattern":"Python [0-9.]+"}]
+        if ui!="none":
+            profile["required_categories"]["FRONTEND"]=["contract"]
         self.put("project",profile)
         for name in c.DOCS:
             self.write_text("docs/project/"+name+".md","# Synthetic\nStatus: APPROVED\n\nApproved fixture.\n")
@@ -77,7 +79,7 @@ class Fixture(unittest.TestCase):
         group={"id":"F-001","title":"First group","stage":"FRONTEND" if ui!="none" else "BACKEND",
                "requirements":["R-001"],"depends_on":[],"visual_required":ui!="none","status":"APPROVED"}
         groups=[group]
-        commands=[self.gate()]
+        commands=[self.gate(covers=("test","contract") if ui!="none" else ("test",))]
         if ui!="none":
             groups.append(dict(group,id="B-001",stage="BACKEND",depends_on=["F-001"],visual_required=False,status="PLANNED"))
             groups.append(dict(group,id="I-001",stage="INTEGRATION",depends_on=["B-001"],visual_required=True,status="PLANNED"))
@@ -343,6 +345,39 @@ class Fixture(unittest.TestCase):
         self.put("design",design)
         p.readiness(self.root)
         self.assertEqual(original,json.dumps(self.get("design")["triage"],sort_keys=True))
+
+    def test_permissions_preserve_global_workflow_rules(self):
+        import fnmatch
+        config=c.read(self.root,"templates/opencode-v2.json")
+        def effect(actor,action,resource):
+            rules=config["permissions"]+config["agents"][actor]["permissions"]
+            matches=[r["effect"] for r in rules if r["action"]==action and fnmatch.fnmatchcase(resource,r["resource"])]
+            return matches[-1] if matches else None
+        for actor in ("hh-implementer","hh-orchestrator"):
+            self.assertEqual(effect(actor,"shell","git reset --hard"),"deny")
+            self.assertEqual(effect(actor,"shell","git clean -fd"),"deny")
+            self.assertEqual(effect(actor,"shell","git stash"),"deny")
+            self.assertEqual(effect(actor,"shell","git push origin main"),"deny")
+            self.assertEqual(effect(actor,"shell","npm test"),"allow")
+        self.assertEqual(effect("hh-implementer","read",".env"),"deny")
+        self.assertEqual(effect("hh-implementer","read",".env.example"),"allow")
+        for path in ("START-HERE.md",".gitignore",".gitattributes","tests/harness/test.py","docs/work/evidence/A/x.json"):
+            self.assertEqual(effect("hh-implementer","edit",path),"deny")
+        self.assertEqual(effect("hh-reviewer","shell","python -m harness proof F-001"),"allow")
+
+    def test_review_binding_and_deterministic_staging(self):
+        self.ready()
+        self.write_text("app/model.py","value = 2\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            report=proof.verify(self.root,"F-001")
+        response={"packet":"F-001","run":report["run"],"reviewer":"hh-reviewer",
+                  "verdict":"APPROVED","checked":["synthetic test"],"observed_at":"2026-12-09"}
+        with self.assertRaises(c.Block):
+            proof.bind_review(self.root,"F-001",dict(response,run="other"))
+        self.assertEqual(proof.bind_review(self.root,"F-001",response)["status"],"APPROVED")
+        result=proof.stage_publication(self.root,"F-001")
+        self.assertEqual(result["status"],"PUBLISH_READY")
+        self.assertIn("app/model.py",result["paths"])
 
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")

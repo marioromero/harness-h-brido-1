@@ -18,7 +18,7 @@ CHECKS = ("repository", "specification", "architecture", "design", "roadmap",
           "chat_github", "opencode_github", "local_toolchain", "local_baseline",
           "ci_baseline", "harness_config")
 PROTECTED = ("AGENTS.md", "START-HERE.md", "opencode.json", "opencode.jsonc",
-             ".gitignore", ".gitattributes", "harness/", "templates/",
+             ".gitignore", ".gitattributes", ".harness-base", "harness/", "templates/",
              ".opencode/", ".harness/", "docs/harness/", "docs/project/", "docs/work/evidence/",
              ".github/workflows/", "tests/harness/")
 
@@ -58,9 +58,24 @@ def hash_file(path: Path):
     return h.hexdigest()
 
 
+def diagnostic(raw, limit=300):
+    text=raw.decode("utf-8","replace") if isinstance(raw,bytes) else str(raw)
+    text=re.sub(r"(?im)^.*(?:password|secret|token|authorization|credential|api[_-]?key).*$","[redacted]",text)
+    text=re.sub(r"(https?://)[^/\s@]+@","\1[redacted]@",text)
+    return " ".join(text.split())[:limit]
+
+
+def supported_opencode(root):
+    versions=read(root,"templates/opencode-versions.json")
+    need(isinstance(versions,dict) and versions and
+         all(str(k).isdigit() and isinstance(v,str) and re.fullmatch(r"opencode-[A-Za-z0-9_-]+\.json",v)
+             for k,v in versions.items()),"invalid OpenCode configuration catalog")
+    return versions
+
+
 def git(root: Path, *args, timeout=30):
     p = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=timeout)
-    need(p.returncode == 0, "Git command failed: " + args[0])
+    need(p.returncode == 0, "Git command failed: " + args[0] + (" — " + diagnostic(p.stderr) if p.stderr else ""))
     return p.stdout
 
 
@@ -215,8 +230,11 @@ def profile(root):
          not p["branch"].startswith("-") and re.fullmatch(r"[A-Za-z0-9._/-]+",p["branch"]),
          "invalid branch")
     need(p.get("ui") in ("none","web","native") and type(p.get("database")) is bool, "project platform incomplete")
-    need(p.get("opencode_major") in (1,2), "unsupported OpenCode configuration")
-    need(p.get("publication") in ("AUTO_GIT","PR","OWNER_GATE"), "publication policy missing")
+    need(str(p.get("opencode_major")) in supported_opencode(root), "unsupported OpenCode configuration; review an adapter for the installed major")
+    need(p.get("publication") in ("AUTO_GIT","PR"), "publication policy must be AUTO_GIT or PR; OWNER_GATE was never implemented")
+    workflows=p.get("ci",{}).get("workflows")
+    need(isinstance(workflows,list) and {"harness.yml","project-ci.yml"}<=set(workflows) and
+         len(set(workflows))==len(workflows) and all(isinstance(x,str) and re.fullmatch(r"[A-Za-z0-9_-]+\.ya?ml",x) for x in workflows), "CI workflows missing or invalid")
     return p
 
 

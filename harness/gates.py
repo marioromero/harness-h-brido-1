@@ -137,7 +137,7 @@ def plan_for_packet(root,p,q,gates):
     extra = [typed_check(x) for x in q.get("file_checks",[])]
     common = [{"id":"HH-SCOPE","kind":"scope","mandatory":True,"timeout_s":30},
               {"id":"HH-DIFF","kind":"diff","mandatory":True,"timeout_s":30}]
-    app = applicable(gates,p,q["stage"],q.get("gate_ids",[]))
+    app = applicable(gates,p,q.get("regression_phase",q["stage"]),q.get("gate_ids",[]))
     plan = common+extra+app
     ids = [g["id"] for g in plan]
     need(len(set(ids))==len(ids),"duplicate resolved gate ID")

@@ -44,6 +44,10 @@ def project_ci(root):
     state=read(root,".harness/state.json")
     groups=records(root,"group")
     phase=state["phase"]
+    if phase in PHASES:
+        verified=[r["stage"] for r in groups if r.get("status")=="VERIFIED" or
+                  (r.get("status") in RETIRED and (r.get("evidence_ref") or r.get("evidence")))]
+        phase=max([phase,*verified],key=PHASES.index)
     if phase=="ONBOARDING":
         phase="FRONTEND" if p["ui"]!="none" else "BACKEND"
     elif phase=="COMPLETE":
@@ -75,7 +79,7 @@ def main(argv=None,root=None):
     i.add_argument("--branch",default="main")
     i.add_argument("--ui",choices=("none","web","native"),required=True)
     i.add_argument("--database",choices=("yes","no"),required=True)
-    i.add_argument("--opencode-major",type=int,choices=(1,2),required=True)
+    i.add_argument("--opencode-major",type=int,required=True)
     for cmd in ("status","doctor","ready","sync","ci","impact","validate","design-prompt","baseline-clean"):
         sub.add_parser(cmd)
     ctx=sub.add_parser("context")
@@ -88,13 +92,15 @@ def main(argv=None,root=None):
     selection.add_argument("--decision")
     h=sub.add_parser("handoff")
     h.add_argument("--actor",choices=("ARCH","OC"),default="OC")
-    for cmd in ("plan","verify","proof","prepare-publication","publish-check","preflight"):
+    for cmd in ("plan","verify","proof","prepare-publication","stage-publication","publish-check","preflight","bind-review"):
         x=sub.add_parser(cmd)
         x.add_argument("packet")
         if cmd=="plan":
             x.add_argument("--gate")
         if cmd=="verify":
             x.add_argument("--reuse",action="store_true")
+        if cmd=="bind-review":
+            x.add_argument("--response",required=True,help="JSON file containing the actual independent reviewer response")
     args=a.parse_args(argv)
     try:
         action=args.action
@@ -158,6 +164,10 @@ def main(argv=None,root=None):
                   "run":report["run"],"verify_sha256":hash_file(root/proof.local(args.packet,"latest.json")),
                   "timings":[{k:r[k] for k in ("id","status","seconds")} for r in report["results"]],
                   "current_candidate_matches":report["candidate"]==fingerprint(root,args.packet)})
+        elif action=="bind-review":
+            emit(proof.bind_review(root,args.packet,read(root,relative_path(args.response))))
+        elif action=="stage-publication":
+            emit(proof.stage_publication(root,args.packet))
         elif action=="prepare-publication":
             emit({"status":"EVIDENCE_PREPARED","stage_explicitly":proof.prepare_publication(root,args.packet)})
         elif action=="publish-check":

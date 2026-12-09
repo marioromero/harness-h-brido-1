@@ -11,8 +11,10 @@ from .records import records, scope_decision, group_evidence, RETIRED
 
 def init(root: Path, *, name, repository, branch, ui, database, opencode_major):
     need(REPO.fullmatch(repository), "repository must be owner/name")
-    need(repository.lower() != "marioromero/harness-h-brido-1", "copy base into a project repository first")
-    need(name.strip() and ui in ("none","web","native") and opencode_major in (1,2), "invalid project parameters")
+    need((root/".harness-base").is_file() or not (root/".harness/project.json").exists() or
+         read(root,".harness/project.json").get("repository")==repository,"existing project identity differs")
+    versions=supported_opencode(root)
+    need(name.strip() and ui in ("none","web","native") and str(opencode_major) in versions, "invalid project parameters")
     template = root / "templates/project"
     outputs = {}
     for path in sorted(template.iterdir()):
@@ -26,7 +28,7 @@ def init(root: Path, *, name, repository, branch, ui, database, opencode_major):
             if path.name == "design.json" and ui == "none":
                 data.update(status="NOT_APPLICABLE", reason="Approved project is headless; confirm during onboarding.")
             outputs[".harness/" + path.name] = (json.dumps(data, ensure_ascii=False, indent=2)+"\n").encode()
-    outputs["opencode.json"] = (root / f"templates/opencode-v{opencode_major}.json").read_bytes()
+    outputs["opencode.json"] = (root / "templates" / versions[str(opencode_major)]).read_bytes()
     conflicts = [k for k,v in outputs.items() if (root/k).exists() and (root/k).read_bytes() != v]
     need(not conflicts, "scaffold would overwrite existing files: " + ", ".join(conflicts))
     for name, data in outputs.items():
@@ -112,7 +114,7 @@ def roadmap(root, p, req):
 def verified_group(row,root=None):
     e = group_evidence(root,row)
     sha = e.get("published_sha","")
-    need(SHA.fullmatch(sha) and e.get("gates")=="GATES_PASS" and e.get("qa")=="APROBADO"
+    need(SHA.fullmatch(sha) and e.get("gates")=="GATES_PASS" and e.get("qa") in ("APPROVED","APROBADO")
          and e.get("ci")=="SUCCESS" and e.get("ci_runs") and e.get("review_ref") and e.get("verify_ref"),
          "VERIFIED without technical evidence: " + row["id"])
     if row["visual_required"]:
@@ -180,7 +182,7 @@ def readiness(root):
     """Structural/evidence-reference checks. Human truth is independently observed."""
     from .gates import registry, applicable
     p = profile(root)
-    need(p["repository"].lower() != "marioromero/harness-h-brido-1", "base repository cannot be activated as a product")
+    need(p.get("kind","PROJECT")=="PROJECT", "base repository cannot be activated as a product")
     r = read(root, ".harness/readiness.json")["checks"]
     missing = [x for x in CHECKS if not receipt_ok(r.get(x))]
     need(not missing, "onboarding evidence missing: " + ", ".join(missing))
@@ -194,6 +196,8 @@ def readiness(root):
     need((root/"opencode.json").is_file(), "project OpenCode config missing")
     need((root/".github/workflows/project-ci.yml").is_file(), "project CI workflow missing")
     gates = registry(root,p)
+    if any(r["status"]=="APPROVED" and r["ui"] and r["backend"] for r in req.values()):
+        need("contract" in p.get("required_categories",{}).get("FRONTEND",[]),"UI+backend requires mock/interface contract validation from FRONTEND")
     for phase in sorted({v["stage"] for v in groups.values() if v["status"] not in RETIRED}, key=PHASES.index):
         paths = p.get("phase_paths",{}).get(phase)
         need(isinstance(paths,list) and paths, "approved phase paths missing: " + phase)
@@ -274,6 +278,11 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
         need(groups[dep]["status"]=="VERIFIED","dependency not VERIFIED: "+dep)
         verified_group(groups[dep],root)
     phase_barrier(groups,q["stage"],root)
+    # When approved scope adds new UI after backend work, retain all previously
+    # verified applicable regression gates (without implementing a new backend).
+    verified_phases=[r["stage"] for r in groups.values() if r["status"]=="VERIFIED" or
+                     (r["status"] in RETIRED and (r.get("evidence_ref") or r.get("evidence")))]
+    q=dict(q,regression_phase=max([q["stage"],*verified_phases],key=PHASES.index))
     need(q.get("publication")==p["publication"], "publication policy mismatch")
     if group["visual_required"]:
         need(q.get("visual_scenarios"), "complete visual scenarios missing")

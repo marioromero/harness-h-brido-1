@@ -60,5 +60,6 @@
     "BACKEND": [],
     "INTEGRATION": []
   },
-  "toolchain_env": []
+  "toolchain_env": [],
+  "kind": "PROJECT"
 }

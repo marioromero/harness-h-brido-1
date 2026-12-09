@@ -6,5 +6,6 @@
   "issue": null,
   "next_actor": "ARCH",
   "last_consumed": null,
-  "checkpoint": null
+  "checkpoint": null,
+  "next_group": null
 }

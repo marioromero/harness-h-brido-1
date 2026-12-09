@@ -14,6 +14,16 @@
     },
     {
       "action": "read",
+      "resource": ".env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": ".env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
       "resource": "**/.env",
       "effect": "deny"
     },
@@ -24,18 +34,23 @@
     },
     {
       "action": "read",
-      "resource": "**/.env.example",
+      "resource": "*.pem",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.key",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": ".env.example",
       "effect": "allow"
     },
     {
       "action": "read",
-      "resource": "**/*.pem",
-      "effect": "deny"
-    },
-    {
-      "action": "read",
-      "resource": "**/*.key",
-      "effect": "deny"
+      "resource": "**/.env.example",
+      "effect": "allow"
     },
     {
       "action": "shell",
@@ -44,17 +59,17 @@
     },
     {
       "action": "shell",
-      "resource": "git reset *",
+      "resource": "git reset*",
       "effect": "deny"
     },
     {
       "action": "shell",
-      "resource": "git clean *",
+      "resource": "git clean*",
       "effect": "deny"
     },
     {
       "action": "shell",
-      "resource": "git stash *",
+      "resource": "git stash*",
       "effect": "deny"
     },
     {
@@ -132,9 +147,34 @@
           "effect": "allow"
         },
         {
-          "action": "shell",
-          "resource": "*",
-          "effect": "allow"
+          "action": "edit",
+          "resource": "START-HERE.md",
+          "effect": "deny"
+        },
+        {
+          "action": "edit",
+          "resource": ".gitignore",
+          "effect": "deny"
+        },
+        {
+          "action": "edit",
+          "resource": ".gitattributes",
+          "effect": "deny"
+        },
+        {
+          "action": "edit",
+          "resource": ".harness-base",
+          "effect": "deny"
+        },
+        {
+          "action": "edit",
+          "resource": "docs/work/evidence/**",
+          "effect": "deny"
+        },
+        {
+          "action": "edit",
+          "resource": "tests/harness/**",
+          "effect": "deny"
         },
         {
           "action": "shell",
@@ -173,11 +213,6 @@
         {
           "action": "edit",
           "resource": ".harness/.run/**",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "*",
           "effect": "allow"
         },
         {
@@ -299,6 +334,51 @@
           "effect": "allow"
         },
         {
+          "action": "shell",
+          "resource": "python -m harness proof*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness context*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness plan*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness proof*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness context*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness plan*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness proof*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness context*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness plan*",
+          "effect": "allow"
+        },
+        {
           "action": "subagent",
           "resource": "*",
           "effect": "deny"
@@ -340,6 +420,11 @@
         {
           "action": "shell",
           "resource": "git show*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness context*",
           "effect": "allow"
         },
         {
