@@ -47,6 +47,12 @@
           "tests/harness/**": "deny"
         },
         "bash": {
+          "*": "allow",
+          "git reset*": "deny",
+          "git clean*": "deny",
+          "git stash*": "deny",
+          "git push --force*": "deny",
+          "git push -f*": "deny",
           "git commit*": "deny",
           "git push*": "deny",
           "git add*": "deny",
@@ -70,6 +76,12 @@
           ".harness/.run/**": "allow"
         },
         "bash": {
+          "*": "allow",
+          "git reset*": "deny",
+          "git clean*": "deny",
+          "git stash*": "deny",
+          "git push --force*": "deny",
+          "git push -f*": "deny",
           "git commit*": "deny",
           "git push*": "deny",
           "git add*": "deny",

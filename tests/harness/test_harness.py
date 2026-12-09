@@ -460,6 +460,14 @@ class Fixture(unittest.TestCase):
         self.assertIn("G-EXTRA FAIL",output.getvalue())
         self.assertIn("G-TEST NOT_RUN",output.getvalue())
 
+    def test_template_marker_and_language_are_data_not_fixed_project(self):
+        c.write(self.root,".harness-base",{"kind":"TEMPLATE","repository":"example/renamed-base"})
+        with self.assertRaises(c.Block):
+            p.init(self.root,name="No",repository="example/renamed-base",branch="main",ui="none",database=False,opencode_major=2)
+        p.init(self.root,name="New",repository="example/new-project",branch="main",ui="none",
+               database=False,opencode_major=2,owner_language="en")
+        self.assertEqual(self.get("project")["owner_language"],"en")
+
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")
         profile,packet,registry=p.packet(self.root,"F-001")

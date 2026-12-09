@@ -86,6 +86,7 @@ def main(argv=None,root=None):
     i.add_argument("--ui",choices=("none","web","native"),required=True)
     i.add_argument("--database",choices=("yes","no"),required=True)
     i.add_argument("--opencode-major",type=int,required=True)
+    i.add_argument("--owner-language",default="es-CL")
     for cmd in ("status","doctor","ready","sync","ci","impact","validate","design-prompt","baseline-clean","core-impact"):
         sub.add_parser(cmd)
     ctx=sub.add_parser("context")
@@ -124,7 +125,7 @@ def main(argv=None,root=None):
         action=args.action
         if action=="init":
             emit({"status":"SCAFFOLDED_DRAFT","files":project.init(root,name=args.name,repository=args.repo,
-                 branch=args.branch,ui=args.ui,database=args.database=="yes",opencode_major=args.opencode_major)})
+                 branch=args.branch,ui=args.ui,database=args.database=="yes",opencode_major=args.opencode_major,owner_language=args.owner_language)})
         elif action=="status":
             emit(status(root))
         elif action=="context":

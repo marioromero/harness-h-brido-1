@@ -9,7 +9,7 @@ from .common import *
 from .records import records, scope_decision, group_evidence, RETIRED
 
 
-def init(root: Path, *, name, repository, branch, ui, database, opencode_major):
+def init(root: Path, *, name, repository, branch, ui, database, opencode_major, owner_language="es-CL"):
     need(REPO.fullmatch(repository), "repository must be owner/name")
     need(repository.lower()!=(template_repository(root) or "").lower(),"copy template into a different project repository first")
     need(not (root/".harness/project.json").exists() or read(root,".harness/project.json").get("repository")==repository,"existing project identity differs")
@@ -24,7 +24,7 @@ def init(root: Path, *, name, repository, branch, ui, database, opencode_major):
             data = json.loads(path.read_text(encoding="utf-8"))
             if path.name == "project.json":
                 data.update(name=name, repository=repository, branch=branch, ui=ui,
-                            database=database, opencode_major=opencode_major)
+                            database=database, opencode_major=opencode_major, owner_language=owner_language)
             if path.name == "design.json" and ui == "none":
                 data.update(status="NOT_APPLICABLE", reason="Approved project is headless; confirm during onboarding.")
             outputs[".harness/" + path.name] = (json.dumps(data, ensure_ascii=False, indent=2)+"\n").encode()

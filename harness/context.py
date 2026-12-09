@@ -37,6 +37,11 @@ def route(root, actor="ARCH", since=None):
     result={"repository":p["repository"],"phase":s.get("phase"),"status":s.get("status"),
             "active_packet":s.get("active_packet"),"issue":s.get("issue"),"next_actor":s.get("next_actor"),
             "last_consumed":s.get("last_consumed"),"next_group":s.get("next_group")}
+    model=p.get("models",{}).get("architect" if actor=="ARCH" else "opencode",{})
+    if model.get("name"):
+        result["model"]=model["name"]
+    if type(model.get("context_limit")) is int and model["context_limit"]>0:
+        result["context_limit"]=model["context_limit"]
     always=[".harness/state.json"]
     if s.get("phase")=="ONBOARDING":
         checks=read(root,".harness/readiness.json")["checks"]

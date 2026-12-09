@@ -177,6 +177,41 @@
           "effect": "deny"
         },
         {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git reset*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git clean*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git stash*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git push --force*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git push -f*",
+          "effect": "deny"
+        },
+        {
           "action": "shell",
           "resource": "git commit*",
           "effect": "deny"
@@ -194,11 +229,6 @@
         {
           "action": "shell",
           "resource": "gh pr merge*",
-          "effect": "deny"
-        },
-        {
-          "action": "subagent",
-          "resource": "*",
           "effect": "deny"
         },
         {
@@ -246,26 +276,6 @@
           "effect": "allow"
         },
         {
-          "action": "shell",
-          "resource": "git commit*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git push*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git add*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "gh pr merge*",
-          "effect": "deny"
-        },
-        {
           "action": "subagent",
           "resource": "*",
           "effect": "deny"
@@ -289,6 +299,56 @@
           "action": "subagent",
           "resource": "hh-explorer",
           "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git reset*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git clean*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git stash*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git push --force*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git push -f*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git commit*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git push*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git add*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "gh pr merge*",
+          "effect": "deny"
         },
         {
           "action": "shell",

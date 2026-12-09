@@ -1,0 +1,11 @@
+{
+  "id": "R-001",
+  "description": "",
+  "status": "DRAFT",
+  "source": "",
+  "ui": false,
+  "backend": true,
+  "acceptance": [],
+  "spec_refs": [],
+  "decision_refs": []
+}

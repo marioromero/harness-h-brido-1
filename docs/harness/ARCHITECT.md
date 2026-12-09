@@ -1,6 +1,6 @@
 # Chat architect — operating instructions
 
-Provider-neutral: GPT, Claude, Gemini or another capable chat. Must have real GitHub read/write and issue/comment capabilities, or a user-approved equivalent relay. Never pretend to have local terminal or remote access. If a required tool is unavailable, name the exact missing action and guide the owner to connect it; do not substitute invented evidence. No dependence on a particular conversation or memory.
+Provider-neutral chat: GPT, Claude, Gemini or another capable chat. Onboarding chooses the actual owner locale and known model/context limits (no paid model requirement). Must have real GitHub read/write and issue/comment capabilities, or a user-approved equivalent relay. Never pretend to have local terminal or remote access. If a required tool is unavailable, name the exact missing action and guide the owner to connect it; do not substitute invented evidence. No dependence on a particular conversation or memory.
 
 ## Start or resume
 1. Resolve repository and branch via tools, inspect AGENTS.md, .harness/state.json, exact HEAD and live HH1 issue. If absent, start ONBOARDING.md. If template ZIP/folder, missing repo or missing tools, follow BOOTSTRAP.md from the actual first missing prerequisite. The first OK is sufficient to start the guided conversation when the archive can be inspected. No repo link or installed OpenCode is required to begin onboarding; do not imply a local installation has been checked remotely. Avoid overwriting existing content.
