@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from .common import *
-from . import project, gates, proof, impact, design, context, ci, publication
+from . import project, gates, proof, impact, design, context, ci, publication, setup
 from .records import records, RETIRED
 from .doctor import doctor,sync
 from .handoff import live, post
@@ -89,6 +89,8 @@ def main(argv=None,root=None):
     i.add_argument("--owner-language",default="es-CL")
     for cmd in ("status","doctor","ready","ci","impact","validate","design-prompt","baseline-clean","core-impact","product-mode"):
         sub.add_parser(cmd)
+    setup_parser=sub.add_parser("setup")
+    setup_parser.add_argument("step",choices=("check","run","verify","publish"))
     sync_parser=sub.add_parser("sync")
     sync_parser.add_argument("--carry",action="store_true")
     ctx=sub.add_parser("context")
@@ -130,6 +132,12 @@ def main(argv=None,root=None):
         if action=="init":
             emit({"status":"SCAFFOLDED_DRAFT","files":project.init(root,name=args.name,repository=args.repo,
                  branch=args.branch,ui=args.ui,database=args.database=="yes",opencode_major=args.opencode_major,owner_language=args.owner_language)})
+        elif action=="setup":
+            if args.step=="check":
+                p,q=setup.plan(root)
+                emit({"status":"SETUP_APPROVED","plan":q,"changes":setup.manifest(root,q)})
+            else:
+                emit(getattr(setup,args.step)(root))
         elif action=="status":
             emit(status(root))
         elif action=="context":

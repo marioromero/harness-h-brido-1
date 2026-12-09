@@ -47,6 +47,8 @@ def latest_record(comments):
             expected=int(prev["i"])+1 if prev else 1
             predecessor=prev["i"] if prev else "-"
             need(int(rec["i"])==expected and rec.get("re")==predecessor,"unexpected HH1 sequence/predecessor")
+            if not prev:
+                need(rec["kind"]=="TASK","first HH1 must be TASK")
             if prev and prev["kind"] in ("TASK","CORRECTION"):
                 need(rec["kind"] in ("RESULT","BLOCK") and rec["src"]=="OC" and rec["dst"]=="ARCH"
                      and rec["id"]==prev["id"] and rec["base"]==prev["base"],

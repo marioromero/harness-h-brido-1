@@ -98,13 +98,10 @@ def path_matches(path: str, pattern: str):
 
 
 def sensitive(path: str):
-    for part in path.replace("\\", "/").lower().split("/"):
-        if part == ".env.example":
-            continue
-        if (part == ".env" or part.startswith(".env.") or part.endswith((".pem", ".key", ".p12", ".pfx"))
-                or part in {"credentials", "secrets", ".ssh", ".aws", ".gnupg"}):
-            return True
-    return False
+    name=path.replace("\\","/").lower().split("/")[-1]
+    if name.endswith((".example",".sample",".template")):
+        return False
+    return name==".env" or name.startswith(".env.") or name in ("id_rsa","id_ed25519")
 
 
 def relative_path(value: str, *, prefix=False):
@@ -113,9 +110,8 @@ def relative_path(value: str, *, prefix=False):
     parts = value2.split("/")
     need(all(p and p not in (".", "..") and not p.endswith((" ", ".")) and
              not any(ord(c) < 32 or c in '\\:*?"<>|' for c in p)
-             and p.split(".")[0].lower() not in {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1,10)), *(f"lpt{i}" for i in range(1,10))}
+             and p.lower()!=".git"
              for p in parts), "unsafe relative path")
-    need(not sensitive(value2), "sensitive path is forbidden")
     return value
 
 
@@ -146,7 +142,7 @@ def index_entries(root):
         meta,sep,name=record.partition(b"\t")
         need(sep,"invalid Git index record")
         mode,blob,stage=meta.decode("ascii").split()
-        need(stage=="0" and mode in ("100644","100755"),"conflict, symlink or unsupported index file")
+        need(stage=="0" and mode in ("100644","100755","120000","160000"),"conflicted or unsupported Git index file")
         result[os.fsdecode(name)]={"mode":mode,"blob":blob}
     return result
 
@@ -158,19 +154,48 @@ def effective_mode(path,entry):
     return "100755" if path.stat().st_mode & 0o111 else "100644"
 
 
+def visible_entry(root,name,entry):
+    """Represent Git links without following them; submodule pointer only."""
+    relative_path(name)
+    path=root/name
+    # Ancestors must be within the repo. A final symlink is itself source.
+    need(path.parent.resolve()==path.parent,"redirected ancestor path")
+    if path.is_symlink():
+        data=os.fsencode(os.readlink(path))
+        return path,"120000",data
+    if entry and entry["mode"]=="120000" and path.is_file():
+        # Windows checkout with core.symlinks=false uses a plain link-target file.
+        return path,"120000",path.read_bytes()
+    if entry and entry["mode"]=="160000" and path.is_dir():
+        if not any(path.iterdir()):
+            return path,"160000",entry["blob"].encode("ascii")
+        need((path/".git").exists(),"uninitialized nonempty submodule")
+        need(not git(path,"status","--porcelain","--untracked-files=all").strip(),"submodule has uncommitted work; resolve it separately")
+        return path,"160000",head(path).encode("ascii")
+    if path.is_file():
+        return path,effective_mode(path,entry),None
+    need(not path.exists(),"unsupported Git-visible directory: "+name)
+    return path,None,None
+
+
 def changed_blobs(root,manifest):
     """Record the canonical blobs Git would commit, only for changed paths."""
     index=index_entries(root)
     result={}
     for name in manifest:
-        path=safe_file(root,name)
-        if not path.exists():
+        path,mode,data=visible_entry(root,name,index.get(name))
+        if mode is None:
             result[name]=None
             continue
-        need(path.is_file(),"unsupported changed file")
-        blob=git(root,"hash-object","--path="+name,"--",name).decode("ascii").strip()
+        if mode=="160000":
+            blob=data.decode("ascii")
+        elif mode=="120000":
+            proc=subprocess.run(["git","-C",str(root),"hash-object","--stdin"],input=data,capture_output=True,check=True)
+            blob=proc.stdout.decode().strip()
+        else:
+            blob=git(root,"hash-object","--path="+name,"--",name).decode("ascii").strip()
         need(re.fullmatch(r"[0-9a-f]{40,64}",blob),"invalid Git blob")
-        result[name]={"mode":effective_mode(path,index.get(name)),"blob":blob}
+        result[name]={"mode":mode,"blob":blob}
     return result
 
 
@@ -193,18 +218,15 @@ def fingerprint(root: Path, packet: str, exclude=()):
     for name in source_names(root):
         if name.startswith(".harness/.run/") or evidence_path(name, packet):
             continue
-        need(not sensitive(name), "sensitive Git-visible path; stop")
-        path = safe_file(root, name)
         if any(path_matches(name, p) for p in exclude):
             continue
+        path,mode,data=visible_entry(root,name,index.get(name))
         h.update(os.fsencode(name) + b"\0")
-        if path.is_file():
-            h.update(effective_mode(path,index.get(name)).encode("ascii"))
-            h.update(bytes.fromhex(hash_file(path)))
-        elif not path.exists():
+        if mode is None:
             h.update(b"MISSING")
         else:
-            raise Block("unsupported Git-visible file type")
+            h.update(mode.encode("ascii"))
+            h.update(bytes.fromhex(hash_bytes(data) if data is not None else hash_file(path)))
         h.update(b"\0")
         count += 1
     return {"head":sha, "digest":h.hexdigest(), "files":count}

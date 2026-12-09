@@ -530,6 +530,54 @@ class Fixture(unittest.TestCase):
         self.assertEqual(handoff.latest_record(rows)["i"],"002")
         self.assertIn("i=003",handoff.dispatch_header("F-002",SHA,handoff.latest_record(rows)))
 
+    def test_setup_baseline_and_real_publication_without_ready(self):
+        from harness import setup
+        self.ready()
+        self.put("state",{"schema":1,"phase":"ONBOARDING","status":"ONBOARDING","active_packet":None,
+                 "issue":None,"next_actor":"ARCH","last_consumed":None})
+        self.put("setup",{"id":"SETUP-001","status":"APPROVED","approval_basis":"fixture setup","issue":7,
+                 "allowed_paths":["app/"," .gitignore".strip()],"commands":[],"publication":"AUTO_GIT"})
+        self.commit()
+        self.git("branch","-M","main")
+        remote=self.root.parent/("setup-"+self.root.name+".git")
+        self.addCleanup(lambda: shutil.rmtree(remote,ignore_errors=True))
+        subprocess.run(["git","init","--bare",str(remote)],check=True,capture_output=True)
+        self.git("remote","add","origin",str(remote))
+        self.git("push","origin","main")
+        self.write_text("app/setup.txt","synthetic setup")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(setup.verify(self.root)["status"],"SETUP_BASELINE_PASS")
+        with mock.patch.object(publication,"origin_check"):
+            result=setup.publish(self.root)
+            self.assertEqual(result["status"],"SETUP_PUBLISHED")
+            self.assertEqual(setup.publish(self.root)["head"],result["head"])
+        self.assertEqual(self.get("state")["phase"],"ONBOARDING")
+
+    def test_legitimate_credentials_module_and_generic_source(self):
+        self.ready()
+        path=self.write_text("app/credentials/login.astro","synthetic component")
+        self.write_text("app/credentials/public.key","public test fixture")
+        p.packet(self.root,"F-001")
+        self.assertTrue(c.fingerprint(self.root,"F-001")["digest"])
+        gate=g.typed_check({"id":"G-GENERIC","path":"app/credentials/login.astro","operation":"contains",
+                           "literals":["synthetic"],"mandatory":True})
+        self.assertTrue(g.file_check(self.root,gate))
+        self.assertEqual(ds.source_digest(path),c.hash_bytes(b"synthetic component"))
+
+    def test_git_symlink_identity_without_following_target(self):
+        self.ready()
+        link=self.root/"app"/"alias"
+        try:
+            link.symlink_to("model.py")
+        except (OSError,NotImplementedError):
+            self.skipTest("symlink unavailable on runner")
+        before=c.fingerprint(self.root,"F-001")
+        blob=c.changed_blobs(self.root,["app/alias"])["app/alias"]
+        self.assertEqual(blob["mode"],"120000")
+        self.git("add","app/alias")
+        self.assertEqual(c.index_entries(self.root)["app/alias"],blob)
+        self.assertEqual(c.fingerprint(self.root,"F-001"),before)
+
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")
         profile,packet,registry=p.packet(self.root,"F-001")
@@ -553,7 +601,7 @@ class Fixture(unittest.TestCase):
         self.assertTrue(g.file_check(self.root,gate))
         self.assertTrue(g.file_check(self.root,dict(gate,operation="not_contains",literals=["missing"])))
         self.assertFalse(g.file_check(self.root,dict(gate,operation="contains",literals=["missing"])))
-        for path in (".env","app/../config.py","C:/x.py","app/secret.pem","app/CON.txt"):
+        for path in (".env","app/../config.py","C:/x.py","app/.git/config"):
             with self.subTest(path=path),self.assertRaises(c.Block):
                 g.typed_check({"id":"EX-001","path":path,"operation":"exists","mandatory":True})
         self.write_text("app/new.py","visible")

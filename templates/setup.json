@@ -1,0 +1,9 @@
+{
+  "id": "SETUP-001",
+  "status": "DRAFT",
+  "approval_basis": "",
+  "issue": null,
+  "allowed_paths": [],
+  "commands": [],
+  "publication": "AUTO_GIT"
+}

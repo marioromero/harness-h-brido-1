@@ -121,7 +121,8 @@ def reused_valid(root,pid,report,rt,ttl):
 def correction_count(root,pid):
     state=read(root,".harness/state.json")
     issue=state["issue"]
-    path=".harness/.run/corrections/"+str(issue)+".json"
+    epoch=state.get("correction_epoch",0)
+    path=".harness/.run/corrections/"+str(issue)+"-"+str(epoch)+".json"
     data=load_optional(root,path) or {"failures":[]}
     return path,data
 

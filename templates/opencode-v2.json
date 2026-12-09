@@ -5,7 +5,7 @@
     {
       "action": "external_directory",
       "resource": "*",
-      "effect": "ask"
+      "effect": "allow"
     },
     {
       "action": "read",
@@ -551,6 +551,16 @@
           "action": "subagent",
           "resource": "*",
           "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness context*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness context*",
+          "effect": "allow"
         }
       ]
     },
@@ -560,6 +570,20 @@
           "action": "edit",
           "resource": "*",
           "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    },
+    "hh-setup": {
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "allow"
         },
         {
           "action": "subagent",

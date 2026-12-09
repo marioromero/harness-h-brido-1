@@ -115,6 +115,7 @@ def typed_check(value):
     need(set(value)<=allowed and ID.fullmatch(value.get("id","")) and not value["id"].startswith("HH-"),
          "invalid typed check fields")
     path = relative_path(value.get("path"))
+    need(not sensitive(path),"actual environment credential file is not a source criterion")
     op = value.get("operation")
     need(op in ("exists","absent","contains","not_contains") and value.get("mandatory") is True,
          "invalid file check operation or optional acceptance")

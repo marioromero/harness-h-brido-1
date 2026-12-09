@@ -231,6 +231,7 @@ def state_check(root):
                else {"READY","ACTIVE","PUBLISHED","BLOCKED","VISUAL_PENDING"})
     need(status in allowed,"invalid status for project phase")
     need(s.get("next_actor") in ("ARCH","OC","OWNER",None),"invalid next actor")
+    need(type(s.get("correction_epoch",0)) is int and s.get("correction_epoch",0)>=0,"invalid technical correction epoch")
     active=status in ("ACTIVE","PUBLISHED","BLOCKED","VISUAL_PENDING")
     if active:
         need(ID.fullmatch(s.get("active_packet") or "") and type(s.get("issue")) is int and s["issue"]>0,
