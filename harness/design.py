@@ -15,7 +15,47 @@ def source_digest(path):
     return hash_bytes(data)
 
 
-def validate_triage(design):
+def validate_branding(branding, root=None):
+    """Require a real identity decision before exporting a design brief."""
+    need(isinstance(branding,dict),"brand identity missing; approve colors, typography and logo decision before Figma")
+    for field in ("display_name","typography","identity_direction"):
+        need(isinstance(branding.get(field),str) and branding[field].strip(),
+             "brand identity missing "+field)
+    palette=branding.get("palette")
+    need(isinstance(palette,dict) and {"primary","background","text"} <= palette.keys()
+         and all(isinstance(k,str) and re.fullmatch(r"[a-z][a-z0-9_-]*",k)
+                 and isinstance(v,str) and re.fullmatch(r"#[0-9a-fA-F]{6}",v)
+                 for k,v in palette.items()),"approved palette needs primary, background and text hex colors")
+    logo=branding.get("logo")
+    need(isinstance(logo,dict) and logo.get("mode") in ("ASSET","WORDMARK","NONE"),
+         "explicit logo decision required")
+    need(isinstance(logo.get("rationale"),str) and logo["rationale"].strip(),
+         "logo decision needs a rationale")
+    if logo["mode"]=="ASSET":
+        need(isinstance(logo.get("assets"),list) and logo["assets"],
+             "approved logo source asset required")
+        need(isinstance(logo.get("usage"),str) and logo["usage"].strip(),"logo usage rules required")
+        seen=set()
+        for asset in logo["assets"]:
+            need(isinstance(asset,dict),"invalid logo asset")
+            path=relative_path(asset.get("path"))
+            need(path not in seen and Path(path).suffix.lower() in {".svg",".png",".webp",".jpg",".jpeg",".ico"}
+                 and HEX.fullmatch(asset.get("sha256",""))
+                 and isinstance(asset.get("provenance"),str) and asset["provenance"].strip(),
+                 "logo asset path, digest or provenance missing")
+            seen.add(path)
+            if root is not None:
+                source=safe_file(root,path)
+                need(source.is_file() and source_digest(source)==asset["sha256"],
+                     "approved logo asset missing or changed: "+path)
+    elif logo["mode"]=="WORDMARK":
+        need(isinstance(logo.get("text"),str) and logo["text"].strip()
+             and isinstance(logo.get("usage"),str) and logo["usage"].strip(),
+             "approved text mark and usage rules required")
+    return branding
+
+
+def validate_triage(design, root=None):
     t = design.get("triage") or {}
     need(t.get("status") == "APPROVED" and t.get("actor") == "OWNER"
          and t.get("receipt") and t.get("observed_at"),
@@ -38,22 +78,39 @@ def validate_triage(design):
     need(isinstance(t.get("dependencies"),list) and all(isinstance(dep,dict) and
          all(isinstance(dep.get(k),str) and dep[k].strip() for k in ("name","version_constraint","purpose","license"))
          for dep in t["dependencies"]), "design dependency decision incomplete")
+    validate_branding(t.get("branding"),root)
     return t
 
 
 def prompt(root):
     p=profile(root)
     need(p["ui"]!="none","design is not applicable to headless projects")
-    t=validate_triage(read(root,".harness/design.json"))
+    t=validate_triage(read(root,".harness/design.json"),root)
+    brand=t["branding"]
+    palette=", ".join(k+"="+v for k,v in brand["palette"].items())
+    logo=brand["logo"]
+    logo_files=", ".join(a["path"] for a in logo.get("assets",[]))
     dependencies="\n".join("- "+d["name"]+" ("+d["version_constraint"]+"): "+d["purpose"]+
                            "; license: "+d["license"] for d in t["dependencies"])
     controls="\n".join("- "+key+": "+t["control_details"][key]["description"]+
                        "; states/variants: "+", ".join(t["control_details"][key]["states"])
                        for key in t["controls"])
     if p.get("owner_language","").lower().startswith("es"):
+        logo_instruction = (
+            "Utiliza exactamente los archivos aprobados que se adjuntarán: "+logo_files+
+            ". No rediseñes ni sustituyas el logotipo. Uso: "+logo["usage"]
+            if logo["mode"]=="ASSET" else
+            "Usa la marca tipográfica aprobada: "+logo["text"]+". Uso: "+logo["usage"]
+            if logo["mode"]=="WORDMARK" else
+            "No generes logotipo ni símbolo de marca: "+logo["rationale"])
         return f"""Crea una PLANTILLA MAESTRA DE INTERFAZ / SISTEMA DE DISEÑO reutilizable para {p['name']}. No prototipes el producto ni generes pantallas completas de funcionalidades. Entrega solo un catálogo navegable de componentes y primitivas de layout, con ejemplos sintéticos. No implementes lógica de negocio, autenticación real, backend, base de datos ni servicios externos.
 
 Dirección visual: {t['visual_direction']}
+Identidad aprobada: {brand['display_name']} — {brand['identity_direction']}
+Paleta obligatoria (roles y HEX): {palette}
+Tipografía aprobada: {brand['typography']}
+Logotipo: {logo_instruction}
+No inventes colores de marca alternativos ni sustituyas la tipografía. Declara cualquier limitación de exportación.
 Usuarios y dispositivos: {t['audience_devices']}
 Densidad e interacción: {t['interaction_density']}
 Accesibilidad: {t['accessibility']}
@@ -72,9 +129,21 @@ Componentes y estados reutilizables:
 Define tokens compartidos, variantes, props/importaciones o clases reutilizables según la tecnología indicada. Usa HTML semántico cuando corresponda, etiquetas, foco, teclado, contraste y responsive. No dupliques estilos por instancia ni añadas un framework de interfaz por defecto. Si Figma no puede producir directamente el stack objetivo, conserva la galería como referencia visual y exporta tokens/estilos/componentes portables para adaptación; no sustituyas silenciosamente la tecnología. No uses datos reales ni activos sin licencia.
 
 Entrega código exportable y ejecutable, índice de componentes/estados, fuentes de tokens, dependencias y licencias, e instrucciones breves de ejecución de la galería. Una o varias páginas según el inventario indicado, nunca pantallas funcionales del sistema."""
+    logo_instruction = (
+        "Use the exact approved assets to be attached: "+logo_files+
+        ". Do not redesign or replace the logo. Usage: "+logo["usage"]
+        if logo["mode"]=="ASSET" else
+        "Use the approved wordmark: "+logo["text"]+". Usage: "+logo["usage"]
+        if logo["mode"]=="WORDMARK" else
+        "Do not generate a logo or brand symbol: "+logo["rationale"])
     return f"""Create a reusable MASTER UI TEMPLATE / DESIGN SYSTEM for {p['name']}. Deliver only a navigable component gallery and layout primitives with synthetic examples, not complete product feature pages or a business-system prototype. No business logic, real authentication, backend, database or external service integration.
 
 Visual direction: {t['visual_direction']}
+Approved identity: {brand['display_name']} — {brand['identity_direction']}
+Required palette (roles and HEX): {palette}
+Approved typography: {brand['typography']}
+Logo: {logo_instruction}
+Do not invent alternative brand colors or substitute the typeface. Disclose export limitations.
 Audience and devices: {t['audience_devices']}
 Interaction density: {t['interaction_density']}
 Accessibility: {t['accessibility']}

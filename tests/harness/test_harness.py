@@ -86,7 +86,10 @@ class Fixture(unittest.TestCase):
             self.put("design",{"status":"APPROVED","triage":{"status":"APPROVED","actor":"OWNER","receipt":"fixture","observed_at":"2026-12-09",
                 "visual_direction":"minimal","audience_devices":"desktop","interaction_density":"simple","accessibility":"keyboard",
                 "styling":"plain CSS","frontend_target":"HTML","rationale":"few controls","controls":["button"],"gallery_structure":"one page",
-                "tokens_direction":"neutral, readable, accessible focus", "control_details":{"button":{"description":"semantic button","states":["default","focus","disabled"]}},
+                "tokens_direction":"neutral, readable, accessible focus",
+                "branding":{"display_name":"Synthetic UI","identity_direction":"quiet minimal","typography":"system sans",
+                    "palette":{"primary":"#123456","background":"#FFFFFF","text":"#111111"},
+                    "logo":{"mode":"WORDMARK","text":"Synthetic UI","usage":"header text","rationale":"simple product"}}, "control_details":{"button":{"description":"semantic button","states":["default","focus","disabled"]}},
                 "dependencies":[],"export_strategy":"portable CSS"},"approval":{"actor":"OWNER","sha":SHA,"receipt":"fixture",
                 "observed_at":"2026-12-09"},"gallery":"/kit","required_controls":["button"],"tokens":["app/kit.css"],
                 "sources":[{"path":"app/kit.css","sha256":ds.source_digest(src)}],
@@ -180,6 +183,39 @@ class Fixture(unittest.TestCase):
         self.write_text("app/backend/real.py","not approved in frontend")
         with self.assertRaisesRegex(c.Block,"forbidden in FRONTEND"):
             p.packet(self.root,"F-001")
+
+    def test_branding_must_precede_figma_and_logo_asset_is_bound(self):
+        self.ready("web")
+        design=self.get("design")
+        brand=design["triage"]["branding"]
+        self.assertIn("#123456",ds.prompt(self.root))
+        self.assertIn("marca tipográfica aprobada: Synthetic UI",ds.prompt(self.root))
+        saved=design["triage"].pop("branding")
+        self.put("design",design)
+        with self.assertRaisesRegex(c.Block,"brand identity"):
+            ds.prompt(self.root)
+        design["triage"]["branding"]=saved
+        saved["palette"]["primary"]="blue"
+        self.put("design",design)
+        with self.assertRaisesRegex(c.Block,"palette"):
+            ds.prompt(self.root)
+        saved["palette"]["primary"]="#123456"
+        logo=self.write_text("app/logo.svg",'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>')
+        asset={"path":"app/logo.svg","sha256":ds.source_digest(logo),"provenance":"synthetic fixture, owner approved"}
+        saved["logo"]={"mode":"ASSET","rationale":"approved brand mark","usage":"header, preserve proportions","assets":[asset]}
+        self.put("design",design)
+        self.assertIn("app/logo.svg",ds.prompt(self.root))
+        with self.assertRaisesRegex(c.Block,"logo not included"):
+            p.readiness(self.root)
+        design["sources"].append({"path":asset["path"],"sha256":asset["sha256"]})
+        self.put("design",design)
+        p.readiness(self.root)
+        logo.write_text("changed",encoding="utf-8")
+        with self.assertRaisesRegex(c.Block,"logo asset missing or changed"):
+            ds.prompt(self.root)
+        saved["logo"]={"mode":"NONE","rationale":"no visual mark needed"}
+        self.put("design",design)
+        self.assertIn("No generes logotipo",ds.prompt(self.root))
 
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")

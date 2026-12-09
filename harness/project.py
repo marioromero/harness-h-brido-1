@@ -118,7 +118,7 @@ def design_check(root,p):
         need(d.get("status")=="NOT_APPLICABLE" and d.get("reason"), "headless design N/A not recorded")
         return
     from .design import validate_triage, source_digest
-    triage = validate_triage(d)
+    triage = validate_triage(d,root)
     need(d.get("status")=="APPROVED", "master UI template not approved")
     a = d.get("approval") or {}
     need(a.get("actor")=="OWNER" and a.get("receipt") and a.get("observed_at") and SHA.fullmatch(a.get("sha","")),
@@ -143,6 +143,8 @@ def design_check(root,p):
              "invalid component inventory")
         ids.add(c["id"])
     need(set(required) == set(triage["controls"]), "master inventory does not match approved triage")
+    for asset in triage["branding"]["logo"].get("assets",[]):
+        need(seen.get(asset["path"])==asset["sha256"], "approved logo not included in master sources: "+asset["path"])
     need(set(required) <= ids, "required component missing from approved master kit")
 
 
