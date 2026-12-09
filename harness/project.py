@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from .common import *
+from .records import records, scope_decision, group_evidence, RETIRED
 
 
 def init(root: Path, *, name, repository, branch, ui, database, opencode_major):
@@ -37,24 +38,27 @@ def init(root: Path, *, name, repository, branch, ui, database, opencode_major):
 
 
 def requirements(root):
-    rows = read(root, ".harness/requirements.json")["items"]
+    rows = records(root,"requirement")
     need(isinstance(rows,list) and rows, "requirements baseline is empty")
     result = {}
     for row in rows:
         rid = row.get("id","")
         need(ID.fullmatch(rid) and rid not in result, "invalid/duplicate requirement ID")
-        need(row.get("status")=="APPROVED" and row.get("source") and row.get("description")
+        need(row.get("status") in ({"APPROVED"}|RETIRED) and row.get("source") and row.get("description")
              and isinstance(row.get("acceptance"),list) and row["acceptance"]
              and all(isinstance(x,str) and x.strip() for x in row["acceptance"])
              and type(row.get("ui")) is bool and type(row.get("backend")) is bool, "incomplete requirement " + rid)
+        if row["status"] in RETIRED:
+            scope_decision(root,row,"requirement")
         result[rid] = row
     return result
 
 
 def roadmap(root, p, req):
-    rows = read(root, ".harness/roadmap.json")["groups"]
+    rows = records(root,"group")
     need(isinstance(rows,list) and rows, "roadmap is empty")
     groups = {}
+    active_req={k:v for k,v in req.items() if v["status"]=="APPROVED"}
     covered = set()
     ui_covered = set()
     backend_covered = set()
@@ -64,10 +68,11 @@ def roadmap(root, p, req):
         rid = row.get("id","")
         stage = row.get("stage")
         need(ID.fullmatch(rid) and rid not in groups and stage in PHASES, "invalid/duplicate roadmap group")
-        need(row.get("title") and row.get("status") in ("PLANNED","APPROVED","PUBLISHED","VISUAL_PENDING","VERIFIED","BLOCKED"), "incomplete roadmap group " + rid)
+        need(row.get("title") and row.get("status") in ({"PLANNED","APPROVED","PUBLISHED","VISUAL_PENDING","VERIFIED","BLOCKED"}|RETIRED), "incomplete roadmap group " + rid)
         current_phase = PHASES.index(stage)
-        need(current_phase >= last_phase, "roadmap must be front-first ordered")
-        last_phase = current_phase
+        if row["status"] not in RETIRED:
+            need(current_phase >= last_phase, "active roadmap must be front-first ordered")
+            last_phase = current_phase
         need(p["ui"] != "none" or stage != "FRONTEND", "headless project cannot contain FRONTEND groups")
         rs = row.get("requirements")
         deps = row.get("depends_on")
@@ -76,8 +81,16 @@ def roadmap(root, p, req):
         need(type(row.get("visual_required")) is bool, "visual requirement missing in " + rid)
         need(not (stage == "FRONTEND" or (stage == "INTEGRATION" and p["ui"] != "none" and any(req[r]["ui"] for r in rs))) or row["visual_required"], "UI group must require owner acceptance")
         need(p["ui"] != "none" or not row["visual_required"], "headless group cannot require UI acceptance")
+        if row["status"] in RETIRED:
+            scope_decision(root,row,"group")
+            if row.get("evidence_ref") or row.get("evidence"):
+                verified_group(row,root)
+            groups[rid]=row
+            continue
+        need(set(rs)<=active_req.keys(),"active group references retired requirement: "+rid)
+        need(all(groups[d]["status"] not in RETIRED for d in deps),"active dependency was retired: "+rid)
         if row["status"] == "VERIFIED":
-            verified_group(row)
+            verified_group(row,root)
         covered.update(rs)
         if stage == "FRONTEND":
             ui_covered.update(rs)
@@ -86,21 +99,18 @@ def roadmap(root, p, req):
         elif stage == "INTEGRATION":
             integrated.update(rs)
         groups[rid] = row
-    need(covered == set(req), "every approved requirement must map to roadmap")
-    need({k for k,v in req.items() if v["backend"]} <= backend_covered, "backend requirement lacks backend group")
-    need({k for k,v in req.items() if v["ui"] and v["backend"]} <= integrated, "UI+backend requirement lacks integration group")
-    if p["database"]:
-        need(bool(backend_covered), "database project lacks planned backend work")
+    need(covered == set(active_req), "every active approved requirement must map to roadmap")
+    need({k for k,v in active_req.items() if v["backend"]} <= backend_covered, "backend requirement lacks backend group")
+    need({k for k,v in active_req.items() if v["ui"] and v["backend"]} <= integrated, "UI+backend requirement lacks integration group")
     if p["ui"] != "none":
-        need(any(g["stage"]=="FRONTEND" for g in groups.values()), "missing frontend phase")
-        need({k for k,v in req.items() if v["ui"]} <= ui_covered, "UI requirements lack frontend groups")
+        need({k for k,v in active_req.items() if v["ui"]} <= ui_covered, "UI requirements lack frontend groups")
     else:
         need(not any(v["ui"] for v in req.values()), "headless requirement marked as UI")
     return groups
 
 
-def verified_group(row):
-    e = row.get("evidence") or {}
+def verified_group(row,root=None):
+    e = group_evidence(root,row)
     sha = e.get("published_sha","")
     need(SHA.fullmatch(sha) and e.get("gates")=="GATES_PASS" and e.get("qa")=="APROBADO"
          and e.get("ci")=="SUCCESS" and e.get("ci_runs") and e.get("review_ref") and e.get("verify_ref"),
@@ -142,7 +152,21 @@ def design_check(root,p):
         need(c.get("id") and c["id"] not in ids and c.get("source") in seen and c.get("variants") and c.get("gallery_locator"),
              "invalid component inventory")
         ids.add(c["id"])
-    need(set(required) == set(triage["controls"]), "master inventory does not match approved triage")
+    base_controls=set(triage["controls"])
+    need(base_controls<=set(required),"original approved controls cannot be silently removed")
+    additions=set(required)-base_controls
+    extensions=d.get("extensions",[])
+    declared=set()
+    for ext in extensions:
+        need(ext.get("status")=="APPROVED" and ext.get("actor")=="ARCH"
+             and ext.get("receipt") and ext.get("observed_at") and ext.get("reason")
+             and ext.get("preserves_brand") is True and ext.get("preserves_existing_controls") is True
+             and isinstance(ext.get("controls"),list) and ext["controls"],
+             "design extension needs reviewed technical approval")
+        controls=set(ext["controls"])
+        need(not controls&declared and not controls&base_controls,"duplicate/base control extension")
+        declared.update(controls)
+    need(additions==declared,"new master controls require indexed design extension, not a new brand triage")
     for asset in triage["branding"]["logo"].get("assets",[]):
         need(seen.get(asset["path"])==asset["sha256"], "approved logo not included in master sources: "+asset["path"])
     need(set(required) <= ids, "required component missing from approved master kit")
@@ -170,7 +194,7 @@ def readiness(root):
     need((root/"opencode.json").is_file(), "project OpenCode config missing")
     need((root/".github/workflows/project-ci.yml").is_file(), "project CI workflow missing")
     gates = registry(root,p)
-    for phase in sorted({v["stage"] for v in groups.values()}, key=PHASES.index):
+    for phase in sorted({v["stage"] for v in groups.values() if v["status"] not in RETIRED}, key=PHASES.index):
         paths = p.get("phase_paths",{}).get(phase)
         need(isinstance(paths,list) and paths, "approved phase paths missing: " + phase)
         for item in paths:
@@ -185,12 +209,12 @@ def readiness(root):
     return p,req,groups,gates
 
 
-def phase_barrier(groups, stage):
+def phase_barrier(groups, stage, root=None):
     if stage in ("BACKEND","INTEGRATION"):
         for g in groups.values():
-            if PHASES.index(g["stage"]) < PHASES.index(stage):
+            if g["status"] not in RETIRED and PHASES.index(g["stage"]) < PHASES.index(stage):
                 need(g["status"]=="VERIFIED","phase barrier: finish "+g["id"]+" ("+g["stage"]+")")
-                verified_group(g)
+                verified_group(g,root)
 
 
 def state_check(root):
@@ -222,13 +246,15 @@ def validate(root):
     if state["phase"]=="ONBOARDING":
         return "ONBOARDING_INCOMPLETE: product implementation blocked"
     p,req,groups,gates=readiness(root)
+    if state.get("next_group") is not None:
+        need(state["next_group"] in groups and groups[state["next_group"]]["status"] not in RETIRED|{"VERIFIED"},"next group is retired, verified or unknown")
     if state["active_packet"]:
         p,q,gates=packet(root,state["active_packet"],execution=False,allow_inactive=True)
         plan_for_packet(root,p,q,gates)
     elif state["phase"] in PHASES:
-        phase_barrier(groups,state["phase"])
+        phase_barrier(groups,state["phase"],root)
     else:
-        need(all(g["status"]=="VERIFIED" for g in groups.values()),"complete project has unfinished groups")
+        need(all(g["status"]=="VERIFIED" or g["status"] in RETIRED for g in groups.values()),"complete project has unfinished groups")
     return "PROJECT_CONTRACTS_VALID"
 
 
@@ -246,8 +272,8 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     need(set(q.get("depends_on",[]))==set(group["depends_on"]), "packet dependencies mismatch")
     for dep in group["depends_on"]:
         need(groups[dep]["status"]=="VERIFIED","dependency not VERIFIED: "+dep)
-        verified_group(groups[dep])
-    phase_barrier(groups,q["stage"])
+        verified_group(groups[dep],root)
+    phase_barrier(groups,q["stage"],root)
     need(q.get("publication")==p["publication"], "publication policy mismatch")
     if group["visual_required"]:
         need(q.get("visual_scenarios"), "complete visual scenarios missing")

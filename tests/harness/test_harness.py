@@ -284,6 +284,66 @@ class Fixture(unittest.TestCase):
         self.assertIn("coverage/lcov.info",report["reason"])
         self.assertIn("REUSE_OFF",output.getvalue())
 
+    def test_sharded_records_and_scope_change_without_bypassing_front_first(self):
+        from harness.records import records
+        self.ready("web")
+        req=self.get("requirements")["items"][0]
+        groups=self.get("roadmap")["groups"]
+        self.put("requirements",{"schema":2,"items":["R-001"]})
+        self.put("requirements/R-001",req)
+        self.put("roadmap",{"schema":2,"groups":[r["id"] for r in groups]})
+        for row in groups:
+            self.put("groups/"+row["id"],row)
+        p.readiness(self.root)
+        self.assertEqual(ctx.lookup(self.root,"group","F-001")["status"],"APPROVED")
+        roadmap_hash=c.hash_file(self.root/".harness/roadmap.json")
+        row=self.verified(groups[0],True)
+        evidence=row.pop("evidence")
+        evidence["group_id"]="F-001"
+        ref="docs/work/evidence/F-001/ACCEPTANCE.json"
+        c.write(self.root,ref,evidence)
+        row["evidence_ref"]=ref
+        self.put("groups/F-001",row)
+        self.assertEqual(roadmap_hash,c.hash_file(self.root/".harness/roadmap.json"))
+        profile,requirements,updated,gates=p.readiness(self.root)
+        p.phase_barrier(updated,"BACKEND",self.root)
+        # Retirement cannot silently bypass dependency or owner approval.
+        self.put("groups/F-001",dict(row,status="DEFERRED",scope_decision="D-001"))
+        with self.assertRaises((c.Block,OSError)):
+            p.readiness(self.root)
+        self.put("decisions",{"schema":2,"items":["D-001"]})
+        self.put("decisions/D-001",{"id":"D-001","status":"APPROVED","actor":"OWNER","receipt":"owner changed scope",
+                 "observed_at":"2026-12-09","reason":"defer all affected work","affected_requirements":["R-001"],
+                 "affected_groups":["F-001","B-001","I-001"],
+                 "changes":{"R-001":"DEFERRED","F-001":"DEFERRED","B-001":"DEFERRED","I-001":"DEFERRED"}})
+        with self.assertRaises(c.Block):
+            p.readiness(self.root)
+        self.put("requirements/R-001",dict(req,status="DEFERRED",scope_decision="D-001"))
+        for old in groups[1:]:
+            self.put("groups/"+old["id"],dict(old,status="DEFERRED",scope_decision="D-001"))
+        profile,requirements,updated,gates=p.readiness(self.root)
+        p.phase_barrier(updated,"BACKEND",self.root)
+        self.assertEqual(ctx.lookup(self.root,"decision","D-001")["actor"],"OWNER")
+        self.assertTrue((self.root/ref).is_file())
+
+    def test_design_extension_does_not_repeat_brand_triage(self):
+        self.ready("web")
+        design=self.get("design")
+        original=json.dumps(design["triage"],sort_keys=True)
+        source=self.write_text("app/dialog.css",".dialog { padding: 1rem; }")
+        design["required_controls"].append("dialog")
+        design["components"].append({"id":"dialog","source":"app/dialog.css","variants":["default"],"gallery_locator":"dialog"})
+        design["sources"].append({"path":"app/dialog.css","sha256":ds.source_digest(source)})
+        self.put("design",design)
+        with self.assertRaisesRegex(c.Block,"design extension"):
+            p.readiness(self.root)
+        design["extensions"]=[{"status":"APPROVED","actor":"ARCH","receipt":"reviewed extension",
+                               "observed_at":"2026-12-09","reason":"needed reusable control",
+                               "preserves_brand":True,"preserves_existing_controls":True,"controls":["dialog"]}]
+        self.put("design",design)
+        p.readiness(self.root)
+        self.assertEqual(original,json.dumps(self.get("design")["triage"],sort_keys=True))
+
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")
         profile,packet,registry=p.packet(self.root,"F-001")

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .common import *
 from . import project, gates, proof, impact, design, context
+from .records import records, RETIRED
 from .doctor import doctor,sync
 from .handoff import live
 
@@ -24,7 +25,9 @@ def status(root):
     s=read(root,".harness/state.json")
     checks=read(root,".harness/readiness.json")["checks"]
     missing=[x for x in CHECKS if not project.receipt_ok(checks.get(x))]
-    rows=read(root,".harness/roadmap.json")["groups"]
+    rows=records(root,"group")
+    retired=sum(r["status"] in RETIRED for r in rows)
+    rows=[r for r in rows if r["status"] not in RETIRED]
     stages={}
     for phase in PHASES:
         subset=[r for r in rows if r.get("stage")==phase]
@@ -32,14 +35,14 @@ def status(root):
     first=missing[0] if missing else None
     return {"project":p["name"],"repository":p["repository"],"state":s,"onboarding":{"completed":len(CHECKS)-len(missing),
             "total":len(CHECKS),"missing":missing,"next":first},"progress_by_phase":stages,
-            "verified_total":sum(r.get("status")=="VERIFIED" for r in rows),"groups_total":len(rows)}
+            "verified_total":sum(r.get("status")=="VERIFIED" for r in rows),"groups_total":len(rows),"retired_groups":retired}
 
 
 def project_ci(root):
     p=profile(root)
     registry=gates.registry(root,p)
     state=read(root,".harness/state.json")
-    groups=read(root,".harness/roadmap.json")["groups"]
+    groups=records(root,"group")
     phase=state["phase"]
     if phase=="ONBOARDING":
         phase="FRONTEND" if p["ui"]!="none" else "BACKEND"
@@ -81,6 +84,8 @@ def main(argv=None,root=None):
     selection=ctx.add_mutually_exclusive_group()
     selection.add_argument("--requirement")
     selection.add_argument("--component")
+    selection.add_argument("--group")
+    selection.add_argument("--decision")
     h=sub.add_parser("handoff")
     h.add_argument("--actor",choices=("ARCH","OC"),default="OC")
     for cmd in ("plan","verify","proof","prepare-publication","publish-check","preflight"):
@@ -103,6 +108,10 @@ def main(argv=None,root=None):
                 emit(context.lookup(root,"requirement",args.requirement))
             elif args.component:
                 emit(context.lookup(root,"component",args.component))
+            elif args.group:
+                emit(context.lookup(root,"group",args.group))
+            elif args.decision:
+                emit(context.lookup(root,"decision",args.decision))
             else:
                 emit(context.route(root,args.actor,args.since))
         elif action=="doctor":

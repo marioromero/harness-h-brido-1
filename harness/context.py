@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .common import *
 from .project import receipt_ok
+from .records import read_record
 
 ONBOARDING_DOCS = {
     "repository": ("BOOTSTRAP.md", "ONBOARDING.md"),
@@ -35,7 +36,7 @@ def route(root, actor="ARCH", since=None):
     s=read(root,".harness/state.json")
     result={"repository":p["repository"],"phase":s.get("phase"),"status":s.get("status"),
             "active_packet":s.get("active_packet"),"issue":s.get("issue"),"next_actor":s.get("next_actor"),
-            "last_consumed":s.get("last_consumed")}
+            "last_consumed":s.get("last_consumed"),"next_group":s.get("next_group")}
     always=[".harness/state.json"]
     if s.get("phase")=="ONBOARDING":
         checks=read(root,".harness/readiness.json")["checks"]
@@ -86,8 +87,8 @@ def route(root, actor="ARCH", since=None):
 def lookup(root, kind, identifier):
     """Read the indexed JSON locally; return only the requested record."""
     need(isinstance(identifier,str) and 0<len(identifier)<=128,"invalid lookup ID")
-    if kind=="requirement":
-        rows=read(root,".harness/requirements.json")["items"]
+    if kind in ("requirement","group","decision"):
+        return read_record(root,kind,identifier)
     elif kind=="component":
         rows=read(root,".harness/design.json")["components"]
     else:
