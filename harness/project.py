@@ -117,18 +117,8 @@ def design_check(root,p):
     if p["ui"]=="none":
         need(d.get("status")=="NOT_APPLICABLE" and d.get("reason"), "headless design N/A not recorded")
         return
-    triage = d.get("triage") or {}
-    need(triage.get("status") == "APPROVED" and triage.get("actor") == "OWNER"
-         and triage.get("receipt") and triage.get("observed_at"),
-         "design triage not approved; determine style and compatible styling before Figma")
-    for field in ("visual_direction","audience_devices","interaction_density","accessibility",
-                  "styling","frontend_target","rationale","gallery_structure","export_strategy"):
-        need(isinstance(triage.get(field),str) and triage[field].strip(), "design triage missing "+field)
-    need(isinstance(triage.get("controls"),list) and triage["controls"] and
-         all(isinstance(x,str) and x.strip() for x in triage["controls"]), "design control inventory missing")
-    need(isinstance(triage.get("dependencies"),list) and all(isinstance(dep,dict) and
-         all(isinstance(dep.get(k),str) and dep[k].strip() for k in ("name","version_constraint","purpose","license"))
-         for dep in triage["dependencies"]), "design dependency decision incomplete")
+    from .design import validate_triage, source_digest
+    triage = validate_triage(d)
     need(d.get("status")=="APPROVED", "master UI template not approved")
     a = d.get("approval") or {}
     need(a.get("actor")=="OWNER" and a.get("receipt") and a.get("observed_at") and SHA.fullmatch(a.get("sha","")),
@@ -143,7 +133,7 @@ def design_check(root,p):
     seen = {}
     for source in sources:
         path = safe_file(root,source["path"])
-        need(path.is_file() and HEX.fullmatch(source.get("sha256","")) and hash_file(path)==source["sha256"],
+        need(path.is_file() and HEX.fullmatch(source.get("sha256","")) and source_digest(path)==source["sha256"],
              "master source missing/changed: "+source["path"])
         seen[source["path"]] = source["sha256"]
     need(all(isinstance(t,str) and t in seen for t in tokens), "tokens must reference master sources")
@@ -229,8 +219,8 @@ def packet(root, pid, *, execution=True):
              "packet path outside approved phase: "+name)
     if execution:
         git(root,"cat-file","-e","HEAD:"+path)
-        dirty = git(root,"status","--porcelain","--untracked-files=all","--",*PROTECTED).decode("utf-8","replace")
-        need(not dirty.strip(), "approved packet and protected paths must be committed/clean: "+dirty[:1200])
+        # Scope rejects every protected change except the exact current
+        # packet evidence files, which publication validates byte-for-byte.
         scope(root,pid,q,p)
     return p,q,gates
 

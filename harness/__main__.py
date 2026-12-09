@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from .common import *
-from . import project, gates, proof, impact
+from . import project, gates, proof, impact, design
 from .doctor import doctor,sync
 from .handoff import live
 
@@ -73,7 +73,7 @@ def main(argv=None,root=None):
     i.add_argument("--ui",choices=("none","web","native"),required=True)
     i.add_argument("--database",choices=("yes","no"),required=True)
     i.add_argument("--opencode-major",type=int,choices=(1,2),required=True)
-    for cmd in ("status","doctor","ready","sync","ci","impact","validate"):
+    for cmd in ("status","doctor","ready","sync","ci","impact","validate","design-prompt"):
         sub.add_parser(cmd)
     h=sub.add_parser("handoff")
     h.add_argument("--actor",choices=("ARCH","OC"),default="OC")
@@ -96,6 +96,8 @@ def main(argv=None,root=None):
             result=doctor(root)
             emit(result)
             return int(any(x["status"]!="PASS" for x in result["checks"].values()))
+        elif action=="design-prompt":
+            print(design.prompt(root))
         elif action=="ready":
             p,req,groups,registry=project.readiness(root)
             emit({"status":"READY_STRUCTURE_VALID","requirements":len(req),"groups":len(groups),

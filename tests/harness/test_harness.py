@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from harness import common as c, project as p, gates as g, proof, impact, handoff
+from harness import common as c, project as p, gates as g, proof, impact, handoff, design as ds
 from harness.__main__ import main
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -86,6 +86,7 @@ class Fixture(unittest.TestCase):
             self.put("design",{"status":"APPROVED","triage":{"status":"APPROVED","actor":"OWNER","receipt":"fixture","observed_at":"2026-12-09",
                 "visual_direction":"minimal","audience_devices":"desktop","interaction_density":"simple","accessibility":"keyboard",
                 "styling":"plain CSS","frontend_target":"HTML","rationale":"few controls","controls":["button"],"gallery_structure":"one page",
+                "tokens_direction":"neutral, readable, accessible focus", "control_details":{"button":{"description":"semantic button","states":["default","focus","disabled"]}},
                 "dependencies":[],"export_strategy":"portable CSS"},"approval":{"actor":"OWNER","sha":SHA,"receipt":"fixture",
                 "observed_at":"2026-12-09"},"gallery":"/kit","required_controls":["button"],"tokens":["app/kit.css"],
                 "sources":[{"path":"app/kit.css","sha256":c.hash_file(src)}],
@@ -159,8 +160,13 @@ class Fixture(unittest.TestCase):
         self.ready("web")
         design=self.get("design")
         original=design["triage"]
+        self.assertIn("PLANTILLA MAESTRA",ds.prompt(self.root))
+        self.assertIn("Ninguna librería adicional",ds.prompt(self.root))
+        self.assertIn("plain CSS",ds.prompt(self.root))
         design["triage"]=None
         self.put("design",design)
+        with self.assertRaisesRegex(c.Block,"design triage"):
+            ds.prompt(self.root)
         with self.assertRaisesRegex(c.Block,"design triage"):
             p.readiness(self.root)
         design["triage"]=original
@@ -220,6 +226,10 @@ class Fixture(unittest.TestCase):
         staged=proof.prepare_publication(self.root,"F-001")
         self.git("add","--",*staged)
         self.assertEqual(proof.publish_check(self.root,"F-001")["status"],"PUBLISH_READY")
+        previous=self.write_text("docs/work/evidence/OLD-001/VERIFY.json","do not allow previous evidence edits")
+        with self.assertRaises(c.Block):
+            proof.publish_check(self.root,"F-001")
+        previous.unlink()
         self.write_text("app/model.py","value = 3\n")
         with self.assertRaises(c.Block):
             proof.publish_check(self.root,"F-001")
@@ -247,6 +257,37 @@ class Fixture(unittest.TestCase):
         with mock.patch.object(proof,"execute",side_effect=mutate),contextlib.redirect_stdout(io.StringIO()):
             report=proof.verify(self.root,"F-001")
         self.assertEqual(report["verdict"],"GATES_FAIL")
+
+    def test_incremental_build_original_proof_and_tamper(self):
+        self.ready("web")
+        self.write_text(".gitignore",".harness/.run/\n__pycache__/\n*.pyc\n/build/\n")
+        self.write_text("app/build.py","from pathlib import Path\nPath('build').mkdir(exist_ok=True)\nPath('build/output.txt').write_text('compiled synthetic fixture')\n")
+        profile=self.get("project")
+        profile["test_only_paths"]=["app/tests/"]
+        profile["reuse"]={"enabled":True,"reviewed_basis":"synthetic fixture","isolated_environment":True,
+                          "markers":["app/build.py"],"environment_keys":[],"ttl_seconds":7200}
+        self.put("project",profile)
+        registry=self.get("gates")
+        registry["gates"][1]["argv"]=[sys.executable,"app/build.py"]
+        registry["gates"][1]["reuse"]={"reviewed_basis":"build only reads build.py","exclude_paths":["app/tests/"],
+                                         "artifacts":["build/output.txt"]}
+        self.put("gates",registry)
+        self.commit()
+        with contextlib.redirect_stdout(io.StringIO()):
+            first=proof.verify(self.root,"F-001",True)
+        self.assertEqual(first["verdict"],"GATES_PASS",first)
+        self.write_text("app/tests/test_example.py","import unittest\nclass TestExample(unittest.TestCase):\n    def test_changed(self): self.assertEqual(3+3,6)\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            second=proof.verify(self.root,"F-001",True)
+        self.assertEqual(second["verdict"],"GATES_PASS",second)
+        row=next(r for r in second["results"] if r["id"]=="G-BUILD")
+        self.assertEqual(row["status"],"REUSED_PASS")
+        self.assertEqual(row["original"]["run"],first["run"])
+        self.write_text("build/output.txt","tampered")
+        with contextlib.redirect_stdout(io.StringIO()):
+            third=proof.verify(self.root,"F-001",True)
+        self.assertEqual(third["verdict"],"GATES_PASS",third)
+        self.assertEqual(next(r for r in third["results"] if r["id"]=="G-BUILD")["status"],"PASS")
 
     def test_reuse_is_opt_in_and_exact(self):
         self.ready()

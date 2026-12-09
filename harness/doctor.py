@@ -12,6 +12,8 @@ from .gates import valid_argv
 
 def probe(argv,pattern,root):
     valid_argv(argv)
+    argv=list(argv)
+    argv[0]=shutil.which(argv[0]) or argv[0]
     p=subprocess.run(argv,cwd=root,capture_output=True,timeout=20,check=False)
     output=(p.stdout+p.stderr).decode("utf-8","replace")
     match=re.search(pattern,output)

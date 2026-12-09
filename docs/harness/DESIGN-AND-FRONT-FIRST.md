@@ -2,7 +2,7 @@
 
 ## Architect's mandatory Figma Make prompt
 
-After discovery, initial architecture and approved DESIGN-TRIAGE.md decisions, generate ONE customized prompt for the owner in the owner's language. Use the project context, actual workflow types, users/devices, branding, framework target, accessibility and interaction density; ask unanswered material visual preferences first. Do not send production data or proprietary specifications unnecessarily. Tell the owner to paste the prompt into Figma Make (generative code), inspect the result, then export via Files / File actions / Download code or use a separate export repository. Availability depends on Figma plan/permissions. Do not overwrite the project with exported code; import into a dedicated reviewed source directory/branch.
+After discovery, initial architecture and approved DESIGN-TRIAGE.md decisions, generate ONE customized prompt for the owner in the owner's language. Use `python -m harness design-prompt` when local execution is available; otherwise render the approved triage fields directly. Use the project context, actual workflow types, users/devices, branding, framework target, accessibility and interaction density; ask unanswered material visual preferences first. Do not send production data or proprietary specifications unnecessarily. Tell the owner to paste the prompt into Figma Make (generative code), inspect the result, then export via Files / File actions / Download code or use a separate export repository. Availability depends on Figma plan/permissions. Do not overwrite the project with exported code; import into a dedicated reviewed source directory/branch.
 
 Prompt structure (architect fills and adapts every relevant item, not a generic checklist):
 
