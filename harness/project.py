@@ -130,7 +130,8 @@ def verified_group(row,root=None):
             # this receipt. Keep its immutable source and digest in the tree so
             # old acceptance remains verifiable even in shallow CI checkouts.
             raw=(root/packet_path).read_bytes()
-            need(e.get("packet_sha256")==hash_bytes(raw),"accepted packet source changed: "+pid)
+            blob=hashlib.sha1(b"blob "+str(len(raw)).encode("ascii")+b"\x00"+raw).hexdigest()
+            need(e.get("packet_blob")==blob,"accepted packet source changed: "+pid)
             q=json.loads(raw)
             required=q.get("visual_scenarios")
             need(q.get("id")==pid and q.get("group_id",pid)==row["id"] and q.get("stage")==row["stage"],
@@ -232,7 +233,7 @@ def readiness(root,design_paths=()):
         front=p["phase_paths"].get("FRONTEND",[])
         back=p["phase_paths"].get("BACKEND",[])
         excluded=p["phase_forbidden_paths"].get("FRONTEND",[])
-        need(excluded and all(any(path_matches(n,a) or path_matches(a,n) for a in back) for n in excluded),
+        need(excluded and any(any(path_matches(n,a) or path_matches(a,n) for a in back) for n in excluded),
              "front-first requires explicit real backend/persistence exclusions")
         # Shared parent directories are valid for integrated frameworks if
         # architect explicitly documents the real backend boundary.

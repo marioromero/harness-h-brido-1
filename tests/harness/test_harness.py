@@ -117,7 +117,7 @@ class Fixture(unittest.TestCase):
                   "ci_runs":[1,2],"review_ref":"review","verify_ref":"verify"}
         if visual:
             evidence["packet_id"]=row["id"]
-            evidence["packet_sha256"]=c.hash_file(self.root/(".harness/packets/"+row["id"]+".json"))
+            evidence["packet_blob"]=self.git("rev-parse","HEAD:.harness/packets/"+row["id"]+".json").decode().strip()
             evidence["published_sha"]=c.head(self.root)
             evidence["owner_acceptance"]={"actor":"OWNER","decision":"ACCEPTED","sha":evidence["published_sha"],
                    "receipt":"owner said yes","observed_at":"2026-12-09","scenarios":["complete workflow"]}
@@ -1023,6 +1023,7 @@ class Fixture(unittest.TestCase):
         roadmap=self.get("roadmap")
         roadmap["groups"][0]["correction_budget"]=snap
         self.put("roadmap",roadmap)
+        self.commit()
         shutil.rmtree(self.root/".harness/.run")
         self.assertEqual(proof.correction_snapshot(self.root,"F-001"),snap)
         with self.assertRaisesRegex(c.Block,"three technical failures"):
@@ -1075,6 +1076,39 @@ class Fixture(unittest.TestCase):
         for docs in ctx.ONBOARDING_DOCS.values():
             for name in docs:
                 self.assertTrue((ROOT/"docs/harness"/name).is_file(),name)
+
+    def test_prune_only_exact_durable_successful_proof_duplicates(self):
+        self.ready()
+        self.write_text("app/model.py","value = 2\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            report=proof.verify(self.root,"F-001")
+        proof.bind_review(self.root,"F-001",{"packet":"F-001","run":report["run"],"reviewer":"hh-reviewer",
+            "verdict":"APPROVED","checked":["workflow"],"observed_at":"2026-12-09"})
+        proof.stage_publication(self.root,"F-001")
+        self.commit()
+        with self.assertRaises(c.Block):
+            proof.prune_published(self.root,"F-001")
+        roadmap=self.get("roadmap")
+        roadmap["groups"][0]=self.verified(roadmap["groups"][0])
+        self.put("roadmap",roadmap)
+        self.put("state",dict(self.get("state"),phase="COMPLETE",status="COMPLETE",active_packet=None,issue=None))
+        self.commit()
+        diagnostic=self.write_text(".harness/.run/F-001/diagnostics-old.json","old failure")
+        result=proof.prune_published(self.root,"F-001")
+        self.assertEqual(len(result["removed"]),3)
+        self.assertTrue(diagnostic.is_file())
+        self.assertTrue((self.root/"docs/work/evidence/F-001/VERIFY.json").is_file())
+        self.assertFalse(proof.prune_published(self.root,"F-001")["removed"])
+
+    def test_status_uses_compact_counters_when_present(self):
+        from harness.__main__ import status
+        self.ready()
+        s=self.get("state")
+        s["progress_by_phase"]={phase:{"total":int(phase=="BACKEND"),"verified":0} for phase in c.PHASES}
+        s["retired_groups"]=0
+        self.put("state",s)
+        with mock.patch("harness.__main__.records",side_effect=AssertionError("unnecessary full roadmap read")):
+            self.assertEqual(status(self.root)["groups_total"],1)
 
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")

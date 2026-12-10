@@ -16,7 +16,9 @@ def deliver(root,pid,body,timeout=600):
     if checked["status"]=="PENDING":
         return {"status":"CI_PENDING","publication":observed,"ci":checked}
     if checked["status"]!="SUCCESS":
-        count=proof.record_failure(root,pid,observed["head"],"CI")
+        count=(proof.record_failure(root,pid,observed["head"],"CI")
+               if any(row.get("product_gate_failed") for row in checked.get("workflows",[]))
+               else len(proof.correction_snapshot(root,pid)["failures"]))
         return {"status":"CI_FAILED","publication":observed,"ci":checked,"technical_failures":count}
     result=handoff.post(root,pid,"RESULT",body,observed=observed,checked=checked)
     return dict(result,publication=observed,ci=checked)

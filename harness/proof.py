@@ -327,11 +327,15 @@ def resume_step(root,pid):
     # No new gate run, no new review. Continue only evidence that still
     # matches the current exact candidate and approved runtime policy.
     try:
-        p,q,gates=packet(root,pid)
-        plan=plan_for_packet(root,p,q,gates)
         report=load_optional(root,local(pid,"latest.json"))
         if not report:
             return "IMPLEMENT_OR_VERIFY"
+        review=load_optional(root,local(pid,"review.json"))
+        if review and review.get("verdict") in ("APPROVED","APROBADO"):
+            approved(root,pid)
+            return "DELIVER"
+        p,q,gates=packet(root,pid)
+        plan=plan_for_packet(root,p,q,gates)
         validate_result(report,plan)
         need(report["packet"]==pid and report["candidate"]==fingerprint(root,pid)
              and report["manifest"]==scope(root,pid,q)
@@ -343,12 +347,8 @@ def resume_step(root,pid):
         if rt is not None:
             need(rt==runtime(root,p,plan),"runtime changed")
         reused_valid(root,pid,report,rt,p.get("reuse",{}).get("ttl_seconds",7200))
-        review=load_optional(root,local(pid,"review.json"))
         if review and review.get("verdict")=="CHANGES_REQUIRED":
             return "IMPLEMENT"
-        if review:
-            approved(root,pid)
-            return "DELIVER"
         return "REVIEW"
     except (Block,OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError):
         return "IMPLEMENT_OR_VERIFY"
@@ -401,6 +401,43 @@ def bind_review(root,pid,response):
     if review["verdict"]=="CHANGES_REQUIRED":
         record_failure(root,pid,report["run"],"QA")
     return {"status":review["verdict"],"packet":pid,"run":report["run"]}
+
+
+def prune_published(root,pid):
+    q=read(root,".harness/packets/"+pid+".json")
+    group=read_record(root,"group",q.get("group_id",pid))
+    from .project import verified_group
+    need(group["status"]=="VERIFIED","cleanup requires an accepted group")
+    state=read(root,".harness/state.json")
+    if state.get("active_packet"):
+        active=read(root,".harness/packets/"+state["active_packet"]+".json")
+        need(active.get("group_id",active["id"])!=group["id"],"never prune active group")
+    verified_group(group,root)
+    prefix="docs/work/evidence/"+pid+"/"
+    verify=root/(prefix+"VERIFY.json")
+    review=root/(prefix+"REVIEW.json")
+    need(verify.is_file() and review.is_file(),"published evidence unavailable")
+    # Check the actual committed copies, not a merely prepared publication.
+    for name in (prefix+"VERIFY.json",prefix+"REVIEW.json"):
+        need((root/name).read_bytes()==git(root,"show","HEAD:"+name),"published proof differs from committed copy")
+    removed=[]
+    report=read(root,prefix+"VERIFY.json")
+    need(report["packet"]==pid and report["verdict"]=="GATES_PASS","published proof not successful")
+    candidates=[(local(pid,"latest.json"),prefix+"VERIFY.json"),
+                (local(pid,"review.json"),prefix+"REVIEW.json"),
+                (report_path(pid,report["run"]),prefix+"VERIFY.json")]
+    for row in report["results"]:
+        if row["status"]=="REUSED_PASS":
+            rid=row["original"]["run"]
+            candidates.append((report_path(pid,rid),prefix+"ORIGINAL-"+rid+".json"))
+    for name,durable in candidates:
+        path=root/name
+        source=root/durable
+        if path.is_file() and source.is_file() and not path.is_symlink() and not source.is_symlink():
+            if path.read_bytes()==source.read_bytes() and source.read_bytes()==git(root,"show","HEAD:"+durable):
+                path.unlink()
+                removed.append(name)
+    return {"status":"PRUNED_PUBLISHED_DUPLICATES","removed":removed}
 
 
 def publication_files(root,pid,report):

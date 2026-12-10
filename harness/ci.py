@@ -229,6 +229,13 @@ def check(root,sha,branch=None,event="push",allow_control=False):
         elif run.get("conclusion")!="success":
             row["status"]=str(run.get("conclusion") or "unknown").upper()
             failed=True
+            if workflow=="project-ci.yml" and row["status"]=="FAILURE":
+                try:
+                    failed_jobs=gh_json("api",f"repos/{p['repository']}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100").get("jobs",[])
+                    row["product_gate_failed"]=any(step.get("name")=="Execute full project gate plan" and step.get("conclusion")=="failure"
+                                                   for job in failed_jobs for step in job.get("steps",[]))
+                except (Block,OSError,ValueError,TypeError,subprocess.SubprocessError):
+                    row["product_gate_failed"]=False
         else:
             jobs=gh_json("api",f"repos/{p['repository']}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100").get("jobs",[])
             basis=job_proof(root,p,workflow,run,jobs,sha,branch,event)

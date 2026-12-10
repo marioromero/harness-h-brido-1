@@ -124,7 +124,7 @@ def main(argv=None,root=None):
     post_parser.add_argument("packet")
     post_parser.add_argument("--kind",choices=("RESULT","BLOCK"),required=True)
     post_parser.add_argument("--body-file",required=True)
-    for cmd in ("plan","verify","proof","prepare-publication","stage-publication","publish-check","preflight","bind-review","publish","recover"):
+    for cmd in ("plan","verify","proof","prepare-publication","stage-publication","publish-check","preflight","bind-review","publish","recover","prune"):
         x=sub.add_parser(cmd)
         x.add_argument("packet")
         if cmd=="plan":
@@ -221,6 +221,8 @@ def main(argv=None,root=None):
             emit(proof.bind_review(root,args.packet,read(root,relative_path(args.response))))
         elif action=="publish":
             emit(publication.publish(root,args.packet))
+        elif action=="prune":
+            emit(proof.prune_published(root,args.packet))
         elif action=="recover":
             emit(publication.recover(root,args.packet))
         elif action=="stage-publication":

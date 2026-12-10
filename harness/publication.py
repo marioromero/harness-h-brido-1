@@ -144,7 +144,7 @@ def active_task(root,pid):
     return state,task
 
 
-def recover(root,pid,task=None):
+def recover(root,pid,task=None,*,include_step=True):
     p=profile(root)
     origin_check(root,p)
     if task is None:
@@ -171,7 +171,7 @@ def recover(root,pid,task=None):
     if sha==base:
         need(not dirty or claimed,"dirty worktree without matching task checkpoint; preserve and reconcile")
         return {"status":"RESUME_WORKTREE" if claimed else "READY_TO_CLAIM","base":base,"branch":current,"dirty":dirty,
-                "next_step":proof.resume_step(root,pid) if claimed else "CLAIM"}
+                "next_step":(proof.resume_step(root,pid) if include_step else None) if claimed else "CLAIM"}
     parents=git(root,"show","-s","--format=%P",sha).decode().split()
     if parents!=[base]:
         need(not dirty and not claimed and current==p["branch"],
@@ -210,7 +210,7 @@ def publish(root,pid):
     p=profile(root)
     state,task=active_task(root,pid)
     need(task is not None,"no directed publication task")
-    observed=recover(root,pid,task)
+    observed=recover(root,pid,task,include_step=False)
     base=task["base"]
     target=branch_name(p,pid,root)
     status=observed["status"]
@@ -226,13 +226,13 @@ def publish(root,pid):
         sha=head(root)
         need(git(root,"rev-parse",sha+"^{tree}").decode().strip()==expected_tree,
              "commit hook changed reviewed staged tree; do not push")
-        observed=recover(root,pid,task)
+        observed=recover(root,pid,task,include_step=False)
         status=observed["status"]
     if status=="COMMITTED_LOCAL":
         need(base_allowed(root,p,target,base),
              "approved remote base moved; preserve committed candidate and reconcile")
         git(root,"push","origin","HEAD:refs/heads/"+target,timeout=120)
-        observed=recover(root,pid,task)
+        observed=recover(root,pid,task,include_step=False)
         status=observed["status"]
     need(status=="PUBLISHED","publication not ready: "+status)
     if p["publication"]=="PR":

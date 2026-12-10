@@ -73,10 +73,14 @@ def validate_lineage(root,comments,pid):
     # Use valid-chain progression (invalid comments are ignored as before).
     current=read(root,".harness/packets/"+pid+".json")
     group=current.get("group_id",pid)
+    first=last=None
     for rec,_ in accepted_records(comments):
-        if rec["kind"] not in ("TASK","CORRECTION"):
-            continue
-        prior=read(root,rec["ref"])
+        if rec["kind"] in ("TASK","CORRECTION"):
+            first=first or rec
+            if rec["id"]!=pid:
+                last=rec
+    for ref in {r["ref"] for r in (first,last) if r and r["id"]!=pid}:
+        prior=read(root,ref)
         need(prior.get("group_id",prior["id"])==group,
              "correction cannot change group within active issue")
 
@@ -136,6 +140,8 @@ def live(root,actor,claim=False):
                 "base":task["base"],"packet":task["id"]}
         if (root/path).is_file() and read(root,path)==record:
             result["status"]="RESUME_PENDING"
+            from .proof import resume_step
+            result["next_step"]=resume_step(root,task["id"])
         else:
             write(root,path,record)
     return result
