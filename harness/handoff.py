@@ -62,6 +62,24 @@ def latest_record(comments):
     return prev
 
 
+def validate_lineage(root,comments,pid):
+    # Use valid-chain progression (invalid comments are ignored as before).
+    first=None
+    for item in comments:
+        try:
+            rec=parse(item.get("body",""))
+        except Block:
+            continue
+        if rec and rec["kind"]=="TASK" and rec["i"]=="001" and rec.get("re")=="-":
+            first=rec
+            break
+    if first:
+        initial=read(root,first["ref"])
+        current=read(root,".harness/packets/"+pid+".json")
+        need(initial.get("group_id",initial["id"])==current.get("group_id",current["id"]),
+             "correction cannot change group within active issue")
+
+
 def pending(comments,actor,active,base,last=None):
     prev=latest_record(comments)
     if not prev:
@@ -100,6 +118,7 @@ def live(root,actor,claim=False):
         return {"status":"NO_PENDING_HANDOFF","state":state.get("status")}
     state,comments=live_comments(root)
     latest=latest_record(comments)
+    validate_lineage(root,comments,state["active_packet"])
     if actor=="OC" and latest and latest["dst"]=="OC" and latest["id"]==state["active_packet"] and latest["base"]!=head(root):
         from .publication import recover
         observed=recover(root,latest["id"],latest)
@@ -135,6 +154,7 @@ def emit_task(root,pid):
     packet(root,pid,execution=False)
     state,comments=live_comments(root)
     previous=latest_record(comments)
+    validate_lineage(root,comments,pid)
     if previous and previous["dst"]=="OC" and previous["id"]==pid and previous["base"]==head(root):
         return {"status":"ALREADY_DISPATCHED","sequence":previous["i"]}
     return {"status":"HEADER_READY","header":dispatch_header(pid,head(root),previous)}

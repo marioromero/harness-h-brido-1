@@ -122,6 +122,24 @@ def verified_group(row,root=None):
         need(a.get("decision")=="ACCEPTED" and a.get("actor")=="OWNER" and a.get("sha")==sha
              and a.get("receipt") and a.get("observed_at") and a.get("scenarios"),
              "VERIFIED without exact owner visual receipt: " + row["id"])
+        if root is not None:
+            pid=e.get("packet_id","")
+            need(isinstance(pid,str) and ID.fullmatch(pid),"visual receipt must identify accepted packet")
+            packet_path=".harness/packets/"+pid+".json"
+            # Use the packet committed with the accepted SHA, not a later edit.
+            try:
+                q=json.loads(git(root,"show",sha+":"+packet_path))
+            except (Block,OSError,ValueError):
+                raise Block("accepted packet missing at published SHA: "+pid)
+            required=q.get("visual_scenarios")
+            need(q.get("id")==pid and q.get("group_id",pid)==row["id"] and q.get("stage")==row["stage"],
+                 "visual receipt packet/group mismatch")
+            need(string_criteria(required) and string_criteria(a["scenarios"]) and set(required)<=set(a["scenarios"]),
+                 "visual receipt does not cover every required scenario: "+row["id"])
+
+
+def string_criteria(values):
+    return isinstance(values,list) and bool(values) and all(isinstance(x,str) and x.strip() for x in values) and len(values)==len(set(values))
 
 
 def design_check(root,p,design_paths=()):
@@ -209,6 +227,18 @@ def readiness(root,design_paths=()):
         for item in forbidden:
             relative_path(item,prefix=True)
         applicable(gates,p,phase)
+    if p["ui"]!="none" and (p["database"] or any(r["status"]=="APPROVED" and r["backend"] for r in req.values())):
+        front=p["phase_paths"].get("FRONTEND",[])
+        back=p["phase_paths"].get("BACKEND",[])
+        excluded=p["phase_forbidden_paths"].get("FRONTEND",[])
+        need(excluded and all(any(path_matches(n,a) or path_matches(a,n) for a in back) for n in excluded),
+             "front-first requires explicit real backend/persistence exclusions")
+        need(any(any(path_matches(n,a) or path_matches(a,n) for a in back) for n in excluded),
+             "front-first exclusions must cover actual backend paths")
+        # Shared parent directories are valid for integrated frameworks if
+        # architect explicitly documents the real backend boundary.
+        if set(front)==set(back):
+            need(p.get("shared_phase_paths_basis"),"shared frontend/backend paths need documented separation")
     need(p.get("runtime_probes"), "runtime probes missing")
     return p,req,groups,gates
 
@@ -313,7 +343,7 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     group = groups.get(q.get("group_id",pid))
     need(group and q.get("stage")==group["stage"] and group["status"] in (("APPROVED",) if execution else ("APPROVED","PUBLISHED","VISUAL_PENDING","BLOCKED")), "packet/roadmap mismatch")
     need(state.get("status") in (("ACTIVE","PUBLISHED","BLOCKED","VISUAL_PENDING") if allow_inactive and not execution else ("ACTIVE",)) and state.get("active_packet")==pid and state.get("phase")==q["stage"] and type(state.get("issue")) is int and state["issue"]>0, "packet is not active")
-    need(q.get("requirements") and set(q["requirements"])==set(group["requirements"]) and q.get("acceptance"), "packet acceptance/requirements mismatch")
+    need(q.get("requirements") and set(q["requirements"])==set(group["requirements"]) and string_criteria(q.get("acceptance")), "packet acceptance/requirements mismatch")
     need(set(q.get("depends_on",[]))==set(group["depends_on"]), "packet dependencies mismatch")
     for dep in group["depends_on"]:
         need(groups[dep]["status"]=="VERIFIED","dependency not VERIFIED: "+dep)
@@ -326,7 +356,7 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     q=dict(q,regression_phase=max([q["stage"],*verified_phases],key=PHASES.index))
     need(q.get("publication")==p["publication"], "publication policy mismatch")
     if group["visual_required"]:
-        need(q.get("visual_scenarios"), "complete visual scenarios missing")
+        need(string_criteria(q.get("visual_scenarios")), "complete visual scenarios missing")
     need(not design_paths or group["visual_required"],"master kit change requires visual acceptance")
     components=q.get("components",[])
     need(isinstance(components,list) and len(set(components))==len(components),"invalid component IDs")

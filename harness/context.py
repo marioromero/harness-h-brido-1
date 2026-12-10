@@ -8,13 +8,13 @@ from .records import read_record
 ONBOARDING_DOCS = {
     "repository": ("BOOTSTRAP.md", "ONBOARDING.md"),
     "specification": ("ONBOARDING.md",),
-    "architecture": ("ONBOARDING.md",),
-    "design": ("DESIGN-TRIAGE.md", "DESIGN-AND-FRONT-FIRST.md"),
+    "architecture": ("ONBOARDING.md", "DATA-SCHEMAS.md", "SETUP.md"),
+    "design": ("DESIGN-TRIAGE.md", "DESIGN-AND-FRONT-FIRST.md", "DATA-SCHEMAS.md"),
     "roadmap": ("ONBOARDING.md", "DATA-SCHEMAS.md"),
     "chat_github": ("ONBOARDING.md", "HANDOFF.md"),
     "opencode_github": ("ONBOARDING.md", "HANDOFF.md"),
-    "local_toolchain": ("ONBOARDING.md", "CLI.md"),
-    "local_baseline": ("ONBOARDING.md", "QUALITY.md"),
+    "local_toolchain": ("ONBOARDING.md", "CLI.md", "SETUP.md"),
+    "local_baseline": ("ONBOARDING.md", "QUALITY.md", "SETUP.md"),
     "ci_baseline": ("ONBOARDING.md", "QUALITY.md"),
     "harness_config": ("ONBOARDING.md", "EXECUTION.md"),
 }

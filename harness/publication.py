@@ -97,6 +97,7 @@ def committed_evidence(root,pid,sha,base):
          and review.get("verify_sha256")==hash_bytes(raw) and review.get("checked") and review.get("observed_at")
          and (not review.get("run") or review["run"]==report["run"]),
          "committed independent review does not match verification")
+    proof.check_review_criteria(q,review)
     manifest=report["manifest"]
     blobs=report["blobs"]
     need(isinstance(manifest,list) and len(manifest)==len(set(manifest)) and set(manifest)==set(blobs),

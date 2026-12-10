@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .common import *
 from .gates import execute,plan_for_packet,adapter_env
-from .project import packet,scope
+from .project import packet,scope,string_criteria
 
 
 def local(packet_id,name):
@@ -266,6 +266,13 @@ def verify(root,pid,reuse=False):
     return report
 
 
+def check_review_criteria(q,review):
+    checked=review.get("checked")
+    need(string_criteria(checked),"independent reviewer criteria missing")
+    if review.get("verdict") in ("APPROVED","APROBADO"):
+        need(set(q["acceptance"])<=set(checked),"independent reviewer did not cover all packet acceptance criteria")
+
+
 def approved(root,pid):
     p,q,gates=packet(root,pid)
     plan=plan_for_packet(root,p,q,gates)
@@ -287,6 +294,7 @@ def approved(root,pid):
          and review.get("independent") is True and review.get("candidate_digest")==report["candidate"]["digest"]
          and review.get("verify_sha256")==report_hash and review.get("checked") and review.get("observed_at"),
          "independent exact-candidate QA missing")
+    check_review_criteria(q,review)
     return p,q,report,review
 
 
@@ -303,6 +311,7 @@ def bind_review(root,pid,response):
     need(response.get("reviewer")=="hh-reviewer" and response.get("verdict") in ("APPROVED","CHANGES_REQUIRED")
          and isinstance(response.get("checked"),list) and response["checked"]
          and response.get("observed_at"),"independent reviewer response incomplete")
+    check_review_criteria(q,response)
     latest=root/local(pid,"latest.json")
     digest=hash_file(latest)
     need(hash_file(root/report_path(pid,report["run"]))==digest,"original verification report changed")

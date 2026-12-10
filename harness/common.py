@@ -60,8 +60,12 @@ def hash_file(path: Path):
 
 def redact(raw):
     text=raw.decode("utf-8","replace") if isinstance(raw,bytes) else str(raw)
-    text=re.sub(r"(?i)\b(password|secret|token|authorization|credential|api[_-]?key)\s*[:=]\s*[^\r\n]+",
+    # Preserve assertion messages such as "token: expected ..."; redact actual assignments.
+    text=re.sub(r"(?m)\b([A-Z_]*(?:PASSWORD|SECRET|TOKEN|CREDENTIAL|API_KEY|PRIVATE_KEY)[A-Z_]*)[ \t]*=[ \t]*[^\r\n]+",
                 r"\1=[redacted]",text)
+    text=re.sub(r"(?i)\bBearer[ \t]+[A-Za-z0-9._~+/\-=]+","Bearer [redacted]",text)
+    text=re.sub(r"\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|AKIA[A-Z0-9]{16})\b","[redacted]",text)
+    text=re.sub(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----","[redacted]",text)
     return re.sub(r"(https?://)[^/\s@]+@",r"\1[redacted]@",text)
 
 
@@ -125,7 +129,9 @@ def safe_file(root: Path, value: str):
 
 
 def source_names(root: Path):
-    return names(git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z"))
+    # HEAD retains deleted paths even after staging; identity is independent of index placement.
+    return sorted(set(names(git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z"))) |
+                  set(names(git(root,"ls-tree","-r","--name-only","-z","HEAD"))))
 
 
 def changed_names(root: Path):
@@ -237,14 +243,11 @@ def repo_name(url: str):
     value = url.strip().rstrip("/")
     if value.endswith(".git"):
         value = value[:-4]
-    if value.startswith("git@github.com:"):
-        value = value[len("git@github.com:"):]
-    elif value.startswith("ssh://git@github.com/"):
-        value = value[len("ssh://git@github.com/"):]
-    elif value.startswith("https://github.com/"):
-        value = value[len("https://github.com/"):]
-    else:
-        raise Block("origin must be a credential-free GitHub URL")
+    # SSH aliases are legitimate (multiple GitHub accounts). Verify actual
+    # alias host separately at the project boundary, not by weakening HTTPS.
+    match=re.fullmatch(r"(?:git@[A-Za-z0-9_.-]+:|ssh://git@[A-Za-z0-9_.-]+(?::[0-9]+)?/|https://(?:[A-Za-z0-9_.-]+@)?github\.com/)(.+)",value)
+    need(match,"origin must be a GitHub HTTPS or SSH URL")
+    value=match.group(1)
     need(REPO.fullmatch(value), "invalid GitHub origin")
     return value
 

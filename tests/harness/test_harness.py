@@ -67,6 +67,8 @@ class Fixture(unittest.TestCase):
         profile["runtime_probes"]=[{"id":"PYTHON","argv":[sys.executable,"--version"],"pattern":"Python [0-9.]+"}]
         if ui!="none":
             profile["required_categories"]["FRONTEND"]=["contract"]
+            profile["phase_forbidden_paths"]["FRONTEND"]=["app/backend/"]
+            profile["shared_phase_paths_basis"]="Synthetic shared app directory; real backend excluded."
         self.put("project",profile)
         for name in c.DOCS:
             self.write_text("docs/project/"+name+".md","# Synthetic\nStatus: APPROVED\n\nApproved fixture.\n")
@@ -114,8 +116,10 @@ class Fixture(unittest.TestCase):
         evidence={"published_sha":SHA,"gates":"GATES_PASS","qa":"APROBADO","ci":"SUCCESS",
                   "ci_runs":[1,2],"review_ref":"review","verify_ref":"verify"}
         if visual:
-            evidence["owner_acceptance"]={"actor":"OWNER","decision":"ACCEPTED","sha":SHA,
-                   "receipt":"owner said yes","observed_at":"2026-12-09","scenarios":["workflow"]}
+            evidence["packet_id"]=row["id"]
+            evidence["published_sha"]=c.head(self.root)
+            evidence["owner_acceptance"]={"actor":"OWNER","decision":"ACCEPTED","sha":evidence["published_sha"],
+                   "receipt":"owner said yes","observed_at":"2026-12-09","scenarios":["complete workflow"]}
         return dict(row,status="VERIFIED",evidence=evidence)
 
     def test_scaffold_is_draft_and_never_overwrites(self):
@@ -373,7 +377,7 @@ class Fixture(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             report=proof.verify(self.root,"F-001")
         response={"packet":"F-001","run":report["run"],"reviewer":"hh-reviewer",
-                  "verdict":"APPROVED","checked":["synthetic test"],"observed_at":"2026-12-09"}
+                  "verdict":"APPROVED","checked":["workflow"],"observed_at":"2026-12-09"}
         with self.assertRaises(c.Block):
             proof.bind_review(self.root,"F-001",dict(response,run="other"))
         self.assertEqual(proof.bind_review(self.root,"F-001",response)["status"],"APPROVED")
@@ -928,6 +932,77 @@ class Fixture(unittest.TestCase):
         with self.assertRaisesRegex(c.Block,"architecture rules not approved"):
             p.packet(self.root,"F-001")
 
+    def test_deleted_renamed_and_already_staged_candidate_publication(self):
+        self.ready()
+        for name in ("app/remove.py","app/rename.py","app/staged.py"):
+            self.write_text(name,"value = 2\n")
+        self.commit()
+        (self.root/"app/remove.py").unlink()
+        (self.root/"app/rename.py").rename(self.root/"app/renamed.py")
+        self.git("rm","app/staged.py")
+        original=c.fingerprint(self.root,"F-001")
+        with contextlib.redirect_stdout(io.StringIO()):
+            report=proof.verify(self.root,"F-001")
+        proof.bind_review(self.root,"F-001",{"packet":"F-001","run":report["run"],"reviewer":"hh-reviewer",
+            "verdict":"APPROVED","checked":["workflow"],"observed_at":"2026-12-09"})
+        self.assertEqual(proof.stage_publication(self.root,"F-001")["status"],"PUBLISH_READY")
+        self.assertEqual(c.fingerprint(self.root,"F-001"),original)
+        self.assertIsNone(report["blobs"]["app/remove.py"])
+        self.assertIsNone(report["blobs"]["app/rename.py"])
+        self.assertIsNone(report["blobs"]["app/staged.py"])
+        self.commit()
+        publication.committed_evidence(self.root,"F-001",c.head(self.root),report["candidate"]["head"])
+
+    def test_visual_receipt_covers_exact_published_packet_scenarios(self):
+        self.ready("web")
+        q=self.get("packets/F-001")
+        q["visual_scenarios"]=["complete workflow","error recovery"]
+        self.put("packets/F-001",q)
+        self.commit()
+        row=self.verified(self.get("roadmap")["groups"][0],True)
+        with self.assertRaisesRegex(c.Block,"every required scenario"):
+            p.verified_group(row,self.root)
+        row["evidence"]["owner_acceptance"]["scenarios"].append("error recovery")
+        p.verified_group(row,self.root)
+        q["visual_scenarios"]=["different later scope"]
+        self.put("packets/F-001",q)
+        p.verified_group(row,self.root)
+
+    def test_front_first_requires_actual_path_exclusions(self):
+        self.ready("web")
+        profile=self.get("project")
+        profile["phase_forbidden_paths"]["FRONTEND"]=[]
+        self.put("project",profile)
+        with self.assertRaisesRegex(c.Block,"backend/persistence exclusions"):
+            p.readiness(self.root)
+        profile["phase_forbidden_paths"]["FRONTEND"]=["app/backend/"]
+        profile.pop("shared_phase_paths_basis")
+        self.put("project",profile)
+        with self.assertRaisesRegex(c.Block,"documented separation"):
+            p.readiness(self.root)
+
+    def test_correction_same_group_and_review_coverage(self):
+        self.ready()
+        q=self.get("packets/F-001")
+        task={"id":1,"body":handoff.dispatch_header("F-001",c.head(self.root))}
+        self.put("packets/F-002",dict(q,id="F-002",group_id="F-001"))
+        handoff.validate_lineage(self.root,[task],"F-002")
+        self.put("packets/F-002",dict(q,id="F-002",group_id="OTHER-001"))
+        with self.assertRaisesRegex(c.Block,"cannot change group"):
+            handoff.validate_lineage(self.root,[task],"F-002")
+        with self.assertRaisesRegex(c.Block,"all packet acceptance"):
+            proof.check_review_criteria(q,{"verdict":"APPROVED","checked":["unrelated"]})
+
+    def test_synthetic_environment_names_and_diagnostic_detail(self):
+        self.ready()
+        self.assertEqual(c.redact("AssertionError: token: expected 'abc' got 'abd'"),"AssertionError: token: expected 'abc' got 'abd'")
+        self.assertNotIn("fixture-value",c.redact("JWT_SECRET=fixture-value"))
+        gates=self.get("gates")
+        gates["gates"][0]["env"]={"JWT_SECRET":"synthetic-test-only"}
+        self.put("gates",gates)
+        self.assertEqual(g.registry(self.root,self.get("project"))["G-TEST"]["env"]["JWT_SECRET"],"synthetic-test-only")
+        g.valid_argv(["dotenv","-e",".env.test","--","test"])
+
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")
         profile,packet,registry=p.packet(self.root,"F-001")
@@ -971,7 +1046,7 @@ class Fixture(unittest.TestCase):
         review={"packet":"F-001","verdict":"APROBADO","reviewer":"hh-reviewer","independent":True,
                 "candidate_digest":report["candidate"]["digest"],
                 "verify_sha256":c.hash_file(self.root/proof.local("F-001","latest.json")),
-                "checked":["synthetic test"],"observed_at":"2026-12-09"}
+                "checked":["workflow"],"observed_at":"2026-12-09"}
         c.write(self.root,proof.local("F-001","review.json"),review)
         staged=proof.prepare_publication(self.root,"F-001")
         self.git("add","--",*staged)
