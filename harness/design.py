@@ -3,15 +3,15 @@ from __future__ import annotations
 
 from .common import *
 
-TEXT_SOURCE = frozenset({".css",".scss",".sass",".less",".js",".jsx",".ts",".tsx",
-                        ".vue",".svelte",".html",".htm",".svg",".json",".md",".txt",
-                        ".xml",".yaml",".yml",".dart",".swift",".kt",".java",".cs",".py"})
-
-
 def source_digest(path):
-    data = path.read_bytes()
-    if path.suffix.lower() in TEXT_SOURCE:
-        data = data.replace(b"\r\n", b"\n")
+    data=path.read_bytes()
+    # Normalize textual UTF-8 regardless of framework/suffix; preserve binary.
+    try:
+        data.decode("utf-8")
+        if b"\x00" not in data:
+            data=data.replace(b"\r\n",b"\n")
+    except UnicodeDecodeError:
+        pass
     return hash_bytes(data)
 
 

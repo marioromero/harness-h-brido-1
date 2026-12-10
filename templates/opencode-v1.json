@@ -2,20 +2,23 @@
   "$schema": "https://opencode.ai/config.json",
   "default_agent": "hh-orchestrator",
   "permission": {
-    "external_directory": "ask",
+    "external_directory": "allow",
     "read": {
       "*": "allow",
+      ".env": "deny",
+      ".env.*": "deny",
       "**/.env": "deny",
       "**/.env.*": "deny",
-      "**/.env.example": "allow",
-      "**/*.pem": "deny",
-      "**/*.key": "deny"
+      "*.pem": "deny",
+      "*.key": "deny",
+      ".env.example": "allow",
+      "**/.env.example": "allow"
     },
     "bash": {
       "*": "allow",
-      "git reset *": "deny",
-      "git clean *": "deny",
-      "git stash *": "deny",
+      "git reset*": "deny",
+      "git clean*": "deny",
+      "git stash*": "deny",
       "git push --force*": "deny",
       "git push -f*": "deny"
     }
@@ -35,14 +38,34 @@
           ".harness/**": "deny",
           ".opencode/**": "deny",
           ".github/workflows/**": "deny",
-          ".harness/.run/**": "allow"
+          ".harness/.run/**": "allow",
+          "START-HERE.md": "deny",
+          ".gitignore": "deny",
+          ".gitattributes": "deny",
+          ".harness-base": "deny",
+          "docs/work/evidence/**": "deny",
+          "tests/harness/**": "deny"
         },
         "bash": {
           "*": "allow",
+          "git reset*": "deny",
+          "git clean*": "deny",
+          "git stash*": "deny",
+          "git push --force*": "deny",
+          "git push -f*": "deny",
           "git commit*": "deny",
           "git push*": "deny",
           "git add*": "deny",
-          "gh pr merge*": "deny"
+          "gh pr merge*": "deny",
+          "python -m harness publish *": "deny",
+          "python -m harness stage-publication *": "deny",
+          "python3 -m harness publish *": "deny",
+          "python3 -m harness stage-publication *": "deny",
+          "py -3 -m harness publish *": "deny",
+          "py -3 -m harness stage-publication *": "deny",
+          "python -m harness deliver *": "deny",
+          "python3 -m harness deliver *": "deny",
+          "py -3 -m harness deliver *": "deny"
         },
         "task": {
           "*": "deny"
@@ -57,16 +80,26 @@
         },
         "bash": {
           "*": "allow",
+          "git reset*": "deny",
+          "git clean*": "deny",
+          "git stash*": "deny",
+          "git push --force*": "deny",
+          "git push -f*": "deny",
           "git commit*": "deny",
           "git push*": "deny",
           "git add*": "deny",
-          "gh pr merge*": "deny"
+          "gh pr merge*": "deny",
+          "python -m harness publish *": "deny",
+          "python -m harness stage-publication *": "deny",
+          "python3 -m harness publish *": "deny",
+          "python3 -m harness stage-publication *": "deny",
+          "py -3 -m harness publish *": "deny",
+          "py -3 -m harness stage-publication *": "deny"
         },
         "task": {
           "*": "deny",
           "hh-implementer": "allow",
           "hh-reviewer": "allow",
-          "hh-publisher": "allow",
           "hh-explorer": "allow"
         }
       }
@@ -94,7 +127,16 @@
           "git status*": "allow",
           "git ls-files*": "allow",
           "git rev-parse*": "allow",
-          "git show*": "allow"
+          "git show*": "allow",
+          "python -m harness proof*": "allow",
+          "python -m harness context*": "allow",
+          "python -m harness plan*": "allow",
+          "python3 -m harness proof*": "allow",
+          "python3 -m harness context*": "allow",
+          "python3 -m harness plan*": "allow",
+          "py -3 -m harness proof*": "allow",
+          "py -3 -m harness context*": "allow",
+          "py -3 -m harness plan*": "allow"
         },
         "task": {
           "*": "deny"
@@ -110,16 +152,19 @@
           "git status*": "allow",
           "git ls-files*": "allow",
           "git rev-parse*": "allow",
-          "git show*": "allow"
+          "git show*": "allow",
+          "python -m harness context*": "allow",
+          "python3 -m harness context*": "allow",
+          "py -3 -m harness context*": "allow"
         },
         "task": {
           "*": "deny"
         }
       }
     },
-    "hh-publisher": {
+    "hh-setup": {
       "permission": {
-        "edit": "deny",
+        "edit": "allow",
         "task": {
           "*": "deny"
         }

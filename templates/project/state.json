@@ -6,5 +6,22 @@
   "issue": null,
   "next_actor": "ARCH",
   "last_consumed": null,
-  "checkpoint": null
+  "checkpoint": null,
+  "next_group": null,
+  "correction_epoch": 0,
+  "progress_by_phase": {
+    "FRONTEND": {
+      "verified": 0,
+      "total": 0
+    },
+    "BACKEND": {
+      "verified": 0,
+      "total": 0
+    },
+    "INTEGRATION": {
+      "verified": 0,
+      "total": 0
+    }
+  },
+  "retired_groups": 0
 }

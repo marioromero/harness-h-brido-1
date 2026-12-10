@@ -1,6 +1,6 @@
 ---
-description: Resume from durable state
+description: Resume current state and exact task without replay
 agent: hh-orchestrator
 ---
 
-Read AGENTS.md, state, latest HH1 and any local checkpoint. Confirm exact repo/SHA and pending actor. Never replay consumed work.
+Use state, live HH1 and recover for the known active packet. Retain already-injected instructions. Continue at the incomplete step.

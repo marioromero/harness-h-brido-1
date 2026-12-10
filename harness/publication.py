@@ -1,0 +1,241 @@
+"""Deterministic reviewed publication and interruption recovery.
+
+Only the existing publisher role calls publish. No deployment, force push,
+implicit policy switch or additional owner approval.
+"""
+from __future__ import annotations
+
+from urllib.parse import quote
+
+from .common import *
+from . import handoff, proof
+from .project import packet, state_check
+from .gates import plan_for_packet
+
+
+def branch_name(p,pid,root=None):
+    group=read(root,".harness/packets/"+pid+".json").get("group_id",pid) if root is not None else pid
+    need(ID.fullmatch(group),"invalid publication group")
+    return p["branch"] if p["publication"]=="AUTO_GIT" else "hh/"+group.lower()
+
+
+def current_branch(root):
+    return git(root,"symbolic-ref","--short","HEAD").decode("utf-8").strip()
+
+
+def origin_check(root,p):
+    origin=repo_name(git(root,"remote","get-url","origin").decode("utf-8"),p.get("github_ssh_aliases",[]))
+    need(origin.lower()==p["repository"].lower(),"wrong publication repository")
+
+
+def remote_head(root,branch):
+    data=git(root,"ls-remote","origin","refs/heads/"+branch,timeout=45).decode("utf-8").splitlines()
+    if not data:
+        return None
+    need(len(data)==1,"ambiguous remote branch")
+    sha,ref=data[0].split()
+    need(SHA.fullmatch(sha) and ref=="refs/heads/"+branch,"invalid remote branch response")
+    return sha
+
+
+def ancestor(root,old,new):
+    return subprocess.run(["git","-C",str(root),"merge-base","--is-ancestor",old,new],
+                          capture_output=True,timeout=30).returncode==0
+
+
+def base_allowed(root,p,target,base):
+    remote=remote_head(root,target)
+    if remote==base:
+        return True
+    return target!=p["branch"] and remote_head(root,p["branch"])==base and (
+        remote is None or ancestor(root,remote,base))
+
+
+def switch_topic(root,target,base):
+    # After a merged PR, a visual correction can reuse its group branch.
+    # Move only a local ancestor ref forward, never rewrite remote history.
+    proc=subprocess.run(["git","-C",str(root),"rev-parse","--verify","refs/heads/"+target],
+                        capture_output=True,timeout=30)
+    if proc.returncode!=0:
+        git(root,"switch","-c",target)
+        return
+    old=proc.stdout.decode().strip()
+    need(ancestor(root,old,base),"topic has divergent local work")
+    worktrees=git(root,"worktree","list","--porcelain").decode("utf-8","replace")
+    need("branch refs/heads/"+target+"\n" not in worktrees,"topic checked out in another worktree")
+    if old!=base:
+        git(root,"update-ref","refs/heads/"+target,base,old)
+    git(root,"switch",target)
+
+
+def tree_entries(root,sha):
+    entries={}
+    for raw in git(root,"ls-tree","-r","-z",sha).split(b"\x00"):
+        if not raw:
+            continue
+        meta,sep,name=raw.partition(b"\t")
+        need(sep,"invalid committed tree entry")
+        mode,kind,blob=meta.decode("ascii").split()
+        entries[os.fsdecode(name)]={"mode":mode,"blob":blob}
+    return entries
+
+
+def committed_evidence(root,pid,sha,base):
+    """Validate the already committed reviewed candidate, without rerunning QA."""
+    p,q,registry=packet(root,pid,execution=False)
+    need(git(root,"show","-s","--format=%P",sha).decode().split()==[base],
+         "publication must be a single exact child of the approved task")
+    prefix="docs/work/evidence/"+pid+"/"
+    raw=git(root,"show",sha+":"+prefix+"VERIFY.json")
+    report=json.loads(raw.decode("utf-8-sig"))
+    review=json.loads(git(root,"show",sha+":"+prefix+"REVIEW.json").decode("utf-8-sig"))
+    need(report["packet"]==pid and report["candidate"]["head"]==base,"committed verification identity mismatch")
+    proof.validate_result(report,plan_for_packet(root,p,q,registry))
+    need(review.get("packet")==pid and review.get("verdict") in ("APPROVED","APROBADO")
+         and review.get("reviewer")=="hh-reviewer" and review.get("independent") is True
+         and review.get("candidate_digest")==report["candidate"]["digest"]
+         and review.get("verify_sha256")==hash_bytes(raw) and review.get("checked") and review.get("observed_at")
+         and (not review.get("run") or review["run"]==report["run"]),
+         "committed independent review does not match verification")
+    proof.check_review_criteria(q,review)
+    manifest=report["manifest"]
+    blobs=report["blobs"]
+    need(isinstance(manifest,list) and len(manifest)==len(set(manifest)) and set(manifest)==set(blobs),
+         "invalid committed manifest")
+    for name in manifest:
+        relative_path(name)
+        need(not any(path_matches(name,a) for a in PROTECTED) and
+             any(path_matches(name,a) for a in q["allowed_paths"]) and
+             not any(path_matches(name,a) for a in p["phase_forbidden_paths"][q["stage"]]),
+             "committed path outside approved packet: "+name)
+    expected=set(manifest)|{prefix+"VERIFY.json",prefix+"REVIEW.json"}
+    for row in report["results"]:
+        if row["status"]=="REUSED_PASS":
+            original=row["original"]
+            rid=original["run"]
+            need(re.fullmatch(r"[0-9a-f]{32}",rid),"invalid original proof ID")
+            name=prefix+"ORIGINAL-"+rid+".json"
+            data=git(root,"show",sha+":"+name)
+            need(hash_bytes(data)==original["report_sha256"],"original build evidence differs")
+            prior=json.loads(data.decode("utf-8-sig"))
+            need(prior["packet"]==pid and prior["run"]==rid and
+                 any(r["id"]==row["id"] and r["status"]=="PASS" and r["exit"]==0 and r["definition"]==row["definition"]
+                     for r in prior["results"]),"invalid original executed build evidence")
+            expected.add(name)
+    changed=set(names(git(root,"diff","--no-renames","--name-only","-z",base,sha,"--")))
+    need(changed==expected,"committed paths differ from reviewed manifest and evidence")
+    entries=tree_entries(root,sha)
+    need(all(entries.get(name)==value for name,value in blobs.items()),"committed blob/mode differs from reviewed candidate")
+    need(all(entries.get(name,{}).get("mode")=="100644" for name in expected-set(manifest)),
+         "unexpected final evidence file mode")
+    return {"head":sha,"base":base,"tree":git(root,"rev-parse",sha+"^{tree}").decode().strip(),
+            "run":report["run"],"verify_ref":prefix+"VERIFY.json","review_ref":prefix+"REVIEW.json"}
+
+
+def active_task(root,pid):
+    state=state_check(root)
+    if state["status"]!="ACTIVE" or state["active_packet"]!=pid:
+        return None,None
+    state,comments=handoff.live_comments(root)
+    task=handoff.latest_record(comments)
+    if not task or task["id"]!=pid or task["kind"] not in ("TASK","CORRECTION") or task["dst"]!="OC":
+        return state,None
+    need(state.get("last_consumed")!=task["i"],"task already consumed")
+    return state,task
+
+
+def recover(root,pid,task=None,*,include_step=True):
+    p=profile(root)
+    origin_check(root,p)
+    if task is None:
+        state,task=active_task(root,pid)
+        if task is None:
+            return {"status":"NO_PENDING_HANDOFF"}
+    else:
+        state=state_check(root)
+        need(state["status"]=="ACTIVE" and state["active_packet"]==pid and task["id"]==pid
+             and task["kind"] in ("TASK","CORRECTION") and task["dst"]=="OC","invalid recovery task")
+    base=task["base"]
+    sha=head(root)
+    target=branch_name(p,pid,root)
+    current=current_branch(root)
+    need(current in {p["branch"],target},"unexpected publication branch")
+    checkpoint=root/proof.local(pid,"handoff.json")
+    claimed=False
+    if checkpoint.is_file():
+        saved=read(root,proof.local(pid,"handoff.json"))
+        claimed=(saved.get("issue")==state["issue"] and saved.get("base")==base
+                 and saved.get("packet")==pid and saved.get("sequence")==task["i"]
+                 and saved.get("comment_id")==task["comment_id"])
+    dirty=bool(git(root,"status","--porcelain","--untracked-files=all").strip())
+    if sha==base:
+        need(not dirty or claimed,"dirty worktree without matching task checkpoint; preserve and reconcile")
+        return {"status":"RESUME_WORKTREE" if claimed else "READY_TO_CLAIM","base":base,"branch":current,"dirty":dirty,
+                "next_step":(proof.resume_step(root,pid) if include_step else None) if claimed else "CLAIM"}
+    parents=git(root,"show","-s","--format=%P",sha).decode().split()
+    if parents!=[base]:
+        need(not dirty and not claimed and current==p["branch"],
+             "local HEAD differs from claimed task; preserve and reconcile")
+        return {"status":"SYNC_REQUIRED","head":sha,"base":base}
+    need(not dirty,"published candidate has local changes; preserve and reconcile")
+    need(current==target,"reviewed publication is on the wrong branch")
+    evidence=committed_evidence(root,pid,sha,base)
+    remote=remote_head(root,target)
+    if remote==sha:
+        return dict(evidence,status="PUBLISHED",branch=target,next_step="DELIVER")
+    need(base_allowed(root,p,target,base),"publication branch moved; never force push")
+    return dict(evidence,status="COMMITTED_LOCAL",branch=target,next_step="DELIVER")
+
+
+def ensure_pr(root,p,pid,sha,target):
+    repo=p["repository"]
+    owner=repo.split("/",1)[0]
+    endpoint=f"repos/{repo}/pulls?state=open&head={quote(owner+':'+target,safe='')}&base={quote(p['branch'],safe='')}"
+    existing=handoff.gh_json("api",endpoint)
+    need(isinstance(existing,list) and len(existing)<=1,"ambiguous publication PR")
+    if existing:
+        result=existing[0]
+    else:
+        result=handoff.gh_json("api","--method","POST",f"repos/{repo}/pulls",
+                               "-f","title=HH "+pid,"-f","head="+target,"-f","base="+p["branch"],
+                               "-f","body=Exact reviewed candidate "+sha+". Merge only after exact CI.")
+    need(result.get("number") and result.get("state")=="open" and
+         result.get("head",{}).get("sha")==sha and result.get("head",{}).get("ref")==target and
+         result.get("base",{}).get("ref")==p["branch"],"PR identity mismatch")
+    return result["number"]
+
+
+def publish(root,pid):
+    """Stage, commit and push once under the configured policy, or resume."""
+    p=profile(root)
+    state,task=active_task(root,pid)
+    need(task is not None,"no directed publication task")
+    observed=recover(root,pid,task,include_step=False)
+    base=task["base"]
+    target=branch_name(p,pid,root)
+    status=observed["status"]
+    if status in ("READY_TO_CLAIM","RESUME_WORKTREE"):
+        need(status=="RESUME_WORKTREE","claim active task before implementation/publication")
+        need(base_allowed(root,p,target,base),
+             "approved remote base moved; use sync --carry for non-overlapping changes")
+        proof.stage_publication(root,pid)
+        expected_tree=git(root,"write-tree").decode().strip()
+        if current_branch(root)!=target:
+            switch_topic(root,target,base)
+        git(root,"commit","-m","Implement "+pid,timeout=120)
+        sha=head(root)
+        need(git(root,"rev-parse",sha+"^{tree}").decode().strip()==expected_tree,
+             "commit hook changed reviewed staged tree; do not push")
+        observed=recover(root,pid,task,include_step=False)
+        status=observed["status"]
+    if status=="COMMITTED_LOCAL":
+        need(base_allowed(root,p,target,base),
+             "approved remote base moved; preserve committed candidate and reconcile")
+        git(root,"push","origin","HEAD:refs/heads/"+target,timeout=120)
+        observed=recover(root,pid,task,include_step=False)
+        status=observed["status"]
+    need(status=="PUBLISHED","publication not ready: "+status)
+    if p["publication"]=="PR":
+        observed["pr"]=ensure_pr(root,p,pid,observed["head"],target)
+    observed["ci_event"]="pull_request" if p["publication"]=="PR" else "push"
+    return observed

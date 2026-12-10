@@ -35,6 +35,12 @@ def doctor(root):
             results[name]={"status":"FAIL","observed":"unavailable"}
     results["python"]={"status":"PASS" if sys.version_info>=(3,11) else "FAIL",
                        "observed":".".join(map(str,sys.version_info[:3]))}
+    invocation=p.get("python_command",["python"])
+    try:
+        results["python_command"]=probe([*invocation,"--version"],r"Python 3\.(?:1[1-9]|[2-9][0-9])\.[0-9]+",root)
+    except (OSError,Block,ValueError,subprocess.SubprocessError):
+        results["python_command"]={"status":"FAIL","observed":"configured invocation unavailable"}
+    results["python_command"]["invocation"]=invocation
     oc=results["opencode"].get("observed")
     if results["opencode"]["status"]=="PASS" and int(oc.split(".")[0])!=p["opencode_major"]:
         results["opencode"]["status"]="FAIL"
@@ -60,26 +66,76 @@ def doctor(root):
             results[item["id"]]=probe(item["argv"],item["pattern"],root)
         except (Block,OSError,ValueError,TypeError,KeyError,re.error,subprocess.SubprocessError):
             results[str(item.get("id","runtime"))]={"status":"FAIL","observed":"runtime check failed"}
+    ignored=subprocess.run(["git","-C",str(root),"check-ignore","-q",".harness/.run/probe"],capture_output=True,timeout=20)
+    results["local_artifacts_ignored"]={"status":"PASS" if ignored.returncode==0 else "FAIL",
+                                         "observed":".harness/.run/ must remain ignored"}
     # Runtime proof alone cannot certify human review, GitHub write, or role
     # delegation. Those need the explicit onboarding round trip.
     return {"checks":results,"note":"Read-only observations; verify role delegation, write relay, locked installation and CI separately."}
 
 
-def sync(root):
+def sync(root,carry=False):
     p=profile(root)
-    check_origin(root,p)
-    need(not git(root,"status","--porcelain","--untracked-files=all").strip(),
-         "SYNC_BLOCKED: dirty worktree; preserve existing work")
+    from .publication import origin_check, current_branch
+    origin_check(root,p)
+    branch=current_branch(root)
+    need(branch==p["branch"] or ((p["publication"]=="PR" or branch.startswith("hh/setup-")) and re.fullmatch(r"hh/[a-z0-9][a-z0-9-]{2,63}",branch)),
+         "SYNC_BLOCKED: unexpected branch")
+    dirty=bool(git(root,"status","--porcelain","--untracked-files=all").strip())
+    need(not dirty or carry,"SYNC_BLOCKED: dirty worktree; use sync --carry only with a directed correction")
     before=head(root)
     git(root,"fetch","--no-tags","origin","refs/heads/"+p["branch"],timeout=120)
     remote=git(root,"rev-parse","FETCH_HEAD").decode().strip()
     need(SHA.fullmatch(remote),"SYNC_BLOCKED: remote SHA unknown")
+    if branch!=p["branch"]:
+        merged=subprocess.run(["git","-C",str(root),"merge-base","--is-ancestor",before,remote],capture_output=True,timeout=30,check=False)
+        if merged.returncode==0:
+            need(not dirty,"SYNC_BLOCKED: merged topic has local changes")
+            git(root,"switch",p["branch"])
+            before=head(root)
+        else:
+            # Corrections for an unmerged PR are committed by ARCH on its topic.
+            git(root,"fetch","--no-tags","origin","refs/heads/"+branch,timeout=120)
+            remote=git(root,"rev-parse","FETCH_HEAD").decode().strip()
     if before!=remote:
         # Git merge --ff-only refuses divergence; explicitly block local-ahead
         # so no pending local commit is accidentally treated as synced.
         ancestor=subprocess.run(["git","-C",str(root),"merge-base","--is-ancestor",before,remote],
                                 capture_output=True,timeout=30,check=False)
         need(ancestor.returncode==0,"SYNC_BLOCKED: local ahead/diverged")
+        if dirty:
+            carry_forward(root,before,remote)
         git(root,"merge","--ff-only",remote,timeout=60)
     need(head(root)==remote,"SYNC_BLOCKED: exact SHA mismatch")
-    return {"status":"SYNC_OK","before":before,"head":remote}
+    return {"status":"SYNC_OK","before":before,"head":remote,"carried":dirty and before!=remote}
+
+
+def carry_forward(root,before,remote):
+    """Allow Git's non-destructive FF only for an actual new task, disjoint from local work."""
+    from .handoff import live_comments,latest_record
+    old=read(root,".harness/state.json")
+    new=json.loads(git(root,"show",remote+":.harness/state.json"))
+    need(old.get("issue")==new.get("issue") and new.get("status")=="ACTIVE","carry requires same active issue")
+    pid=old.get("active_packet")
+    nxt=new.get("active_packet")
+    need(ID.fullmatch(pid or "") and ID.fullmatch(nxt or ""),"carry requires packet identities")
+    checkpoint=read(root,".harness/.run/"+pid+"/handoff.json")
+    need(checkpoint["issue"]==old["issue"] and checkpoint["base"]==before and checkpoint["packet"]==pid,
+         "carry requires claimed worktree")
+    previous=read(root,".harness/packets/"+pid+".json")
+    current=json.loads(git(root,"show",remote+":.harness/packets/"+nxt+".json"))
+    need(previous.get("group_id",pid)==current.get("group_id",nxt),"carry cannot change group")
+    _,comments=live_comments(root)
+    task=latest_record(comments)
+    need(task and task["kind"]=="CORRECTION" and task["id"]==nxt and task["base"]==remote,
+         "carry requires exact new directed CORRECTION")
+    local=changed_names(root)
+    upstream=names(git(root,"diff","--no-renames","--name-only","-z",before,remote,"--"))
+    need(not set(local)&set(upstream) and not any(path_matches(n,p) for n in upstream for p in previous["allowed_paths"]),
+         "upstream overlaps product scope; preserve work and reconcile explicitly")
+    need(all(any(path_matches(n,p) for p in current["allowed_paths"]) for n in local),
+         "local changes outside corrective scope (including staged evidence); preserve and reconcile")
+    # Do not mark previous verification valid for new HEAD. The ordinary
+    # claim creates a new checkpoint, and fingerprint requires a new run.
+    return None
+

@@ -2,24 +2,25 @@
 from __future__ import annotations
 
 from .common import *
-from .project import receipt_ok
+from .project import receipt_ok, architecture_refs
+from .records import read_record
 
 ONBOARDING_DOCS = {
     "repository": ("BOOTSTRAP.md", "ONBOARDING.md"),
     "specification": ("ONBOARDING.md",),
-    "architecture": ("ONBOARDING.md",),
-    "design": ("DESIGN-TRIAGE.md", "DESIGN-AND-FRONT-FIRST.md"),
+    "architecture": ("ONBOARDING.md", "DATA-SCHEMAS.md", "SETUP.md"),
+    "design": ("DESIGN-TRIAGE.md", "DESIGN-AND-FRONT-FIRST.md", "DATA-SCHEMAS.md"),
     "roadmap": ("ONBOARDING.md", "DATA-SCHEMAS.md"),
     "chat_github": ("ONBOARDING.md", "HANDOFF.md"),
     "opencode_github": ("ONBOARDING.md", "HANDOFF.md"),
-    "local_toolchain": ("ONBOARDING.md", "CLI.md"),
-    "local_baseline": ("ONBOARDING.md", "QUALITY.md"),
+    "local_toolchain": ("ONBOARDING.md", "CLI.md", "SETUP.md"),
+    "local_baseline": ("ONBOARDING.md", "QUALITY.md", "SETUP.md"),
     "ci_baseline": ("ONBOARDING.md", "QUALITY.md"),
     "harness_config": ("ONBOARDING.md", "EXECUTION.md"),
 }
 
 
-def route(root, actor="ARCH", since=None):
+def route(root, actor="ARCH", since=None, retained=()):
     """Identify a small set of relevant files; do not read their bodies.
 
     Reuse hints are only for content actually read and retained in THIS
@@ -35,7 +36,14 @@ def route(root, actor="ARCH", since=None):
     s=read(root,".harness/state.json")
     result={"repository":p["repository"],"phase":s.get("phase"),"status":s.get("status"),
             "active_packet":s.get("active_packet"),"issue":s.get("issue"),"next_actor":s.get("next_actor"),
-            "last_consumed":s.get("last_consumed")}
+            "last_consumed":s.get("last_consumed"),"next_group":s.get("next_group")}
+    model=p.get("models",{}).get("architect" if actor=="ARCH" else "opencode",{})
+    if model.get("name"):
+        result["model"]=model["name"]
+    if type(model.get("context_limit")) is int and model["context_limit"]>0:
+        result["context_limit"]=model["context_limit"]
+    if "progress_by_phase" in s:
+        result["progress_by_phase"]=s["progress_by_phase"]
     always=[".harness/state.json"]
     if s.get("phase")=="ONBOARDING":
         checks=read(root,".harness/readiness.json")["checks"]
@@ -45,9 +53,9 @@ def route(root, actor="ARCH", since=None):
         docs.extend("docs/harness/"+name for name in ONBOARDING_DOCS.get(result["first_incomplete"],("ONBOARDING.md",)))
         always.append(".harness/readiness.json")
     else:
-        docs.append("docs/harness/HANDOFF.md")
-        if actor=="OC":
-            docs.append("docs/harness/QUALITY.md")
+        docs.append("docs/project/ARCHITECTURE.md")
+        if actor=="ARCH":
+            docs.append("docs/harness/HANDOFF.md")
         pid=s.get("active_packet")
         if pid:
             need(ID.fullmatch(pid),"invalid active packet")
@@ -56,11 +64,16 @@ def route(root, actor="ARCH", since=None):
             need(q.get("id")==pid,"active packet identity mismatch")
             always.append(path)
             result["requirements"]=q.get("requirements",[])
+            docs.extend(architecture_refs(root,q))
+            result["group"]=q.get("group_id",pid)
+            result["depends_on"]=q.get("depends_on",[])
             result["selected_gate_ids"]=q.get("gate_ids",[])
             result["stage"]=q.get("stage")
             if q.get("stage")=="FRONTEND" or q.get("visual_scenarios"):
-                docs.append("docs/harness/DESIGN-AND-FRONT-FIRST.md")
-                result["component_index"]=".harness/design.json"
+                docs.append("docs/harness/FRONTEND-EXECUTION.md")
+                result["components"]=q.get("components",[])
+                result["design_changes"]=q.get("design_changes",[])
+                result["new_components"]=q.get("new_components",[])
         result["live_handoff"]="Check live HH1 issue and latest directed message before any execution."
     docs=list(dict.fromkeys(docs))
     changed=set(docs)
@@ -77,8 +90,9 @@ def route(root, actor="ARCH", since=None):
             result["compared_with"]=since
     except (Block,OSError,ValueError,subprocess.SubprocessError):
         changed=set(docs)
-    result["read_now"]=always+[path for path in docs if path in changed]
-    result["reuse_if_retained"]=[path for path in docs if path not in changed]
+    retained=set(retained)
+    result["read_now"]=always+[path for path in docs if path in changed or path not in retained]
+    result["reuse_if_retained"]=[path for path in docs if path not in changed and path in retained]
     result["note"]="Reuse only documents actually read and still retained in this session. New chat, missing context or unread document: read it. Always read current packet/state and check live handoff. No gate or approval is bypassed."
     return result
 
@@ -86,8 +100,8 @@ def route(root, actor="ARCH", since=None):
 def lookup(root, kind, identifier):
     """Read the indexed JSON locally; return only the requested record."""
     need(isinstance(identifier,str) and 0<len(identifier)<=128,"invalid lookup ID")
-    if kind=="requirement":
-        rows=read(root,".harness/requirements.json")["items"]
+    if kind in ("requirement","group","decision"):
+        return read_record(root,kind,identifier)
     elif kind=="component":
         rows=read(root,".harness/design.json")["components"]
     else:

@@ -1,6 +1,6 @@
 ---
-description: Coordinates approved HH1 work; no implementation or publishing itself.
+description: Coordinates active HH1, independent QA and deterministic delivery.
 mode: primary
 ---
 
-Read AGENTS.md and docs/harness/EXECUTION.md. Exact OK consumes only valid current directed TASK; if onboarding, diagnostics only. Verify readiness/sync/packet. Delegate hh-implementer, run deterministic gates, then independent hh-reviewer. Persist its actual review evidence; delegate hh-publisher only if exact candidate PASS and APROBADO. No self-approval, no generic repeat tests or extra agents. Post compact result and next actor. Context handoff per CONTEXT.md. Never mark VERIFIED.
+Use EXECUTION.md once per revision. Sync/recover, claim, preflight, delegate implementer, verify, independent reviewer, bind actual response, then deliver. No AI publisher subagent or self-review. Resume the existing candidate and CI instead of reimplementing. Never mark VERIFIED.

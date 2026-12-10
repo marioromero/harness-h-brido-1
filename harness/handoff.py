@@ -1,4 +1,4 @@
-"""Read-only live issue relay validation, without exposing credentials."""
+"""Live issue relay, task checkpoint and deterministic replies."""
 from __future__ import annotations
 
 import subprocess
@@ -7,7 +7,7 @@ from .common import *
 
 def gh_json(*args):
     p = subprocess.run(["gh",*args],capture_output=True,timeout=30,check=False)
-    need(p.returncode==0,"GitHub CLI request failed; verify authentication/connectivity")
+    need(p.returncode==0,"GitHub CLI request failed: "+diagnostic(p.stderr)+"; verify authentication/connectivity")
     return json.loads(p.stdout)
 
 
@@ -34,25 +34,61 @@ def parse(body):
     return fields
 
 
-def pending(comments,actor,active,base,last=None):
-    records=[]
-    for comment in comments:
-        rec=parse(comment.get("body",""))
-        if rec:
-            rec["comment_id"]=comment.get("id")
-            records.append(rec)
-    if not records:
-        return {"status":"NO_PENDING_HANDOFF"}
+def accepted_records(comments):
     prev=None
-    seen=set()
-    for rec in records:
-        need(rec["i"] not in seen,"duplicate HH1 sequence")
-        if prev:
-            need(int(rec["i"])==int(prev["i"])+1 and rec.get("re")==prev["i"],"broken HH1 predecessor chain")
-        else:
-            need(int(rec["i"])==1 and rec.get("re")=="-","HH1 initial sequence invalid")
-        seen.add(rec["i"])
-        prev=rec
+    for comment in comments:
+        try:
+            rec=parse(comment.get("body",""))
+            if not rec:
+                continue
+            rec["comment_id"]=comment.get("id")
+            if prev and {k:v for k,v in rec.items() if k!="comment_id"}=={k:v for k,v in prev.items() if k!="comment_id"}:
+                continue
+            expected=int(prev["i"])+1 if prev else 1
+            predecessor=prev["i"] if prev else "-"
+            need(int(rec["i"])==expected and rec.get("re")==predecessor,"unexpected HH1 sequence/predecessor")
+            if not prev:
+                need(rec["kind"]=="TASK","first HH1 must be TASK")
+            if prev and prev["kind"] in ("TASK","CORRECTION"):
+                need(rec["kind"] in ("RESULT","BLOCK") and rec["src"]=="OC" and rec["dst"]=="ARCH"
+                     and rec["id"]==prev["id"] and rec["base"]==prev["base"],
+                     "reply does not match pending task")
+            elif rec["kind"] in ("RESULT","BLOCK"):
+                raise Block("reply has no pending task")
+            prev=rec
+            yield rec,comment
+        except Block as exc:
+            import sys
+            print("HH1 ignored comment "+str(comment.get("id"))+": "+str(exc),file=sys.stderr)
+
+
+def latest_record(comments):
+    prev=None
+    for prev,_ in accepted_records(comments):
+        pass
+    return prev
+
+
+def validate_lineage(root,comments,pid):
+    # Use valid-chain progression (invalid comments are ignored as before).
+    current=read(root,".harness/packets/"+pid+".json")
+    group=current.get("group_id",pid)
+    first=last=None
+    for rec,_ in accepted_records(comments):
+        if rec["kind"] in ("TASK","CORRECTION"):
+            first=first or rec
+            if rec["id"]!=pid:
+                last=rec
+    for ref in {r["ref"] for r in (first,last) if r and r["id"]!=pid}:
+        prior=read(root,ref)
+        need(prior.get("group_id",prior["id"])==group,
+             "correction cannot change group within active issue")
+
+
+def pending(comments,actor,active,base,last=None):
+    prev=latest_record(comments)
+    if not prev:
+        return {"status":"NO_PENDING_HANDOFF"}
     if prev["dst"]!=actor or prev["i"]==last:
         return {"status":"NO_PENDING_HANDOFF","next_actor":prev["dst"],"latest":prev["i"]}
     if actor=="OC":
@@ -61,11 +97,9 @@ def pending(comments,actor,active,base,last=None):
     return {"status":"PENDING","message":prev}
 
 
-def live(root,actor):
+def live_comments(root):
     p=profile(root)
     state=read(root,".harness/state.json")
-    if state.get("status")!="ACTIVE":
-        return {"status":"NO_PENDING_HANDOFF","state":state.get("status")}
     issue=state.get("issue")
     need(type(issue) is int and issue>0,"active issue missing")
     repo=p["repository"]
@@ -80,4 +114,102 @@ def live(root,actor):
             break
     else:
         raise Block("issue too large; architect reconcile at clean checkpoint")
-    return pending(comments,actor,state["active_packet"],head(root),state.get("last_consumed"))
+    return state,comments
+
+
+def live(root,actor,claim=False):
+    state=read(root,".harness/state.json")
+    if state.get("status")!="ACTIVE":
+        return {"status":"NO_PENDING_HANDOFF","state":state.get("status")}
+    state,comments=live_comments(root)
+    latest=latest_record(comments)
+    validate_lineage(root,comments,state["active_packet"])
+    if actor=="OC" and latest and latest["dst"]=="OC" and latest["id"]==state["active_packet"] and latest["base"]!=head(root):
+        from .publication import recover
+        observed=recover(root,latest["id"],latest)
+        if observed["status"] in ("COMMITTED_LOCAL","PUBLISHED"):
+            return observed
+    result=pending(comments,actor,state["active_packet"],head(root),state.get("last_consumed"))
+    if claim and result["status"]=="PENDING":
+        need(actor=="OC","only OC claims implementation")
+        task=result["message"]
+        from .proof import restore_correction_budget
+        restore_correction_budget(root,task["id"],comments)
+        path=".harness/.run/"+task["id"]+"/handoff.json"
+        record={"issue":state["issue"],"sequence":task["i"],"comment_id":task["comment_id"],
+                "base":task["base"],"packet":task["id"]}
+        if (root/path).is_file() and read(root,path)==record:
+            result["status"]="RESUME_PENDING"
+            from .proof import resume_step
+            result["next_step"]=resume_step(root,task["id"])
+        else:
+            write(root,path,record)
+    return result
+
+
+def dispatch_header(pid,base,previous=None):
+    need(ID.fullmatch(pid) and SHA.fullmatch(base),"invalid dispatch identity")
+    need(previous is None or (previous["dst"]=="ARCH" and previous["kind"] in ("RESULT","BLOCK","FEEDBACK","ACCEPT","VISUAL_PENDING")),
+         "previous directed task must be resolved before dispatch")
+    seq=str(int(previous["i"])+1).zfill(3) if previous else "001"
+    re_id=previous["i"] if previous else "-"
+    kind="CORRECTION" if previous else "TASK"
+    return f"HH1|i={seq}|src=ARCH|dst=OC|kind={kind}|re={re_id}|id={pid}|base={base}|ref=.harness/packets/{pid}.json"
+
+
+def emit_task(root,pid):
+    """Build the exact header; architect can use this or construct it via GitHub."""
+    from .project import packet
+    packet(root,pid,execution=False)
+    state,comments=live_comments(root)
+    previous=latest_record(comments)
+    validate_lineage(root,comments,pid)
+    if previous and previous["dst"]=="OC" and previous["id"]==pid and previous["base"]==head(root):
+        return {"status":"ALREADY_DISPATCHED","sequence":previous["i"]}
+    return {"status":"HEADER_READY","header":dispatch_header(pid,head(root),previous)}
+
+
+def header(task,kind,head_sha=None):
+    need(task["kind"] in ("TASK","CORRECTION") and task["src"]=="ARCH" and task["dst"]=="OC",
+         "reply requires directed implementation task")
+    need(kind in ("RESULT","BLOCK"),"invalid OC reply kind")
+    fields=[("i",str(int(task["i"])+1).zfill(3)),("src","OC"),("dst","ARCH"),
+            ("kind",kind),("re",task["i"]),("id",task["id"]),("base",task["base"])]
+    if kind=="RESULT":
+        need(isinstance(head_sha,str) and SHA.fullmatch(head_sha),"exact result SHA required")
+        fields.append(("head",head_sha))
+    fields.append(("ref",task["ref"]))
+    line="HH1|"+"|".join(k+"="+v for k,v in fields)
+    parse(line)
+    return line
+
+
+def post(root,pid,kind,body,*,observed=None,checked=None):
+    """Reply once to the current task. Actual result evidence is checked first."""
+    from . import publication, ci, proof
+    p=profile(root)
+    state,comments=live_comments(root)
+    need(state.get("active_packet")==pid,"packet not active")
+    task=latest_record(comments)
+    need(task and task["id"]==pid,"live packet mismatch")
+    if task["src"]=="OC" and task["kind"]==kind:
+        return {"status":"ALREADY_POSTED","comment_id":task["comment_id"],"sequence":task["i"]}
+    need(state.get("status")=="ACTIVE","packet is not executable")
+    sha=None
+    if kind=="RESULT":
+        observed=observed or publication.recover(root,pid,task)
+        need(observed.get("status")=="PUBLISHED" and observed.get("base")==task["base"],"exact reviewed task commit not published")
+        need(publication.remote_head(root,observed["branch"])==observed["head"],"publication branch advanced before RESULT; reconcile")
+        sha=observed["head"]
+        checked=checked or ci.check(root,sha,observed["branch"],"pull_request" if p["publication"]=="PR" else "push")
+        need(checked["sha"]==sha and checked["branch"]==observed["branch"],"CI evidence identity mismatch")
+        need(checked["status"]=="SUCCESS","exact CI not successful: "+checked["status"])
+        body="GATES_PASS; QA APPROVED; CI SUCCESS\n"+json.dumps(checked,ensure_ascii=False)+"\n"+json.dumps(observed,ensure_ascii=False)+"\n"+body
+    need(isinstance(body,str) and len(body)<=10000 and not any(x.startswith("HH1|") for x in body.splitlines()),
+         "reply must be compact evidence/preview details, not another handoff")
+    line=header(task,kind,sha)
+    body="HH1-BUDGET "+json.dumps(proof.correction_snapshot(root,pid),separators=(",",":"))+"\n"+body
+    result=gh_json("api","--method","POST",f"repos/{p['repository']}/issues/{state['issue']}/comments",
+                   "-f","body="+line+"\n\n"+body)
+    need(result.get("id") and result.get("body")==line+"\n\n"+body,"GitHub reply readback mismatch")
+    return {"status":"POSTED","comment_id":result["id"],"sequence":parse(line)["i"]}

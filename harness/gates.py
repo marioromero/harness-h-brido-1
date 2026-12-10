@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -12,15 +13,35 @@ from pathlib import Path
 from .common import *
 
 
+# Environment isolation is a test correctness control, not a sandbox.
+# Preserve platform/tool resolution only; project-specific toolchain variables
+# are declared as names, never inherited production application configuration.
+BASE_ENV = frozenset({"PATH","PATHEXT","SYSTEMROOT","WINDIR","COMSPEC","TEMP","TMP","TMPDIR",
+    "HOME","USERPROFILE","HOMEDRIVE","HOMEPATH","APPDATA","LOCALAPPDATA","PROGRAMDATA",
+    "PROGRAMFILES","PROGRAMFILES(X86)","LANG","LANGUAGE","LC_ALL","LC_CTYPE","TERM",
+    "NUMBER_OF_PROCESSORS","OS","PROCESSOR_ARCHITECTURE"})
+
+
+def adapter_env(g, environ=None):
+    environ=os.environ if environ is None else environ
+    keys=BASE_ENV | set(g.get("inherit_env",[]))
+    env={k:v for k,v in environ.items() if k.upper() in keys}
+    env.setdefault("CI","true")
+    env.update(g.get("env",{}))
+    return env
+
+
 def valid_argv(argv):
     need(isinstance(argv,list) and argv and all(isinstance(s,str) and s and "\0" not in s and "\n" not in s for s in argv),"invalid adapter argv")
     # Commands are reviewed project configuration, never authored by a packet.
-    need(not any(sensitive(s) for s in argv),"sensitive command argument")
+    # Architect-owned argv may reference a synthetic .env.test file; no real credentials.
 
 
 def registry(root,p):
     value = read(root,".harness/gates.json")
     need(value.get("schema")==1 and value.get("status")=="APPROVED","gate registry not approved")
+    passthrough=p.get("toolchain_env",[])
+    need(isinstance(passthrough,list) and all(isinstance(k,str) and re.fullmatch(r"[A-Z_][A-Z0-9_]*",k) for k in passthrough),"invalid toolchain environment names")
     rows = value.get("gates")
     need(isinstance(rows,list) and rows,"empty gate registry")
     gates = {}
@@ -43,8 +64,8 @@ def registry(root,p):
         env = g.get("env",{})
         need(isinstance(env,dict) and all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",k) and isinstance(v,str)
              for k,v in env.items()),"invalid synthetic environment")
-        need(not any(re.search(r"(?i)secret|token|password|credential|private_key",k) for k in env),
-             "do not store credentials in gate configuration")
+        # Names such as JWT_SECRET are legitimate for synthetic test values.
+        # Approved gate config must contain only non-production fixtures.
         signature = (tuple(g["argv"]),cwd,tuple(sorted(env.items())))
         need(signature not in signatures,"duplicate command: combine its covered checks")
         signatures.add(signature)
@@ -57,7 +78,7 @@ def registry(root,p):
                 need(any(path_matches(item,x) for x in p.get("test_only_paths",[])),"unproven incremental exclusion")
             for item in reuse["artifacts"]:
                 relative_path(item)
-        gates[gid] = dict(g,kind="command")
+        gates[gid] = dict(g,kind="command",inherit_env=passthrough)
     return gates
 
 
@@ -94,14 +115,7 @@ def typed_check(value):
     need(set(value)<=allowed and ID.fullmatch(value.get("id","")) and not value["id"].startswith("HH-"),
          "invalid typed check fields")
     path = relative_path(value.get("path"))
-    parts = path.split("/")
-    need(not any(p.startswith(".") for p in parts) and not any(p.lower().split(".")[0] in
-         {"secret","secrets","credential","credentials","storage","node_modules","vendor"} for p in parts),
-         "file check must target visible source")
-    need(Path(path).suffix.lower() in {".php",".py",".rb",".go",".rs",".java",".kt",".cs",".c",".h",".cpp",
-         ".js",".jsx",".ts",".tsx",".vue",".svelte",".html",".css",".scss",".md",".json",".xml",".yaml",".yml",
-         ".toml",".sql",".txt",".swift",".dart",".svg",".sh",".ps1",".gradle",".properties",".proto",".graphql"},
-         "unrecognized source file suffix")
+    need(not sensitive(path),"actual environment credential file is not a source criterion")
     op = value.get("operation")
     need(op in ("exists","absent","contains","not_contains") and value.get("mandatory") is True,
          "invalid file check operation or optional acceptance")
@@ -116,9 +130,10 @@ def typed_check(value):
 
 def plan_for_packet(root,p,q,gates):
     extra = [typed_check(x) for x in q.get("file_checks",[])]
+    extra += [{"id":"HH-DESIGN-"+str(i+1),"path":relative_path(path),"operation":"exists","mandatory":True,"kind":"file_check","timeout_s":30} for i,path in enumerate(q.get("design_changes",[]))]
     common = [{"id":"HH-SCOPE","kind":"scope","mandatory":True,"timeout_s":30},
               {"id":"HH-DIFF","kind":"diff","mandatory":True,"timeout_s":30}]
-    app = applicable(gates,p,q["stage"],q.get("gate_ids",[]))
+    app = applicable(gates,p,q.get("regression_phase",q["stage"]),q.get("gate_ids",[]))
     plan = common+extra+app
     ids = [g["id"] for g in plan]
     need(len(set(ids))==len(ids),"duplicate resolved gate ID")
@@ -140,9 +155,26 @@ def file_check(root,g):
         data = stream.read(2*1024*1024+1)
     if len(data)>2*1024*1024:
         return False
+    if b"\x00" in data:
+        return False
     text = data.decode("utf-8-sig").replace("\r\n","\n")
     matches = [x.replace("\r\n","\n") in text for x in g["literals"]]
     return all(matches) if op=="contains" else not any(matches)
+
+
+def terminate_tree(proc):
+    if os.name=="nt":
+        subprocess.run(["taskkill","/PID",str(proc.pid),"/T","/F"],
+                       stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                       timeout=20,check=False)
+    else:
+        try:
+            os.killpg(proc.pid,signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    if proc.poll() is None:
+        proc.kill()
+    proc.wait(timeout=20)
 
 
 def run_command(root,g):
@@ -154,27 +186,35 @@ def run_command(root,g):
     resolved = shutil.which(argv[0])
     if resolved:
         argv[0] = resolved
-    env = dict(os.environ,**g.get("env",{}))
+    env = adapter_env(g)
     # Approved adapters must use isolated synthetic environment; credentials
     # never originate from harness config. No shell strings from packets.
     try:
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-            result = subprocess.run(argv,cwd=cwd,env=env,stdout=out,stderr=err,
-                                    timeout=g["timeout_s"],check=False)
-            # Never copy raw output into Git evidence. Only bounded, redacted
-            # local diagnostic tail for actual failed commands.
-            tail = ""
-            if result.returncode:
+            proc=subprocess.Popen(argv,cwd=cwd,env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=err,
+                                  start_new_session=os.name!="nt",
+                                  creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name=="nt" else 0)
+            timed_out=False
+            try:
+                code=proc.wait(timeout=g["timeout_s"])
+            except subprocess.TimeoutExpired:
+                timed_out=True
+                terminate_tree(proc)
+                code=124
+            except KeyboardInterrupt:
+                terminate_tree(proc)
+                raise
+            tail=""
+            if code:
                 parts=[]
-                for f in (out,err):
-                    f.seek(max(0,f.tell()-3000))
-                    parts.append(f.read(3000).decode("utf-8","replace"))
-                tail = "\n".join(parts)
-                tail = re.sub(r"(?im)^.*(?:password|secret|token|api[_-]?key|authorization|credential|\.env).*$",
-                              "[redacted sensitive line]",tail)
-            return result.returncode,time.monotonic()-start,tail
-    except subprocess.TimeoutExpired:
-        return 124,time.monotonic()-start,"command timed out"
+                for stream in (out,err):
+                    stream.seek(0,os.SEEK_END)
+                    stream.seek(max(0,stream.tell()-3000))
+                    parts.append(stream.read(3000).decode("utf-8","replace"))
+                tail=redact("\n".join(parts))
+                if timed_out:
+                    tail="command timed out\n"+tail
+            return code,time.monotonic()-start,tail
     except OSError:
         return 127,time.monotonic()-start,"approved executable unavailable"
 

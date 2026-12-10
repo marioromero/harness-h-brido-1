@@ -2,11 +2,35 @@ name: Harness contracts and regression tests
 on:
   pull_request:
   push:
+    branches: [main] # onboarding sets this to the project default branch
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  harness:
+  contracts:
+    name: Validate project contracts
+    runs-on: ubuntu-latest
+    outputs:
+      core: ${{ steps.classify.outputs.core }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Validate project contracts
+        run: python -m harness validate
+      - name: Classify harness changes
+        id: classify
+        env:
+          HH_BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python -m harness core-impact
+  regression:
+    name: Harness regression (${{ matrix.os }})
+    needs: contracts
+    if: ${{ needs.contracts.outputs.core == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -15,10 +39,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.11'
       - name: Run harness regression tests
         run: python -m unittest discover -s tests/harness -v
-      - name: Validate project contracts
-        run: python -m harness validate

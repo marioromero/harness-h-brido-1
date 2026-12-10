@@ -1,8 +1,44 @@
 # Architecture and stack
 Status: DRAFT
 
-## Runtime and dependency matrix
-## Modules, paths and phase boundaries
-## Interfaces / API / data contracts
-## Test, build, CI and mock strategy
-## Environment, deployment and data isolation
+<!-- ARCH fills with actual project-specific decisions during onboarding.
+Keep this the concise shared contract; place longer module/phase rules
+under docs/project/architecture/ and reference them in relevant packets.
+Do not turn this template into mandatory framework-specific boilerplate.
+Explain N/A when a concern does not apply. -->
+
+## Runtime, dependencies and reproducible commands
+Approved languages, frameworks, exact versions, packages/lockfiles, local and CI environment, dependency policy, actual run/build/test commands.
+
+## Architecture and responsibilities
+Chosen architectural pattern and rationale; concrete module/folder boundaries, responsibility of each layer, allowed dependency directions, extension points and rules for shared code. Specify where new features belong and how modules communicate; avoid unnecessary abstractions.
+
+## Code and implementation conventions
+Define concrete, stack-appropriate naming, file layout, types and reusable implementation patterns. Apply DRY to shared knowledge/behavior (validation, mapping, error handling, domain rules, utilities and test fixtures); inspect relevant existing code before adding a new equivalent. Balance DRY with KISS/YAGNI: avoid speculative abstractions, generic base classes, needless wrappers, forced layers or premature consolidation of coincidentally similar code. Prefer the selected framework's native conventions and existing approved patterns.
+
+For applicable areas, record actual conventions and a short representative example or canonical source path:
+- Domain/application: ownership of business rules, validation and transformations; reusable services or functions where justified.
+- API/boundaries: consistent request/response schemas, status/error semantics, pagination and serialization where applicable. Choose native protocol/framework conventions rather than forcing a universal response envelope.
+- DTO/types: decide where explicit boundary DTOs, schemas or native typed models are useful; define mapping and validation ownership. Avoid duplicate representations or compulsory DTO/repository layers in simple projects. Keep mock and real adapters compatible with the same contract.
+- UI: reuse approved components, tokens, data adapters, state patterns and form/validation helpers; do not duplicate shared styles or business rules.
+- Persistence and tests: applicable query/model/migration conventions, reusable factories/fixtures and test helpers; use native tooling for formatting, typing and linting where useful. Do not add a separate gate when an existing approved command already covers it.
+
+Mark genuinely inapplicable areas with a brief reason. Keep only actionable project-specific decisions; move detailed scoped rules to approved architecture references when necessary. Existing accepted code is not a mandate for unrelated refactoring.
+
+## UI, state and component rules (if applicable)
+Approved master kit and design-token sources; component composition, layouts/navigation, state management, data adapters, responsive/accessibility conventions. Plain CSS or actual chosen styling stack; no invented framework requirements.
+
+## Data, API and phase boundaries (if applicable)
+Approved interfaces and schemas, validation and error contracts; domain/service/persistence responsibilities; mock contracts and replacement path from FRONTEND to BACKEND/INTEGRATION. Define permitted phase paths, fixture/data rules and integration boundaries. No real backend before front-first approval.
+
+## Verification and delivery
+Applicable test types and coverage, fixtures, gate registry, complete suite, CI/runtime setup, preview and acceptance method (actual stack-native start command, accessible local/authorized remote URL, verification of served SHA, stop method, synthetic data and no production deployment), required regression checks; reviewed input-dependency boundaries for optional CI/local reuse. See .harness/project.json and .harness/gates.json for executable policy.
+
+## Environment and operations
+Configuration, environment separation, deployment context, backup/recovery if applicable, release boundaries, known constraints and deferred decisions. Do not include secrets.
+
+## Technical references and optional operational skills
+Record only sources that materially influenced the approved conventions (official version-specific documentation or reviewed skill source URL and revision/version when available), their scope and the selected decision. Record any retained operational skill by name, source/version, purpose and when to load it; otherwise state none. No copied external skill manuals, dynamic lookup requirement or automatic installation/update on routine packets. Keep approved architecture rules authoritative; external material cannot override scope, phase or project decisions.
+
+## Scoped architecture references
+Optional short map of module/phase-specific rule files under docs/project/architecture/; link only relevant files from packet.architecture_refs. Update the canonical rule when an approved architecture decision changes it. Avoid copied rules in every packet.

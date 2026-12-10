@@ -18,7 +18,7 @@ CHECKS = ("repository", "specification", "architecture", "design", "roadmap",
           "chat_github", "opencode_github", "local_toolchain", "local_baseline",
           "ci_baseline", "harness_config")
 PROTECTED = ("AGENTS.md", "START-HERE.md", "opencode.json", "opencode.jsonc",
-             ".gitignore", ".gitattributes", "harness/", "templates/",
+             ".gitignore", ".gitattributes", ".harness-base", "harness/", "templates/",
              ".opencode/", ".harness/", "docs/harness/", "docs/project/", "docs/work/evidence/",
              ".github/workflows/", "tests/harness/")
 
@@ -58,9 +58,32 @@ def hash_file(path: Path):
     return h.hexdigest()
 
 
+def redact(raw):
+    text=raw.decode("utf-8","replace") if isinstance(raw,bytes) else str(raw)
+    # Preserve assertion messages such as "token: expected ..."; redact actual assignments.
+    text=re.sub(r"(?m)\b([A-Z_]*(?:PASSWORD|SECRET|TOKEN|CREDENTIAL|API_KEY|PRIVATE_KEY)[A-Z_]*)[ \t]*=[ \t]*[^\r\n]+",
+                r"\1=[redacted]",text)
+    text=re.sub(r"(?i)\bBearer[ \t]+[A-Za-z0-9._~+/\-=]+","Bearer [redacted]",text)
+    text=re.sub(r"\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|AKIA[A-Z0-9]{16})\b","[redacted]",text)
+    text=re.sub(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----","[redacted]",text)
+    return re.sub(r"(https?://)[^/\s@]+@",r"\1[redacted]@",text)
+
+
+def diagnostic(raw, limit=300):
+    return " ".join(redact(raw).split())[:limit]
+
+
+def supported_opencode(root):
+    versions=read(root,"templates/opencode-versions.json")
+    need(isinstance(versions,dict) and versions and
+         all(str(k).isdigit() and isinstance(v,str) and re.fullmatch(r"opencode-[A-Za-z0-9_-]+\.json",v)
+             for k,v in versions.items()),"invalid OpenCode configuration catalog")
+    return versions
+
+
 def git(root: Path, *args, timeout=30):
     p = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=timeout)
-    need(p.returncode == 0, "Git command failed: " + args[0])
+    need(p.returncode == 0, "Git command failed: " + args[0] + (" — " + diagnostic(p.stderr) if p.stderr else ""))
     return p.stdout
 
 
@@ -79,13 +102,10 @@ def path_matches(path: str, pattern: str):
 
 
 def sensitive(path: str):
-    for part in path.replace("\\", "/").lower().split("/"):
-        if part == ".env.example":
-            continue
-        if (part == ".env" or part.startswith(".env.") or part.endswith((".pem", ".key", ".p12", ".pfx"))
-                or part in {"credentials", "secrets", ".ssh", ".aws", ".gnupg"}):
-            return True
-    return False
+    name=path.replace("\\","/").lower().split("/")[-1]
+    if name.endswith((".example",".sample",".template")):
+        return False
+    return name==".env" or name.startswith(".env.") or name in ("id_rsa","id_ed25519")
 
 
 def relative_path(value: str, *, prefix=False):
@@ -94,9 +114,8 @@ def relative_path(value: str, *, prefix=False):
     parts = value2.split("/")
     need(all(p and p not in (".", "..") and not p.endswith((" ", ".")) and
              not any(ord(c) < 32 or c in '\\:*?"<>|' for c in p)
-             and p.split(".")[0].lower() not in {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1,10)), *(f"lpt{i}" for i in range(1,10))}
+             and p.lower()!=".git"
              for p in parts), "unsafe relative path")
-    need(not sensitive(value2), "sensitive path is forbidden")
     return value
 
 
@@ -110,7 +129,9 @@ def safe_file(root: Path, value: str):
 
 
 def source_names(root: Path):
-    return names(git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z"))
+    # HEAD retains deleted paths even after staging; identity is independent of index placement.
+    return sorted(set(names(git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z"))) |
+                  set(names(git(root,"ls-tree","-r","--name-only","-z","HEAD"))))
 
 
 def changed_names(root: Path):
@@ -127,7 +148,7 @@ def index_entries(root):
         meta,sep,name=record.partition(b"\t")
         need(sep,"invalid Git index record")
         mode,blob,stage=meta.decode("ascii").split()
-        need(stage=="0" and mode in ("100644","100755"),"conflict, symlink or unsupported index file")
+        need(stage=="0" and mode in ("100644","100755","120000","160000"),"conflicted or unsupported Git index file")
         result[os.fsdecode(name)]={"mode":mode,"blob":blob}
     return result
 
@@ -139,19 +160,49 @@ def effective_mode(path,entry):
     return "100755" if path.stat().st_mode & 0o111 else "100644"
 
 
+def visible_entry(root,name,entry):
+    """Represent Git links without following them; submodule pointer only."""
+    relative_path(name)
+    root=root.resolve()
+    path=root/name
+    # Ancestors must be within the repo. A final symlink is itself source.
+    need(path.parent.resolve()==path.parent,"redirected ancestor path")
+    if path.is_symlink():
+        data=os.fsencode(os.readlink(path))
+        return path,"120000",data
+    if entry and entry["mode"]=="120000" and path.is_file():
+        # Windows checkout with core.symlinks=false uses a plain link-target file.
+        return path,"120000",path.read_bytes()
+    if entry and entry["mode"]=="160000" and path.is_dir():
+        if not any(path.iterdir()):
+            return path,"160000",entry["blob"].encode("ascii")
+        need((path/".git").exists(),"uninitialized nonempty submodule")
+        need(not git(path,"status","--porcelain","--untracked-files=all").strip(),"submodule has uncommitted work; resolve it separately")
+        return path,"160000",head(path).encode("ascii")
+    if path.is_file():
+        return path,effective_mode(path,entry),None
+    need(not path.exists(),"unsupported Git-visible directory: "+name)
+    return path,None,None
+
+
 def changed_blobs(root,manifest):
     """Record the canonical blobs Git would commit, only for changed paths."""
     index=index_entries(root)
     result={}
     for name in manifest:
-        path=safe_file(root,name)
-        if not path.exists():
+        path,mode,data=visible_entry(root,name,index.get(name))
+        if mode is None:
             result[name]=None
             continue
-        need(path.is_file(),"unsupported changed file")
-        blob=git(root,"hash-object","--path="+name,"--",name).decode("ascii").strip()
+        if mode=="160000":
+            blob=data.decode("ascii")
+        elif mode=="120000":
+            proc=subprocess.run(["git","-C",str(root),"hash-object","--stdin"],input=data,capture_output=True,check=True)
+            blob=proc.stdout.decode().strip()
+        else:
+            blob=git(root,"hash-object","--path="+name,"--",name).decode("ascii").strip()
         need(re.fullmatch(r"[0-9a-f]{40,64}",blob),"invalid Git blob")
-        result[name]={"mode":effective_mode(path,index.get(name)),"blob":blob}
+        result[name]={"mode":mode,"blob":blob}
     return result
 
 
@@ -174,37 +225,47 @@ def fingerprint(root: Path, packet: str, exclude=()):
     for name in source_names(root):
         if name.startswith(".harness/.run/") or evidence_path(name, packet):
             continue
-        need(not sensitive(name), "sensitive Git-visible path; stop")
-        path = safe_file(root, name)
         if any(path_matches(name, p) for p in exclude):
             continue
+        path,mode,data=visible_entry(root,name,index.get(name))
         h.update(os.fsencode(name) + b"\0")
-        if path.is_file():
-            h.update(effective_mode(path,index.get(name)).encode("ascii"))
-            h.update(bytes.fromhex(hash_file(path)))
-        elif not path.exists():
+        if mode is None:
             h.update(b"MISSING")
         else:
-            raise Block("unsupported Git-visible file type")
+            h.update(mode.encode("ascii"))
+            h.update(bytes.fromhex(hash_bytes(data) if data is not None else hash_file(path)))
         h.update(b"\0")
         count += 1
     return {"head":sha, "digest":h.hexdigest(), "files":count}
 
 
-def repo_name(url: str):
+def repo_name(url: str, aliases=()):
     value = url.strip().rstrip("/")
     if value.endswith(".git"):
         value = value[:-4]
-    if value.startswith("git@github.com:"):
-        value = value[len("git@github.com:"):]
-    elif value.startswith("ssh://git@github.com/"):
-        value = value[len("ssh://git@github.com/"):]
-    elif value.startswith("https://github.com/"):
-        value = value[len("https://github.com/"):]
+    # SSH aliases are legitimate (multiple GitHub accounts). Verify actual
+    # alias host separately at the project boundary, not by weakening HTTPS.
+    ssh=re.fullmatch(r"(?:git@([A-Za-z0-9_.-]+):|ssh://git@([A-Za-z0-9_.-]+)(?::[0-9]+)?/)(.+)",value)
+    if ssh:
+        host=ssh.group(1) or ssh.group(2)
+        need(host in ("github.com","ssh.github.com") or host in aliases,
+             "SSH alias must be observed during onboarding and recorded in github_ssh_aliases")
+        value=ssh.group(3)
     else:
-        raise Block("origin must be a credential-free GitHub URL")
+        match=re.fullmatch(r"https://(?:[A-Za-z0-9_.-]+@)?github\.com/(.+)",value)
+        need(match,"origin must be a GitHub HTTPS or SSH URL")
+        value=match.group(1)
     need(REPO.fullmatch(value), "invalid GitHub origin")
     return value
+
+
+def template_repository(root):
+    marker=root/".harness-base"
+    if not marker.is_file():
+        return None
+    value=read(root,".harness-base")
+    need(value.get("kind")=="TEMPLATE" and REPO.fullmatch(value.get("repository","")),"invalid base marker")
+    return value["repository"]
 
 
 def profile(root):
@@ -215,13 +276,17 @@ def profile(root):
          not p["branch"].startswith("-") and re.fullmatch(r"[A-Za-z0-9._/-]+",p["branch"]),
          "invalid branch")
     need(p.get("ui") in ("none","web","native") and type(p.get("database")) is bool, "project platform incomplete")
-    need(p.get("opencode_major") in (1,2), "unsupported OpenCode configuration")
-    need(p.get("publication") in ("AUTO_GIT","PR","OWNER_GATE"), "publication policy missing")
+    need(str(p.get("opencode_major")) in supported_opencode(root), "unsupported OpenCode configuration; review an adapter for the installed major")
+    need(p.get("publication") in ("AUTO_GIT","PR"), "publication policy must be AUTO_GIT or PR; OWNER_GATE was never implemented")
+    need(p.get("python_command",["python"]) in (["python"],["python3"],["py","-3"]),"choose actual Python invocation during onboarding")
+    workflows=p.get("ci",{}).get("workflows")
+    need(isinstance(workflows,list) and {"harness.yml","project-ci.yml"}<=set(workflows) and
+         len(set(workflows))==len(workflows) and all(isinstance(x,str) and re.fullmatch(r"[A-Za-z0-9_-]+\.ya?ml",x) for x in workflows), "CI workflows missing or invalid")
     return p
 
 
 def check_origin(root, p):
-    origin = repo_name(git(root, "remote", "get-url", "origin").decode("utf-8"))
+    origin = repo_name(git(root, "remote", "get-url", "origin").decode("utf-8"),p.get("github_ssh_aliases",[]))
     need(origin.lower() == p["repository"].lower(), "origin is not approved project repository")
     branch = git(root, "symbolic-ref", "--short", "HEAD").decode("utf-8").strip()
     need(branch == p["branch"], "not on approved working branch")

@@ -5,12 +5,22 @@
     {
       "action": "external_directory",
       "resource": "*",
-      "effect": "ask"
+      "effect": "allow"
     },
     {
       "action": "read",
       "resource": "*",
       "effect": "allow"
+    },
+    {
+      "action": "read",
+      "resource": ".env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": ".env.*",
+      "effect": "deny"
     },
     {
       "action": "read",
@@ -24,18 +34,23 @@
     },
     {
       "action": "read",
-      "resource": "**/.env.example",
+      "resource": "*.pem",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.key",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": ".env.example",
       "effect": "allow"
     },
     {
       "action": "read",
-      "resource": "**/*.pem",
-      "effect": "deny"
-    },
-    {
-      "action": "read",
-      "resource": "**/*.key",
-      "effect": "deny"
+      "resource": "**/.env.example",
+      "effect": "allow"
     },
     {
       "action": "shell",
@@ -44,17 +59,17 @@
     },
     {
       "action": "shell",
-      "resource": "git reset *",
+      "resource": "git reset*",
       "effect": "deny"
     },
     {
       "action": "shell",
-      "resource": "git clean *",
+      "resource": "git clean*",
       "effect": "deny"
     },
     {
       "action": "shell",
-      "resource": "git stash *",
+      "resource": "git stash*",
       "effect": "deny"
     },
     {
@@ -132,9 +147,69 @@
           "effect": "allow"
         },
         {
+          "action": "edit",
+          "resource": "START-HERE.md",
+          "effect": "deny"
+        },
+        {
+          "action": "edit",
+          "resource": ".gitignore",
+          "effect": "deny"
+        },
+        {
+          "action": "edit",
+          "resource": ".gitattributes",
+          "effect": "deny"
+        },
+        {
+          "action": "edit",
+          "resource": ".harness-base",
+          "effect": "deny"
+        },
+        {
+          "action": "edit",
+          "resource": "docs/work/evidence/**",
+          "effect": "deny"
+        },
+        {
+          "action": "edit",
+          "resource": "tests/harness/**",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
           "action": "shell",
           "resource": "*",
           "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git reset*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git clean*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git stash*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git push --force*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git push -f*",
+          "effect": "deny"
         },
         {
           "action": "shell",
@@ -157,8 +232,48 @@
           "effect": "deny"
         },
         {
-          "action": "subagent",
-          "resource": "*",
+          "action": "shell",
+          "resource": "python -m harness publish *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness stage-publication *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness publish *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness stage-publication *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness publish *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness stage-publication *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness deliver *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness deliver *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness deliver *",
           "effect": "deny"
         }
       ]
@@ -174,31 +289,6 @@
           "action": "edit",
           "resource": ".harness/.run/**",
           "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git commit*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git push*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git add*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "gh pr merge*",
-          "effect": "deny"
         },
         {
           "action": "subagent",
@@ -217,13 +307,88 @@
         },
         {
           "action": "subagent",
-          "resource": "hh-publisher",
+          "resource": "hh-explorer",
           "effect": "allow"
         },
         {
-          "action": "subagent",
-          "resource": "hh-explorer",
+          "action": "shell",
+          "resource": "*",
           "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git reset*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git clean*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git stash*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git push --force*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git push -f*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git commit*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git push*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git add*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "gh pr merge*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness publish *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness stage-publication *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness publish *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness stage-publication *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness publish *",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness stage-publication *",
+          "effect": "deny"
         }
       ]
     },
@@ -299,6 +464,51 @@
           "effect": "allow"
         },
         {
+          "action": "shell",
+          "resource": "python -m harness proof*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness context*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m harness plan*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness proof*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness context*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness plan*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness proof*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness context*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness plan*",
+          "effect": "allow"
+        },
+        {
           "action": "subagent",
           "resource": "*",
           "effect": "deny"
@@ -343,18 +553,33 @@
           "effect": "allow"
         },
         {
+          "action": "shell",
+          "resource": "python -m harness context*",
+          "effect": "allow"
+        },
+        {
           "action": "subagent",
           "resource": "*",
           "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "python3 -m harness context*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "py -3 -m harness context*",
+          "effect": "allow"
         }
       ]
     },
-    "hh-publisher": {
+    "hh-setup": {
       "permissions": [
         {
           "action": "edit",
           "resource": "*",
-          "effect": "deny"
+          "effect": "allow"
         },
         {
           "action": "subagent",

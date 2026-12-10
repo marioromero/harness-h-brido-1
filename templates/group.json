@@ -1,0 +1,14 @@
+{
+  "id": "F-001",
+  "title": "",
+  "stage": "FRONTEND",
+  "requirements": [],
+  "depends_on": [],
+  "visual_required": true,
+  "status": "PLANNED",
+  "evidence_ref": null,
+  "correction_budget": {
+    "epoch": 0,
+    "failures": []
+  }
+}
