@@ -1110,6 +1110,18 @@ class Fixture(unittest.TestCase):
         with mock.patch("harness.__main__.records",side_effect=AssertionError("unnecessary full roadmap read")):
             self.assertEqual(status(self.root)["groups_total"],1)
 
+    def test_documented_cli_commands_have_parser_help(self):
+        import re
+        files=[ROOT/"docs/harness"/name for name in ("CLI.md","EXECUTION.md","SETUP.md","HANDOFF.md")]
+        commands=set()
+        for path in files:
+            commands.update(re.findall(r"python -m harness ([a-z][a-z-]+)",path.read_text(encoding="utf-8")))
+        with contextlib.redirect_stdout(io.StringIO()):
+            for cmd in sorted(commands):
+                with self.subTest(cmd=cmd),self.assertRaises(SystemExit) as result:
+                    main([cmd,"--help"],root=self.root)
+                self.assertEqual(result.exception.code,0)
+
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")
         profile,packet,registry=p.packet(self.root,"F-001")

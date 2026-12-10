@@ -15,6 +15,10 @@
     "opencode": {
       "name": null,
       "context_limit": null
+    },
+    "reviewer": {
+      "name": null,
+      "context_limit": null
     }
   },
   "publication": "AUTO_GIT",

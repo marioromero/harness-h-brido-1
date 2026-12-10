@@ -404,6 +404,7 @@ def bind_review(root,pid,response):
 
 
 def prune_published(root,pid):
+    need(ID.fullmatch(pid),"invalid packet ID")
     q=read(root,".harness/packets/"+pid+".json")
     group=read_record(root,"group",q.get("group_id",pid))
     from .project import verified_group

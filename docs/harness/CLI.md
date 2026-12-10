@@ -15,6 +15,7 @@ Use the Python invocation recorded in profile.python_command (examples use pytho
 - python -m harness verify ID; proof ID
 - python -m harness bind-review ID --response .harness/.run/ID/reviewer-response.json
 - python -m harness recover ID
+- python -m harness prune ID (optional; accepted inactive group, only local duplicates of exact committed successful evidence)
 - python -m harness deliver ID --body-file .harness/.run/ID/result.md [--timeout 600]
 - python -m harness ci-check SHA [--branch BRANCH --event push|pull_request]
 - python -m harness ci-wait SHA [--branch BRANCH --event push|pull_request --timeout 600]
@@ -22,4 +23,4 @@ Use the Python invocation recorded in profile.python_command (examples use pytho
 - python -m harness ci; core-impact; product-mode; impact (CI usage)
 - publish ID; prepare-publication ID; stage-publication ID; publish-check ID (diagnostic publication primitives; normal orchestrator uses deliver)
 
-Semicolon-separated examples are separate commands. init creates DRAFT without overwrite. doctor observes local tools; readiness validates structure, not human truth. context/plan read-only; preflight validates scope before coding. verify uses configured reuse automatically, prints failure tail and diagnostic path; bind-review binds actual delegated response. recover is read-only. deliver performs exact reviewed publication, CI and reply once; no AI publisher. Exit 2 means pending, not failure. ci-check/ci-wait --allow-control is for structural dispatch evidence only, never product acceptance. See EXECUTION.md for normal flow, SETUP.md for onboarding, HANDOFF.md for transitions. No auto deploy.
+Semicolon-separated examples are separate commands. init creates DRAFT without overwrite. doctor observes local tools; readiness validates structure, not human truth. context/plan read-only; preflight validates scope before coding. verify uses configured reuse automatically, prints failure tail and diagnostic path; bind-review binds actual delegated response. recover is read-only and reports next_step for existing proof/review. prune is explicit, never automatic; preserves pending work and failed diagnostics. deliver performs exact reviewed publication, CI and reply once; no AI publisher. Exit 2 means pending, not failure. ci-check/ci-wait --allow-control is for structural dispatch evidence only, never product acceptance. See EXECUTION.md for normal flow, SETUP.md for onboarding, HANDOFF.md for transitions. No auto deploy.

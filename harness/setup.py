@@ -115,8 +115,9 @@ def publish(root):
         entries=index_entries(root)
         raw=b"".join(os.fsencode(n)+b"\x00" for n in report["manifest"]
                      if n in entries or os.path.lexists(root/n))
-        proc=subprocess.run(["git","-C",str(root),"--literal-pathspecs","add","-A","--pathspec-from-file=-","--pathspec-file-nul"],input=raw,capture_output=True,timeout=60)
-        need(proc.returncode==0,"setup staging failed: "+diagnostic(proc.stderr))
+        if raw:
+            proc=subprocess.run(["git","-C",str(root),"--literal-pathspecs","add","-A","--pathspec-from-file=-","--pathspec-file-nul"],input=raw,capture_output=True,timeout=60)
+            need(proc.returncode==0,"setup staging failed: "+diagnostic(proc.stderr))
         entries=index_entries(root)
         need(set(names(git(root,"diff","--cached","--no-renames","--name-only","-z","HEAD","--")))==set(report["manifest"])
              and all(entries.get(n)==v for n,v in report["blobs"].items())

@@ -32,7 +32,7 @@ Approved master kit and design-token sources; component composition, layouts/nav
 Approved interfaces and schemas, validation and error contracts; domain/service/persistence responsibilities; mock contracts and replacement path from FRONTEND to BACKEND/INTEGRATION. Define permitted phase paths, fixture/data rules and integration boundaries. No real backend before front-first approval.
 
 ## Verification and delivery
-Applicable test types and coverage, fixtures, gate registry, complete suite, CI/runtime setup, preview and acceptance method, required regression checks; reviewed input-dependency boundaries for optional CI/local reuse. See .harness/project.json and .harness/gates.json for executable policy.
+Applicable test types and coverage, fixtures, gate registry, complete suite, CI/runtime setup, preview and acceptance method (actual stack-native start command, accessible local/authorized remote URL, verification of served SHA, stop method, synthetic data and no production deployment), required regression checks; reviewed input-dependency boundaries for optional CI/local reuse. See .harness/project.json and .harness/gates.json for executable policy.
 
 ## Environment and operations
 Configuration, environment separation, deployment context, backup/recovery if applicable, release boundaries, known constraints and deferred decisions. Do not include secrets.
