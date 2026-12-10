@@ -285,6 +285,8 @@ def progress_counts(groups):
 def check_progress(state,groups):
     if "progress_by_phase" in state:
         need(state["progress_by_phase"]==progress_counts(groups),"state progress counters differ from active groups")
+    if "retired_groups" in state:
+        need(type(state["retired_groups"]) is int and state["retired_groups"]==sum(r["status"] in RETIRED for r in groups.values()),"state retired count differs from groups")
 
 
 def validate(root):
@@ -342,6 +344,12 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     group = groups.get(q.get("group_id",pid))
     need(group and q.get("stage")==group["stage"] and group["status"] in (("APPROVED",) if execution else ("APPROVED","PUBLISHED","VISUAL_PENDING","BLOCKED")), "packet/roadmap mismatch")
     need(state.get("status") in (("ACTIVE","PUBLISHED","BLOCKED","VISUAL_PENDING") if allow_inactive and not execution else ("ACTIVE",)) and state.get("active_packet")==pid and state.get("phase")==q["stage"] and type(state.get("issue")) is int and state["issue"]>0, "packet is not active")
+    budget=group.get("correction_budget",{"epoch":0,"failures":[]})
+    need(isinstance(budget,dict) and budget.get("epoch")==state.get("correction_epoch",0)
+         and isinstance(budget.get("failures"),list)
+         and all(isinstance(x,str) and x for x in budget["failures"])
+         and (budget["epoch"]==0 or budget.get("reconciliation")),
+         "invalid group correction budget/epoch")
     need(q.get("requirements") and set(q["requirements"])==set(group["requirements"]) and string_criteria(q.get("acceptance")), "packet acceptance/requirements mismatch")
     need(set(q.get("depends_on",[]))==set(group["depends_on"]), "packet dependencies mismatch")
     for dep in group["depends_on"]:

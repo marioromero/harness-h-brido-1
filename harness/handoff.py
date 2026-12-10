@@ -34,7 +34,7 @@ def parse(body):
     return fields
 
 
-def latest_record(comments):
+def accepted_records(comments):
     prev=None
     for comment in comments:
         try:
@@ -56,27 +56,28 @@ def latest_record(comments):
             elif rec["kind"] in ("RESULT","BLOCK"):
                 raise Block("reply has no pending task")
             prev=rec
+            yield rec,comment
         except Block as exc:
             import sys
             print("HH1 ignored comment "+str(comment.get("id"))+": "+str(exc),file=sys.stderr)
+
+
+def latest_record(comments):
+    prev=None
+    for prev,_ in accepted_records(comments):
+        pass
     return prev
 
 
 def validate_lineage(root,comments,pid):
     # Use valid-chain progression (invalid comments are ignored as before).
-    first=None
-    for item in comments:
-        try:
-            rec=parse(item.get("body",""))
-        except Block:
+    current=read(root,".harness/packets/"+pid+".json")
+    group=current.get("group_id",pid)
+    for rec,_ in accepted_records(comments):
+        if rec["kind"] not in ("TASK","CORRECTION"):
             continue
-        if rec and rec["kind"]=="TASK" and rec["i"]=="001" and rec.get("re")=="-":
-            first=rec
-            break
-    if first:
-        initial=read(root,first["ref"])
-        current=read(root,".harness/packets/"+pid+".json")
-        need(initial.get("group_id",initial["id"])==current.get("group_id",current["id"]),
+        prior=read(root,rec["ref"])
+        need(prior.get("group_id",prior["id"])==group,
              "correction cannot change group within active issue")
 
 
@@ -128,6 +129,8 @@ def live(root,actor,claim=False):
     if claim and result["status"]=="PENDING":
         need(actor=="OC","only OC claims implementation")
         task=result["message"]
+        from .proof import restore_correction_budget
+        restore_correction_budget(root,task["id"],comments)
         path=".harness/.run/"+task["id"]+"/handoff.json"
         record={"issue":state["issue"],"sequence":task["i"],"comment_id":task["comment_id"],
                 "base":task["base"],"packet":task["id"]}
@@ -177,7 +180,7 @@ def header(task,kind,head_sha=None):
 
 def post(root,pid,kind,body,*,observed=None,checked=None):
     """Reply once to the current task. Actual result evidence is checked first."""
-    from . import publication, ci
+    from . import publication, ci, proof
     p=profile(root)
     state,comments=live_comments(root)
     need(state.get("active_packet")==pid,"packet not active")
@@ -199,6 +202,7 @@ def post(root,pid,kind,body,*,observed=None,checked=None):
     need(isinstance(body,str) and len(body)<=10000 and not any(x.startswith("HH1|") for x in body.splitlines()),
          "reply must be compact evidence/preview details, not another handoff")
     line=header(task,kind,sha)
+    body="HH1-BUDGET "+json.dumps(proof.correction_snapshot(root,pid),separators=(",",":"))+"\n"+body
     result=gh_json("api","--method","POST",f"repos/{p['repository']}/issues/{state['issue']}/comments",
                    "-f","body="+line+"\n\n"+body)
     need(result.get("id") and result.get("body")==line+"\n\n"+body,"GitHub reply readback mismatch")

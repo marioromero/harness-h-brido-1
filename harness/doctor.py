@@ -66,6 +66,9 @@ def doctor(root):
             results[item["id"]]=probe(item["argv"],item["pattern"],root)
         except (Block,OSError,ValueError,TypeError,KeyError,re.error,subprocess.SubprocessError):
             results[str(item.get("id","runtime"))]={"status":"FAIL","observed":"runtime check failed"}
+    ignored=subprocess.run(["git","-C",str(root),"check-ignore","-q",".harness/.run/probe"],capture_output=True,timeout=20)
+    results["local_artifacts_ignored"]={"status":"PASS" if ignored.returncode==0 else "FAIL",
+                                         "observed":".harness/.run/ must remain ignored"}
     # Runtime proof alone cannot certify human review, GitHub write, or role
     # delegation. Those need the explicit onboarding round trip.
     return {"checks":results,"note":"Read-only observations; verify role delegation, write relay, locked installation and CI separately."}

@@ -25,18 +25,18 @@ def status(root):
     s=read(root,".harness/state.json")
     checks=read(root,".harness/readiness.json")["checks"]
     missing=[x for x in CHECKS if not project.receipt_ok(checks.get(x))]
-    rows=records(root,"group")
-    retired=sum(r["status"] in RETIRED for r in rows)
-    rows=[r for r in rows if r["status"] not in RETIRED]
-    stages={}
-    for phase in PHASES:
-        subset=[r for r in rows if r.get("stage")==phase]
-        stages[phase]={"verified":sum(r.get("status")=="VERIFIED" for r in subset),"total":len(subset)}
+    if "progress_by_phase" in s and type(s.get("retired_groups")) is int:
+        stages=s["progress_by_phase"]
+        retired=s["retired_groups"]
+    else:
+        rows=records(root,"group")
+        retired=sum(r["status"] in RETIRED for r in rows)
+        stages=project.progress_counts({r["id"]:r for r in rows})
     first=missing[0] if missing else None
     onboarding_stage=7 if first is None else min(CHECKS.index(first)+1,6)
     return {"project":p["name"],"repository":p["repository"],"state":s,"onboarding":{"completed":len(CHECKS)-len(missing),
             "total":len(CHECKS),"missing":missing,"next":first,"stage":onboarding_stage,"stages_total":7},"progress_by_phase":stages,
-            "verified_total":sum(r.get("status")=="VERIFIED" for r in rows),"groups_total":len(rows),"retired_groups":retired}
+            "verified_total":sum(r["verified"] for r in stages.values()),"groups_total":sum(r["total"] for r in stages.values()),"retired_groups":retired}
 
 
 def project_ci(root,packet_specific=None):

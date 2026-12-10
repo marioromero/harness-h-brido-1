@@ -1011,6 +1011,71 @@ class Fixture(unittest.TestCase):
         with self.assertRaises(c.Block):
             c.repo_name("git@unrelated:o/r.git")
 
+    def test_budget_survives_issue_change_and_clean_local_cache(self):
+        self.ready()
+        for i in range(3):
+            proof.record_failure(self.root,"F-001",str(i),"QA")
+        snap=proof.correction_snapshot(self.root,"F-001")
+        state=self.get("state")
+        self.put("state",dict(state,issue=77))
+        self.assertEqual(proof.correction_snapshot(self.root,"F-001"),snap)
+        # The next atomic ARCH transition records the snapshot in the group.
+        roadmap=self.get("roadmap")
+        roadmap["groups"][0]["correction_budget"]=snap
+        self.put("roadmap",roadmap)
+        shutil.rmtree(self.root/".harness/.run")
+        self.assertEqual(proof.correction_snapshot(self.root,"F-001"),snap)
+        with self.assertRaisesRegex(c.Block,"three technical failures"):
+            proof.verify(self.root,"F-001")
+
+    def test_budget_recovers_from_existing_reply_and_environment_not_counted(self):
+        self.ready()
+        task=handoff.dispatch_header("F-001",c.head(self.root))
+        reply=handoff.header(handoff.parse(task),"BLOCK")
+        snap={"group":"F-001","epoch":0,"failures":["F-001:old:QA"]}
+        rows=[{"id":1,"body":task},{"id":2,"body":reply+"\n\nHH1-BUDGET "+json.dumps(snap)}]
+        self.assertEqual(proof.restore_correction_budget(self.root,"F-001",rows),snap)
+        gate=self.get("gates")
+        gate["gates"][0]["argv"]=["missing-harness-fixture-executable"]
+        self.put("gates",gate)
+        self.commit()
+        with contextlib.redirect_stdout(io.StringIO()):
+            report=proof.verify(self.root,"F-001")
+        self.assertEqual(report["verdict"],"GATES_FAIL")
+        self.assertEqual(proof.correction_snapshot(self.root,"F-001"),snap)
+
+    def test_resume_indicates_review_then_delivery_without_gate_reexecution(self):
+        self.ready()
+        self.write_text("app/model.py","value = 2\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            report=proof.verify(self.root,"F-001")
+        self.assertEqual(proof.resume_step(self.root,"F-001"),"REVIEW")
+        proof.bind_review(self.root,"F-001",{"packet":"F-001","run":report["run"],"reviewer":"hh-reviewer",
+            "verdict":"APPROVED","checked":["workflow"],"observed_at":"2026-12-09"})
+        self.assertEqual(proof.resume_step(self.root,"F-001"),"DELIVER")
+        self.write_text("app/model.py","value = 3\n")
+        self.assertEqual(proof.resume_step(self.root,"F-001"),"IMPLEMENT_OR_VERIFY")
+
+    def test_cli_configured_reuse_and_onboarding_context_routes(self):
+        self.ready()
+        profile=self.get("project")
+        profile["reuse"]={"enabled":True,"reviewed_basis":"fixture","isolated_environment":True,
+                          "markers":["app/tests/test_example.py"],"ttl_seconds":7200}
+        self.put("project",profile)
+        self.commit()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["verify","F-001"],root=self.root),0)
+            first=c.read(self.root,proof.local("F-001","latest.json"))
+            self.assertEqual(main(["verify","F-001"],root=self.root),0)
+        self.assertEqual(c.read(self.root,proof.local("F-001","latest.json"))["run"],first["run"])
+        for check in ("architecture","local_toolchain","local_baseline"):
+            self.assertIn("SETUP.md",ctx.ONBOARDING_DOCS[check])
+        for check in ("architecture","design"):
+            self.assertIn("DATA-SCHEMAS.md",ctx.ONBOARDING_DOCS[check])
+        for docs in ctx.ONBOARDING_DOCS.values():
+            for name in docs:
+                self.assertTrue((ROOT/"docs/harness"/name).is_file(),name)
+
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")
         profile,packet,registry=p.packet(self.root,"F-001")

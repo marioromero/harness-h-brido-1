@@ -170,7 +170,8 @@ def recover(root,pid,task=None):
     dirty=bool(git(root,"status","--porcelain","--untracked-files=all").strip())
     if sha==base:
         need(not dirty or claimed,"dirty worktree without matching task checkpoint; preserve and reconcile")
-        return {"status":"RESUME_WORKTREE" if claimed else "READY_TO_CLAIM","base":base,"branch":current,"dirty":dirty}
+        return {"status":"RESUME_WORKTREE" if claimed else "READY_TO_CLAIM","base":base,"branch":current,"dirty":dirty,
+                "next_step":proof.resume_step(root,pid) if claimed else "CLAIM"}
     parents=git(root,"show","-s","--format=%P",sha).decode().split()
     if parents!=[base]:
         need(not dirty and not claimed and current==p["branch"],
@@ -181,9 +182,9 @@ def recover(root,pid,task=None):
     evidence=committed_evidence(root,pid,sha,base)
     remote=remote_head(root,target)
     if remote==sha:
-        return dict(evidence,status="PUBLISHED",branch=target)
+        return dict(evidence,status="PUBLISHED",branch=target,next_step="DELIVER")
     need(base_allowed(root,p,target,base),"publication branch moved; never force push")
-    return dict(evidence,status="COMMITTED_LOCAL",branch=target)
+    return dict(evidence,status="COMMITTED_LOCAL",branch=target,next_step="DELIVER")
 
 
 def ensure_pr(root,p,pid,sha,target):

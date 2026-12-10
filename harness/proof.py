@@ -12,6 +12,7 @@ from pathlib import Path
 from .common import *
 from .gates import execute,plan_for_packet,adapter_env
 from .project import packet,scope,string_criteria
+from .records import read_record
 
 
 def local(packet_id,name):
@@ -126,11 +127,58 @@ def reused_valid(root,pid,report,rt,ttl):
 
 def correction_count(root,pid):
     state=read(root,".harness/state.json")
-    issue=state["issue"]
+    q=read(root,".harness/packets/"+pid+".json")
+    group=q.get("group_id",pid)
+    row=read_record(root,"group",group)
     epoch=state.get("correction_epoch",0)
-    path=".harness/.run/corrections/"+str(issue)+"-"+str(epoch)+".json"
+    durable=row.get("correction_budget",{"epoch":0,"failures":[]})
+    need(durable.get("epoch")==epoch,"group correction epoch differs from active state")
+    need(epoch==0 or durable.get("reconciliation"),"correction reset needs recorded architect reconciliation")
+    path=".harness/.run/corrections/"+group+"-"+str(epoch)+".json"
     data=load_optional(root,path) or {"failures":[]}
+    # Union keys, not counters, so replies/committed snapshots are idempotent.
+    data={"group":group,"epoch":epoch,"failures":sorted(set(durable["failures"])|set(data["failures"]))}
     return path,data
+
+
+def correction_snapshot(root,pid):
+    return correction_count(root,pid)[1]
+
+
+def restore_correction_budget(root,pid,comments):
+    """Recover budget from accepted HH1 replies on the current issue.
+    No extra network request; ARCH persists this in the next group transition.
+    """
+    from .handoff import parse, accepted_records
+    path,data=correction_count(root,pid)
+    failures=set(data["failures"])
+    for record,item in accepted_records(comments):
+        if record["kind"] not in ("RESULT","BLOCK") or record["src"]!="OC":
+            continue
+        lines=item.get("body","").splitlines()
+        for line in lines[1:]:
+            if not line.startswith("HH1-BUDGET "):
+                continue
+            try:
+                snap=json.loads(line[len("HH1-BUDGET "):])
+                if snap.get("group")==data["group"] and snap.get("epoch")==data["epoch"]:
+                    entries=snap["failures"]
+                    if isinstance(entries,list) and all(isinstance(x,str) for x in entries):
+                        failures.update(entries)
+            except (ValueError,TypeError,KeyError,AttributeError):
+                continue
+            break
+    data["failures"]=sorted(failures)
+    write(root,path,data)
+    return data
+
+
+def technical_gate_failure(report):
+    # Setup/timeout/mutable-input errors require reconciliation, not another
+    # code correction. Keep the gate verdict FAIL in every such case.
+    return not report.get("reason") and any(r["mandatory"] and r["status"]=="FAIL" and
+                r.get("exit") not in (124,127) for r in report["results"])
+
 
 
 def record_failure(root,pid,run,kind):
@@ -260,8 +308,10 @@ def verify(root,pid,reuse=False):
         proof["report_sha256"]=hash_file(original)
     if reusable or new_proofs:
         write(root,cache_path,dict(reusable,**new_proofs))
-    if verdict=="GATES_FAIL":
+    if verdict=="GATES_FAIL" and technical_gate_failure(report):
         record_failure(root,pid,run_id,"GATES")
+    elif verdict=="GATES_FAIL":
+        print("RECONCILE_ENVIRONMENT_OR_CANDIDATE: no technical retry consumed")
     print(verdict+" "+run_id+" fingerprint="+before["digest"])
     return report
 
@@ -271,6 +321,37 @@ def check_review_criteria(q,review):
     need(string_criteria(checked),"independent reviewer criteria missing")
     if review.get("verdict") in ("APPROVED","APROBADO"):
         need(set(q["acceptance"])<=set(checked),"independent reviewer did not cover all packet acceptance criteria")
+
+
+def resume_step(root,pid):
+    # No new gate run, no new review. Continue only evidence that still
+    # matches the current exact candidate and approved runtime policy.
+    try:
+        p,q,gates=packet(root,pid)
+        plan=plan_for_packet(root,p,q,gates)
+        report=load_optional(root,local(pid,"latest.json"))
+        if not report:
+            return "IMPLEMENT_OR_VERIFY"
+        validate_result(report,plan)
+        need(report["packet"]==pid and report["candidate"]==fingerprint(root,pid)
+             and report["manifest"]==scope(root,pid,q)
+             and report["blobs"]==changed_blobs(root,report["manifest"]),
+             "candidate changed")
+        need(hash_file(root/report_path(pid,report["run"]))==hash_file(root/local(pid,"latest.json")),
+             "verification report changed")
+        rt=report.get("runtime")
+        if rt is not None:
+            need(rt==runtime(root,p,plan),"runtime changed")
+        reused_valid(root,pid,report,rt,p.get("reuse",{}).get("ttl_seconds",7200))
+        review=load_optional(root,local(pid,"review.json"))
+        if review and review.get("verdict")=="CHANGES_REQUIRED":
+            return "IMPLEMENT"
+        if review:
+            approved(root,pid)
+            return "DELIVER"
+        return "REVIEW"
+    except (Block,OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError):
+        return "IMPLEMENT_OR_VERIFY"
 
 
 def approved(root,pid):
