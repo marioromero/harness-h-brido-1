@@ -126,11 +126,12 @@ def verified_group(row,root=None):
             pid=e.get("packet_id","")
             need(isinstance(pid,str) and ID.fullmatch(pid),"visual receipt must identify accepted packet")
             packet_path=".harness/packets/"+pid+".json"
-            # Use the packet committed with the accepted SHA, not a later edit.
-            try:
-                q=json.loads(git(root,"show",sha+":"+packet_path))
-            except (Block,OSError,ValueError):
-                raise Block("accepted packet missing at published SHA: "+pid)
+            # The architect reads the packet at the accepted SHA when creating
+            # this receipt. Keep its immutable source and digest in the tree so
+            # old acceptance remains verifiable even in shallow CI checkouts.
+            raw=(root/packet_path).read_bytes()
+            need(e.get("packet_sha256")==hash_bytes(raw),"accepted packet source changed: "+pid)
+            q=json.loads(raw)
             required=q.get("visual_scenarios")
             need(q.get("id")==pid and q.get("group_id",pid)==row["id"] and q.get("stage")==row["stage"],
                  "visual receipt packet/group mismatch")
@@ -233,8 +234,6 @@ def readiness(root,design_paths=()):
         excluded=p["phase_forbidden_paths"].get("FRONTEND",[])
         need(excluded and all(any(path_matches(n,a) or path_matches(a,n) for a in back) for n in excluded),
              "front-first requires explicit real backend/persistence exclusions")
-        need(any(any(path_matches(n,a) or path_matches(a,n) for a in back) for n in excluded),
-             "front-first exclusions must cover actual backend paths")
         # Shared parent directories are valid for integrated frameworks if
         # architect explicitly documents the real backend boundary.
         if set(front)==set(back):

@@ -117,6 +117,7 @@ class Fixture(unittest.TestCase):
                   "ci_runs":[1,2],"review_ref":"review","verify_ref":"verify"}
         if visual:
             evidence["packet_id"]=row["id"]
+            evidence["packet_sha256"]=c.hash_file(self.root/(".harness/packets/"+row["id"]+".json"))
             evidence["published_sha"]=c.head(self.root)
             evidence["owner_acceptance"]={"actor":"OWNER","decision":"ACCEPTED","sha":evidence["published_sha"],
                    "receipt":"owner said yes","observed_at":"2026-12-09","scenarios":["complete workflow"]}
@@ -183,7 +184,7 @@ class Fixture(unittest.TestCase):
         design["triage"]=original
         self.put("design",design)
         profile=self.get("project")
-        profile["phase_forbidden_paths"]["FRONTEND"]=["app/backend/"]
+        profile["phase_forbidden_paths"]["FRONTEND"]=["app/backend/","app/persistence/"]
         self.put("project",profile)
         self.commit()
         self.write_text("app/backend/real.py","not approved in frontend")
@@ -966,7 +967,8 @@ class Fixture(unittest.TestCase):
         p.verified_group(row,self.root)
         q["visual_scenarios"]=["different later scope"]
         self.put("packets/F-001",q)
-        p.verified_group(row,self.root)
+        with self.assertRaisesRegex(c.Block,"source changed"):
+            p.verified_group(row,self.root)
 
     def test_front_first_requires_actual_path_exclusions(self):
         self.ready("web")
@@ -1002,6 +1004,12 @@ class Fixture(unittest.TestCase):
         self.put("gates",gates)
         self.assertEqual(g.registry(self.root,self.get("project"))["G-TEST"]["env"]["JWT_SECRET"],"synthetic-test-only")
         g.valid_argv(["dotenv","-e",".env.test","--","test"])
+
+    def test_git_ssh_alias_is_explicit_without_changing_repo_identity(self):
+        self.assertEqual(c.repo_name("git@github-work:o/r.git",["github-work"]),"o/r")
+        self.assertEqual(c.repo_name("https://user@github.com/o/r.git"),"o/r")
+        with self.assertRaises(c.Block):
+            c.repo_name("git@unrelated:o/r.git")
 
     def test_coverage_duplicate_and_packet_command_rejection(self):
         self.ready("web")

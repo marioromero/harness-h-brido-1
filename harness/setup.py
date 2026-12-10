@@ -112,7 +112,9 @@ def publish(root):
             return {"status":"NO_CHANGES","head":base,"branch":p["branch"]}
         expected=publication.remote_head(root,target)
         need(expected==base or (target!=p["branch"] and expected is None and publication.remote_head(root,p["branch"])==base),"setup remote base moved")
-        raw=b"".join(os.fsencode(n)+b"\x00" for n in report["manifest"])
+        entries=index_entries(root)
+        raw=b"".join(os.fsencode(n)+b"\x00" for n in report["manifest"]
+                     if n in entries or os.path.lexists(root/n))
         proc=subprocess.run(["git","-C",str(root),"--literal-pathspecs","add","-A","--pathspec-from-file=-","--pathspec-file-nul"],input=raw,capture_output=True,timeout=60)
         need(proc.returncode==0,"setup staging failed: "+diagnostic(proc.stderr))
         entries=index_entries(root)

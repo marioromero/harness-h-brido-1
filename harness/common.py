@@ -239,15 +239,22 @@ def fingerprint(root: Path, packet: str, exclude=()):
     return {"head":sha, "digest":h.hexdigest(), "files":count}
 
 
-def repo_name(url: str):
+def repo_name(url: str, aliases=()):
     value = url.strip().rstrip("/")
     if value.endswith(".git"):
         value = value[:-4]
     # SSH aliases are legitimate (multiple GitHub accounts). Verify actual
     # alias host separately at the project boundary, not by weakening HTTPS.
-    match=re.fullmatch(r"(?:git@[A-Za-z0-9_.-]+:|ssh://git@[A-Za-z0-9_.-]+(?::[0-9]+)?/|https://(?:[A-Za-z0-9_.-]+@)?github\.com/)(.+)",value)
-    need(match,"origin must be a GitHub HTTPS or SSH URL")
-    value=match.group(1)
+    ssh=re.fullmatch(r"(?:git@([A-Za-z0-9_.-]+):|ssh://git@([A-Za-z0-9_.-]+)(?::[0-9]+)?/)(.+)",value)
+    if ssh:
+        host=ssh.group(1) or ssh.group(2)
+        need(host in ("github.com","ssh.github.com") or host in aliases,
+             "SSH alias must be observed during onboarding and recorded in github_ssh_aliases")
+        value=ssh.group(3)
+    else:
+        match=re.fullmatch(r"https://(?:[A-Za-z0-9_.-]+@)?github\.com/(.+)",value)
+        need(match,"origin must be a GitHub HTTPS or SSH URL")
+        value=match.group(1)
     need(REPO.fullmatch(value), "invalid GitHub origin")
     return value
 
@@ -279,7 +286,7 @@ def profile(root):
 
 
 def check_origin(root, p):
-    origin = repo_name(git(root, "remote", "get-url", "origin").decode("utf-8"))
+    origin = repo_name(git(root, "remote", "get-url", "origin").decode("utf-8"),p.get("github_ssh_aliases",[]))
     need(origin.lower() == p["repository"].lower(), "origin is not approved project repository")
     branch = git(root, "symbolic-ref", "--short", "HEAD").decode("utf-8").strip()
     need(branch == p["branch"], "not on approved working branch")

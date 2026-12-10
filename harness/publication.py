@@ -24,7 +24,7 @@ def current_branch(root):
 
 
 def origin_check(root,p):
-    origin=repo_name(git(root,"remote","get-url","origin").decode("utf-8"))
+    origin=repo_name(git(root,"remote","get-url","origin").decode("utf-8"),p.get("github_ssh_aliases",[]))
     need(origin.lower()==p["repository"].lower(),"wrong publication repository")
 
 

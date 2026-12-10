@@ -350,7 +350,11 @@ def stage_publication(root,pid):
     paths=prepare_publication(root,pid)
     # Stage only exact reviewed paths, including deletions. NUL stdin avoids
     # Windows argument limits and Git pathspec interpretation.
-    raw=b"".join(os.fsencode(name)+b"\x00" for name in paths)
+    entries=index_entries(root)
+    # An already-staged deletion is absent from the index and worktree.
+    # Git add cannot match it, but publish_check still validates its absence.
+    raw=b"".join(os.fsencode(name)+b"\x00" for name in paths
+                 if name in entries or os.path.lexists(root/name))
     result=subprocess.run(["git","-C",str(root),"--literal-pathspecs","add","-A",
                            "--pathspec-from-file=-","--pathspec-file-nul"],
                           input=raw,capture_output=True,timeout=60)

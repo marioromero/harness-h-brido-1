@@ -8,5 +8,6 @@
   "review_ref": "",
   "verify_ref": "",
   "owner_acceptance": null,
-  "packet_id": ""
+  "packet_id": "",
+  "packet_sha256": ""
 }

@@ -72,5 +72,7 @@
   "kind": "PROJECT",
   "python_command": [
     "python"
-  ]
+  ],
+  "shared_phase_paths_basis": "",
+  "github_ssh_aliases": []
 }
