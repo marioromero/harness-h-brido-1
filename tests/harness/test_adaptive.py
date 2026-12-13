@@ -243,8 +243,10 @@ class Adaptive(unittest.TestCase):
         p,q=self.ready()
         groups={g["id"]:g for g in self.get("roadmap")["groups"]}
         self.assertEqual(policy.progress(self.root,groups)["pmv"]["percent"],0)
-        e=dict(packet_id=PID,ci="SUCCESS",published_sha=self.base,integrated_sha="2"*40,tree="3"*40,base="4"*40,
-               gates="REMOTE",qa="NOT_REQUIRED",risk=1,pr=7,verify_ref="fixture",integration_receipt="checked",
+        e=dict(packet_id=PID,packet_blob=self.git("rev-parse","HEAD:.harness/packets/"+PID+".json").decode().strip(),ci="SUCCESS",published_sha=self.base,integrated_sha="2"*40,tree="3"*40,base="4"*40,
+               gates="REMOTE",qa="NOT_REQUIRED",risk=1,pr=7,verify_ref="fixture",integration_receipt=dict(
+                   sha="2"*40,status="SUCCESS",event="push",branch="main",workflows=[
+                       dict(workflow=k,status="SUCCESS",run_id=8,basis="EXECUTED") for k in p["ci"]["workflows"]]),
                ci_runs={k:dict(sha=self.base,basis="EXECUTED",status="SUCCESS",run_id=7) for k in p["ci"]["workflows"]})
         row=groups[PID]
         row.update(status="VERIFIED",evidence=e)
@@ -283,3 +285,136 @@ class Adaptive(unittest.TestCase):
         self.assertFalse(audit.mark(self.root,"off")["active"])
         with self.assertRaises(c.Block):
             audit.mark(self.root,"review")
+
+    def test_merge_receipt_and_wrong_parent(self):
+        p,q=self.ready()
+        self.git("switch","-c","hh/f-001")
+        self.write_text("app/label.txt","Hello world\n")
+        self.commit()
+        sha=c.head(self.root)
+        self.git("switch","main")
+        self.git("merge","--no-ff","-m","merge","hh/f-001")
+        merged=c.head(self.root)
+        live=dict(merged=True,merge_commit_sha=merged,user=dict(login="dev"),
+                  head=dict(ref="hh/f-001",sha=sha,repo=dict(full_name=p["repository"])),base=dict(ref="main"))
+        def checked(root,ref,branch,event):
+            return dict(status="SUCCESS",branch=branch,event=event,sha=ref,workflows=[
+                dict(workflow=k,run_id=i+1,attempt=1,status="SUCCESS",basis="EXECUTED")
+                for i,k in enumerate(p["ci"]["workflows"])])
+        with mock.patch.object(ci,"check",side_effect=checked),mock.patch.object(publication,"remote_head",return_value=merged), \
+             mock.patch.object(handoff,"gh_json",side_effect=lambda _,url:[] if "reviews?" in url else live):
+            e=remote.integration(self.root,PID,7,self.base,sha)
+            self.assertEqual(e["integrated_sha"],merged)
+            row=dict(self.get("roadmap")["groups"][0],status="VERIFIED",evidence=e)
+            project.verified_group(row,self.root)
+            with self.assertRaises(c.Block):
+                remote.integration(self.root,PID,7,sha,self.base)
+            e["integration_receipt"]["workflows"][0]["basis"]="CONTROL_ONLY"
+            with self.assertRaises(c.Block):
+                project.verified_group(row,self.root)
+
+    def test_control_mixed_unknown_and_overlap(self):
+        p,q=self.ready()
+        p["ci"]["control"]=dict(enabled=True,reviewed_basis="artifact comparison",paths=["docs/work/"])
+        self.put("project",p)
+        self.commit()
+        base=c.head(self.root)
+        self.write_text("docs/work/step.md","ready\n")
+        self.commit()
+        self.assertTrue(ci.control_only(self.root,base,"push"))
+        self.assertFalse(ci.core_changed(self.root,base,"push"))
+        self.write_text("app/label.txt","revision\n")
+        self.commit()
+        self.assertFalse(ci.control_only(self.root,base,"push"))
+        self.write_text("unknown.cfg","x\n")
+        self.commit()
+        self.assertTrue(ci.core_changed(self.root,base,"push"))
+        data=self.get("delivery")
+        data["build_inputs"].append("docs/")
+        self.put("delivery",data)
+        with self.assertRaises(c.Block):
+            project.validate(self.root)
+
+    def test_bundle_covers_add_delete_and_dirty(self):
+        self.ready()
+        self.git("rm","app/model.py")
+        self.write_text("app/new.py","value=3\n")
+        self.commit()
+        data=remote.bundle(self.root,self.base)
+        self.assertEqual(data["changes"],["D\tapp/model.py","A\tapp/new.py"])
+        self.write_text("app/label.txt","pending\n")
+        self.assertTrue(remote.bundle(self.root,self.base)["dirty_excluded"])
+
+    def test_no_direct_publication_or_false_suite(self):
+        p,q=self.ready()
+        self.put("project",dict(p,publication="AUTO_GIT"))
+        with self.assertRaises(c.Block):
+            c.profile(self.root)
+        reg=self.get("gates")
+        for args in (["echo","pass"],["test","--filter=X"]):
+            reg["gates"][0]["argv"]=args
+            self.put("gates",reg)
+            with self.assertRaises(c.Block):
+                gates.registry(self.root,p)
+
+    def test_generated_entries_and_sharded_project(self):
+        p,q=self.ready()
+        for kind,index,key in (("requirements","requirements","items"),("groups","roadmap","groups")):
+            rows=self.get(index)[key]
+            for row in rows:
+                self.put(kind+"/"+row["id"],row)
+            self.put(index,{"schema":2,key:[row["id"] for row in rows]})
+        self.commit()
+        self.assertEqual(project.validate(self.root),"PROJECT_CONTRACTS_VALID")
+        for file in ("opencode.json",".harness/delivery.json",".harness/milestones.json",
+                     "docs/project/ARCHITECTURE.md","scr.env"):
+            self.assertTrue((self.root/file).is_file())
+        self.assertNotIn("scr.env",c.source_names(self.root))
+        packet=self.get("packets/"+PID)
+        packet["status"]="DRAFT"
+        self.put("packets/"+PID,packet)
+        with self.assertRaises(c.Block):
+            project.validate(self.root)
+
+    def test_v1_generated_adapter_and_pr_default(self):
+        self.assertEqual(context.route(self.root)["status"],"BASE_TEMPLATE")
+        project.init(self.root,name="fixture",repository="example/product",branch="main",
+                     ui="none",database=False,opencode_major=1)
+        v1=c.read(self.root,"opencode.json")
+        self.assertEqual(v1["permission"]["read"]["scr.env*"],"deny")
+        self.assertEqual(v1["agent"]["hh-orchestrator"]["permission"]["edit"]["harness/**"],"deny")
+        self.assertEqual(self.get("project")["publication"],"PR")
+
+    def test_complete_successful_relay_without_local_proof(self):
+        p,q=self.ready()
+        origin=self.root.parent/("relay-"+self.root.name+".git")
+        self.addCleanup(lambda:shutil.rmtree(origin,ignore_errors=True))
+        subprocess.run(["git","init","--bare",str(origin)],capture_output=True,check=True)
+        self.git("remote","add","origin",str(origin))
+        self.git("push","origin","main")
+        comments=[{"id":1,"body":handoff.dispatch_header(PID,self.base)}]
+        def github(*args):
+            if "POST" in args:
+                data=dict(id=2,body=args[-1][5:])
+                comments.append(data)
+                return data
+            if "reviews?" in args[-1]:
+                return []
+            return dict(state="open",user=dict(login="dev"),head=dict(sha=c.head(self.root),ref="hh/f-001",
+                        repo=dict(full_name=p["repository"])),base=dict(ref="main",sha=self.base))
+        def success(root,sha,branch,event,timeout):
+            return dict(status="SUCCESS",sha=sha,branch=branch,event=event,workflows=[
+                dict(workflow=k,run_id=i+1,attempt=1,status="SUCCESS",basis="EXECUTED")
+                for i,k in enumerate(p["ci"]["workflows"])])
+        with mock.patch.object(publication,"origin_check"),mock.patch.object(publication,"ensure_pr",return_value=3), \
+             mock.patch.object(handoff,"live_comments",return_value=(self.get("state"),comments)), \
+             mock.patch.object(handoff,"gh_json",side_effect=github),mock.patch.object(ci,"wait",side_effect=success), \
+             mock.patch.object(gates,"execute",side_effect=AssertionError):
+            handoff.live(self.root,"OC",True)
+            self.write_text("app/label.txt","Hello world\n")
+            self.assertEqual(delivery.deliver(self.root,PID,"done")["status"],"POSTED")
+            self.assertEqual(delivery.deliver(self.root,PID,"done")["status"],"ALREADY_POSTED")
+        self.assertEqual(len(comments),2)
+        self.assertIn("NOT_REQUIRED",comments[-1]["body"])
+        self.assertNotIn("GATES_PASS",comments[-1]["body"])
+        self.assertEqual(publication.remote_head(self.root,"main"),self.base)

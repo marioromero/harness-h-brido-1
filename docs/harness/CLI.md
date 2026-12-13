@@ -13,6 +13,7 @@ Use the Python invocation recorded in profile.python_command (examples use pytho
 - python -m harness handoff --actor OC --claim
 - python -m harness preflight ID; plan ID [--gate G-ID]
 - python -m harness literal-check ID (claimed, unstaged) or bundle BASE (committed)
+- python -m harness integration-check ID PR_NUMBER BASE_SHA HEAD_SHA (ARCH after merge on clean merge commit, before recording acceptance)
 - python -m harness progress
 - python -m harness credentials SQL.TEST [--edit] (private owner console only)
 - python -m harness db-check .harness/.run/observation.json

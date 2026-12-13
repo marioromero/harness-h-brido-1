@@ -250,8 +250,14 @@ def publish(root,pid):
     if status=="COMMITTED_LOCAL":
         need(base_allowed(root,p,target,base) or (p["schema"]==2 and ancestor(root,remote_head(root,target),head(root))),
              "approved remote base moved; preserve committed candidate and reconcile")
-        git(root,"push","origin","HEAD:refs/heads/"+target,timeout=120)
-        observed=recover(root,pid,task,include_step=False)
+        if p["schema"]==2:
+            need(remote_head(root,p["branch"])==base,"base advanced during preparation")
+        git(root,"push","origin",observed["head"]+":refs/heads/"+target,timeout=120)
+        if p["schema"]==2:
+            need(remote_head(root,target)==observed["head"]==head(root),"topic readback mismatch")
+            observed.update(status="PUBLISHED",next_step="DELIVER")
+        else:
+            observed=recover(root,pid,task,include_step=False)
         status=observed["status"]
     need(status=="PUBLISHED","publication not ready: "+status)
     if p["publication"]=="PR":

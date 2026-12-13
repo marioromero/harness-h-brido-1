@@ -65,18 +65,29 @@ def receipt(root,row,e):
     need(ID.fullmatch(pid) and all(SHA.fullmatch(e[k]) for k in ("published_sha","base","integrated_sha","tree"))
          and e["ci"]=="SUCCESS" and e["gates"]=="REMOTE" and e["verify_ref"]
          and type(e["pr"]) is int and e["pr"]>0 and e["integration_receipt"],"remote receipt missing")
-    q=read(root,".harness/packets/"+pid+".json")
+    integrated=e["integration_receipt"]
+    p=read(root,".harness/project.json")
+    workflows=set(p["ci"]["workflows"])
+    need(integrated["sha"]==e["integrated_sha"] and integrated["status"]=="SUCCESS"
+         and integrated["event"]=="push" and integrated["branch"]==p["branch"]
+         and {w["workflow"] for w in integrated["workflows"] if w["status"]=="SUCCESS" and w["run_id"]
+              and (w["basis"]=="EXECUTED" or w["basis"].startswith("MERGE_REUSED:"))}==workflows,
+         "post-merge receipt mismatch")
+    raw=safe_file(root,".harness/packets/"+pid+".json").read_bytes()
+    need(e["packet_blob"]==hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\x00"+raw).hexdigest(),
+         "published packet changed")
+    q=json.loads(raw)
     from .remote import floor
     need(q["id"]==pid and q.get("group_id",pid)==row["id"] and q["stage"]==row["stage"]
          and type(e["risk"]) is int and floor(q)<=e["risk"]<=3,"invalid receipt risk or packet")
     need((e["qa"]=="APPROVED" and e["review_ref"]) or
          (e["qa"]=="NOT_REQUIRED" and e["risk"]<3 and not q["review_required"]),"independent review missing")
     runs=e["ci_runs"]
-    need(isinstance(runs,dict) and set(profile(root)["ci"]["workflows"])<=runs.keys()
+    need(isinstance(runs,dict) and workflows==runs.keys()
          and all(r["sha"]==e["published_sha"] and r["basis"]=="EXECUTED" and r["status"]=="SUCCESS"
                  and type(r["run_id"]) is int and r["run_id"]>0 for r in runs.values()),"invalid run proof")
     a=e.get("owner_acceptance")
-    need(a is None or (a["decision"]=="ACCEPTED" and a["sha"]==e["published_sha"]),"rejection or stale receipt")
+    need(a is None or (a["decision"]=="ACCEPTED" and a["sha"]==e["published_sha"] and a["actor"]=="OWNER" and a["receipt"]),"rejection or stale receipt")
 
 
 def progress(root,groups):

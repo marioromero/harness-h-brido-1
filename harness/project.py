@@ -118,7 +118,7 @@ def roadmap(root, p, req):
 def verified_group(row,root=None):
     e = group_evidence(root,row)
     sha = e.get("published_sha","")
-    if root is not None and profile(root)["schema"]==2:
+    if root is not None and read(root,".harness/project.json")["schema"]==2:
         from .policy import receipt
         receipt(root,row,e)
     else:

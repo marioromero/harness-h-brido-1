@@ -134,6 +134,11 @@ def main(argv=None,root=None):
         if cmd=="bind-review":
             x.add_argument("--response",required=True,help="JSON file containing the actual independent reviewer response")
     sub.add_parser("literal-check").add_argument("packet")
+    merged=sub.add_parser("integration-check")
+    merged.add_argument("packet")
+    merged.add_argument("pr",type=int)
+    merged.add_argument("base")
+    merged.add_argument("head")
     sub.add_parser("progress")
     sub.add_parser("candidate-check")
     sub.add_parser("audit").add_argument("event")
@@ -163,6 +168,8 @@ def main(argv=None,root=None):
         elif action=="db-check":
             data=read(root,relative_path(args.observation))
             emit(policy.operation(read(root,".harness/delivery.json")["database"],data,data["action"],data["tables"]))
+        elif action=="integration-check":
+            emit(remote.integration(root,args.packet,args.pr,args.base,args.head))
         elif action=="bundle":
             emit(remote.bundle(root,args.base))
         elif action=="progress":

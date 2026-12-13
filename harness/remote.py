@@ -1,7 +1,7 @@
 """A topic may carry unverified code. Only observed CI and real reviews qualify it."""
 from .common import *
 from . import handoff, publication, vault
-from .project import packet, scope
+from .project import packet
 from .gates import plan_for_packet
 
 DANGER=re.compile(r"auth|permission|privilege|tenant|password|secret|migrat|payment|billing|money|balance|security|clinical|concurren|access.control|public.api|integrity|autoriz|permiso|dinero|saldo|pago",re.I)
@@ -38,7 +38,6 @@ def literals(root,q,base,ref,paths):
 
 def inspect(root,p,q,registry,base,ref):
     need(SHA.fullmatch(base) and SHA.fullmatch(ref),"invalid comparison")
-    pid=q["id"]
     level=floor(q)
     if git(root,"cat-file","-t",ref).strip()==b"commit":
         need(publication.ancestor(root,base,ref) and not git(root,"rev-list","--merges",base+".."+ref),
@@ -80,8 +79,8 @@ def stage(root,pid):
     vault.guard(root)
     p,q,registry=packet(root,pid)
     need(p["schema"]==2,"requires PR profile")
-    paths=scope(root,pid,q,p)
-    need(paths and paths==changed_names(root),"empty change or local evidence in product diff")
+    paths=changed_names(root)
+    need(paths and not any(evidence_path(n,pid) for n in paths),"empty change or local evidence in product diff")
     base=read(root,".harness/.run/"+pid+"/handoff.json")["base"]
     entries=index_entries(root)
     raw=b"".join(os.fsencode(n)+b"\x00" for n in paths if n in entries or os.path.lexists(root/n))
@@ -112,7 +111,7 @@ class ReviewPending(Block):
     pass
 
 
-def qualify(root,p,pid,candidate,checked):
+def qualify(root,p,pid,candidate,checked,*,merged=None):
     sha=candidate["head"]
     base=candidate["base"]
     target=candidate["branch"]
@@ -125,9 +124,13 @@ def qualify(root,p,pid,candidate,checked):
     pr=candidate.get("pr") or publication.ensure_pr(root,p,pid,sha,target)
     endpoint=f"repos/{repo}/pulls/{pr}"
     live=handoff.gh_json("api",endpoint)
-    need(live["state"]=="open" and live["head"]["sha"]==sha and live["head"]["ref"]==target
+    if merged:
+        need(live["merged"] is True and live["merge_commit_sha"]==merged,"different merge commit")
+    else:
+        need(live["state"]=="open" and live["base"]["sha"]==base,"stale PR base")
+    need(live["head"]["sha"]==sha and live["head"]["ref"]==target
          and live["head"]["repo"]["full_name"]==repo and live["base"]["ref"]==p["branch"]
-         and live["base"]["sha"]==base and publication.remote_head(root,p["branch"])==base,
+         and publication.remote_head(root,p["branch"])==(merged or base),
          "PR head/base changed; requalify")
     review="NOT_REQUIRED"
     ref=None
@@ -158,9 +161,46 @@ def literal_check(root,pid):
     q=json.loads(git(root,"show",base+":.harness/packets/"+pid+".json"))
     need(q["id"]==pid and q["status"]=="APPROVED" and floor(q)==0,"expected approved literal batch")
     paths=changed_names(root)
+    p=profile(root)
+    for name in paths:
+        relative_path(name)
+        need(any(path_matches(name,x) for x in q["allowed_paths"]) and
+             not any(path_matches(name,x) for x in (*PROTECTED,*p["phase_forbidden_paths"][q["stage"]]))
+             and max((v for k,v in p["risk_paths"].items() if path_matches(name,k)),default=3)==0,
+             "outside approved literal boundaries")
     need(not git(root,"diff","--cached","--name-only","--"),"check staged changes separately")
     literals(root,q,base,None,paths)
     diff=git(root,"diff","--no-ext-diff","--no-textconv","-U0",base,"--")
     need(not DANGER.search(diff.decode("utf8","replace")) and b"new mode " not in diff,
          "potential critical change; escalate")
     return dict(status="EDITED_ONLY",base=base,objectives=len(q["replacements"]),files=len(paths))
+
+
+def integration(root,pid,pr,base,sha):
+    """Read-only ARCH receipt builder. Requires an exact already merged checkout."""
+    from . import ci
+    p=profile(root)
+    need(p["schema"]==2 and type(pr) is int and pr>0 and SHA.fullmatch(base)
+         and SHA.fullmatch(sha),"exact integration inputs required")
+    merged=head(root)
+    need(not changed_names(root) and git(root,"show","-s","--format=%P",merged).decode().split()==[base,sha],
+         "expected clean exact two-parent integration")
+    need(git(root,"rev-parse",merged+"^{tree}")==git(root,"rev-parse",sha+"^{tree}"),
+         "integration tree changed")
+    target=publication.branch_name(p,pid,root)
+    candidate=publication.committed_evidence(root,pid,sha,base)
+    candidate.update(branch=target,pr=pr)
+    checked=ci.check(root,sha,target,"pull_request")
+    proof=qualify(root,p,pid,candidate,checked,merged=merged)
+    final=ci.check(root,merged,p["branch"],"push")
+    need(final["status"]=="SUCCESS" and final["workflows"] and
+         all(w["basis"]=="EXECUTED" or w["basis"].startswith("MERGE_REUSED:") for w in final["workflows"]),
+         "post-merge CI unavailable")
+    packet_path=".harness/packets/"+pid+".json"
+    return dict(group_id=read(root,packet_path).get("group_id",pid),packet_id=pid,
+                packet_blob=git(root,"rev-parse",sha+":"+packet_path).decode().strip(),
+                published_sha=sha,integrated_sha=merged,tree=proof["tree"],base=base,pr=pr,
+                qa=proof["qa"],review_ref=proof["review_ref"],risk=proof["risk"],ci="SUCCESS",
+                gates="REMOTE",verify_ref=f"https://github.com/{p['repository']}/pull/{pr}/checks",
+                ci_runs={w["workflow"]:dict(w,sha=sha) for w in checked["workflows"]},
+                integration_receipt=final,owner_acceptance=None)

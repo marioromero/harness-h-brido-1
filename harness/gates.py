@@ -194,6 +194,8 @@ def run_command(root,g):
     resolved = shutil.which(argv[0])
     if resolved:
         argv[0] = resolved
+    if argv[0].lower().endswith((".bat",".cmd")):
+        need(not any(re.search(r'[&|<>^%!"\r\n]',part) for part in argv),"unsafe launcher argument")
     env = adapter_env(g)
     # Approved adapters must use isolated synthetic environment; credentials
     # never originate from harness config. No shell strings from packets.

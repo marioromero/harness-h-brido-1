@@ -22,8 +22,8 @@ def core_changed(root,before,event):
         changes=names(git(root,"diff","--no-renames","--name-only","-z",before,head(root),"--"))
         if any(path_matches(n,p) for n in changes for p in CORE_PREFIXES):
             return True
-        if profile(root)["schema"]==2:
-            p=profile(root)
+        p=profile(root)
+        if p["schema"]==2:
             known=[*CONTROL_PATHS,*(path for paths in p["phase_paths"].values() for path in paths)]
             return any(not any(path_matches(n,a) for a in known) for n in changes)
         if ".harness/project.json" in changes:
@@ -70,8 +70,7 @@ def packet_checks_required(root,state,before="",event=""):
 
     A new packet may describe files that do not exist yet. Compare the
     candidate delta, not the presence of an old or missing VERIFY.json.
-    For a PR, inspect its actual tip commit (a prior product commit may
-    belong to a rejected packet). Manual runs likewise inspect the tip.
+    Compare the full PR against its base when supplied. Manual runs inspect the tip.
     Unknown comparisons conservatively include active acceptance checks.
     """
     pid=state.get("active_packet")
