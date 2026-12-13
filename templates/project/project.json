@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "name": "",
   "repository": "",
   "branch": "main",
@@ -21,7 +21,7 @@
       "context_limit": null
     }
   },
-  "publication": "AUTO_GIT",
+  "publication": "PR",
   "phase_paths": {
     "FRONTEND": [],
     "BACKEND": [],
@@ -78,5 +78,21 @@
     "python"
   ],
   "shared_phase_paths_basis": "",
-  "github_ssh_aliases": []
+  "github_ssh_aliases": [],
+  "risk_paths": {},
+  "critical_gates": [],
+  "reviewers": [],
+  "model_policy": {
+    "free": [],
+    "paid": []
+  },
+  "integration": {
+    "mode": "UNVERIFIED",
+    "evidence": ""
+  },
+  "actors": {
+    "ARCH": [],
+    "OC": [],
+    "OWNER": []
+  }
 }

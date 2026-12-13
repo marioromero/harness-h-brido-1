@@ -2,590 +2,290 @@
   "$schema": "https://opencode.ai/config.json",
   "default_agent": "hh-orchestrator",
   "permissions": [
-    {
-      "action": "external_directory",
-      "resource": "*",
-      "effect": "allow"
-    },
-    {
-      "action": "read",
-      "resource": "*",
-      "effect": "allow"
-    },
-    {
-      "action": "read",
-      "resource": ".env",
-      "effect": "deny"
-    },
-    {
-      "action": "read",
-      "resource": ".env.*",
-      "effect": "deny"
-    },
-    {
-      "action": "read",
-      "resource": "**/.env",
-      "effect": "deny"
-    },
-    {
-      "action": "read",
-      "resource": "**/.env.*",
-      "effect": "deny"
-    },
-    {
-      "action": "read",
-      "resource": "*.pem",
-      "effect": "deny"
-    },
-    {
-      "action": "read",
-      "resource": "*.key",
-      "effect": "deny"
-    },
-    {
-      "action": "read",
-      "resource": ".env.example",
-      "effect": "allow"
-    },
-    {
-      "action": "read",
-      "resource": "**/.env.example",
-      "effect": "allow"
-    },
-    {
-      "action": "shell",
-      "resource": "*",
-      "effect": "allow"
-    },
-    {
-      "action": "shell",
-      "resource": "git reset*",
-      "effect": "deny"
-    },
-    {
-      "action": "shell",
-      "resource": "git clean*",
-      "effect": "deny"
-    },
-    {
-      "action": "shell",
-      "resource": "git stash*",
-      "effect": "deny"
-    },
-    {
-      "action": "shell",
-      "resource": "git push --force*",
-      "effect": "deny"
-    },
-    {
-      "action": "shell",
-      "resource": "git push -f*",
-      "effect": "deny"
-    }
+    {"action": "external_directory", "resource": "*", "effect": "deny"},
+    {"action": "read", "resource": "*", "effect": "allow"},
+    {"action": "read", "resource": ".env", "effect": "deny"},
+    {"action": "read", "resource": ".env.*", "effect": "deny"},
+    {"action": "read", "resource": "**/.env", "effect": "deny"},
+    {"action": "read", "resource": "**/.env.*", "effect": "deny"},
+    {"action": "read", "resource": "*.pem", "effect": "deny"},
+    {"action": "read", "resource": "*.key", "effect": "deny"},
+    {"action": "read", "resource": ".env.example", "effect": "allow"},
+    {"action": "read", "resource": "**/.env.example", "effect": "allow"},
+    {"action": "shell", "resource": "*", "effect": "allow"},
+    {"action": "shell", "resource": "git reset*", "effect": "deny"},
+    {"action": "shell", "resource": "git clean*", "effect": "deny"},
+    {"action": "shell", "resource": "git stash*", "effect": "deny"},
+    {"action": "shell", "resource": "git push --force*", "effect": "deny"},
+    {"action": "shell", "resource": "git push -f*", "effect": "deny"},
+    {"action": "read", "resource": "scr.env*", "effect": "deny"},
+    {"action": "read", "resource": "**/scr.env*", "effect": "deny"},
+    {"action": "read", "resource": "**/*.pem", "effect": "deny"},
+    {"action": "read", "resource": "**/*.key", "effect": "deny"},
+    {"action": "read", "resource": ".git/**", "effect": "deny"},
+    {"action": "shell", "resource": "*scr.env*", "effect": "deny"},
+    {"action": "shell", "resource": "*git push*", "effect": "deny"},
+    {"action": "shell", "resource": "*gh pr merge*", "effect": "deny"},
+    {"action": "shell", "resource": "*git reset*", "effect": "deny"},
+    {"action": "shell", "resource": "*git clean*", "effect": "deny"},
+    {"action": "shell", "resource": "*git stash*", "effect": "deny"},
+    {"action": "shell", "resource": "*migrate:fresh*", "effect": "deny"},
+    {"action": "shell", "resource": "*harness credentials*", "effect": "deny"}
   ],
   "agents": {
     "hh-implementer": {
       "permissions": [
-        {
-          "action": "edit",
-          "resource": "*",
-          "effect": "allow"
-        },
-        {
-          "action": "edit",
-          "resource": "AGENTS.md",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": "opencode.json",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": "opencode.jsonc",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": "harness/**",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": "templates/**",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": "docs/harness/**",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": "docs/project/**",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": ".harness/**",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": ".opencode/**",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": ".github/workflows/**",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": ".harness/.run/**",
-          "effect": "allow"
-        },
-        {
-          "action": "edit",
-          "resource": "START-HERE.md",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": ".gitignore",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": ".gitattributes",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": ".harness-base",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": "docs/work/evidence/**",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": "tests/harness/**",
-          "effect": "deny"
-        },
-        {
-          "action": "subagent",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git reset*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git clean*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git stash*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git push --force*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git push -f*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git commit*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git push*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git add*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "gh pr merge*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "python -m harness publish *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "python -m harness stage-publication *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "python3 -m harness publish *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "python3 -m harness stage-publication *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "py -3 -m harness publish *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "py -3 -m harness stage-publication *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "python -m harness deliver *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "python3 -m harness deliver *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "py -3 -m harness deliver *",
-          "effect": "deny"
-        }
+        {"action": "edit", "resource": "*", "effect": "allow"},
+        {"action": "edit", "resource": "AGENTS.md", "effect": "deny"},
+        {"action": "edit", "resource": "opencode.json", "effect": "deny"},
+        {"action": "edit", "resource": "opencode.jsonc", "effect": "deny"},
+        {"action": "edit", "resource": "harness/**", "effect": "deny"},
+        {"action": "edit", "resource": "templates/**", "effect": "deny"},
+        {"action": "edit", "resource": "docs/harness/**", "effect": "deny"},
+        {"action": "edit", "resource": "docs/project/**", "effect": "deny"},
+        {"action": "edit", "resource": ".harness/**", "effect": "deny"},
+        {"action": "edit", "resource": ".opencode/**", "effect": "deny"},
+        {"action": "edit", "resource": ".github/workflows/**", "effect": "deny"},
+        {"action": "edit", "resource": ".harness/.run/**", "effect": "allow"},
+        {"action": "edit", "resource": "START-HERE.md", "effect": "deny"},
+        {"action": "edit", "resource": ".gitignore", "effect": "deny"},
+        {"action": "edit", "resource": ".gitattributes", "effect": "deny"},
+        {"action": "edit", "resource": ".harness-base", "effect": "deny"},
+        {"action": "edit", "resource": "docs/work/evidence/**", "effect": "deny"},
+        {"action": "edit", "resource": "tests/harness/**", "effect": "deny"},
+        {"action": "subagent", "resource": "*", "effect": "deny"},
+        {"action": "shell", "resource": "*", "effect": "allow"},
+        {"action": "shell", "resource": "git reset*", "effect": "deny"},
+        {"action": "shell", "resource": "git clean*", "effect": "deny"},
+        {"action": "shell", "resource": "git stash*", "effect": "deny"},
+        {"action": "shell", "resource": "git push --force*", "effect": "deny"},
+        {"action": "shell", "resource": "git push -f*", "effect": "deny"},
+        {"action": "shell", "resource": "git commit*", "effect": "deny"},
+        {"action": "shell", "resource": "git push*", "effect": "deny"},
+        {"action": "shell", "resource": "git add*", "effect": "deny"},
+        {"action": "shell", "resource": "gh pr merge*", "effect": "deny"},
+        {"action": "shell", "resource": "python -m harness publish *", "effect": "deny"},
+        {"action": "shell", "resource": "python -m harness stage-publication *", "effect": "deny"},
+        {"action": "shell", "resource": "python3 -m harness publish *", "effect": "deny"},
+        {"action": "shell", "resource": "python3 -m harness stage-publication *", "effect": "deny"},
+        {"action": "shell", "resource": "py -3 -m harness publish *", "effect": "deny"},
+        {"action": "shell", "resource": "py -3 -m harness stage-publication *", "effect": "deny"},
+        {"action": "shell", "resource": "python -m harness deliver *", "effect": "deny"},
+        {"action": "shell", "resource": "python3 -m harness deliver *", "effect": "deny"},
+        {"action": "shell", "resource": "py -3 -m harness deliver *", "effect": "deny"},
+        {"action": "edit", "resource": ".harness/.run/**", "effect": "deny"},
+        {"action": "edit", "resource": ".github/**", "effect": "deny"},
+        {"action": "edit", "resource": "scr.env*", "effect": "deny"},
+        {"action": "edit", "resource": "**/scr.env*", "effect": "deny"},
+        {"action": "edit", "resource": ".env*", "effect": "deny"},
+        {"action": "edit", "resource": "**/.env*", "effect": "deny"},
+        {"action": "edit", "resource": "*.pem", "effect": "deny"},
+        {"action": "edit", "resource": "*.key", "effect": "deny"},
+        {"action": "edit", "resource": "**/*.pem", "effect": "deny"},
+        {"action": "edit", "resource": "**/*.key", "effect": "deny"},
+        {"action": "edit", "resource": ".git/**", "effect": "deny"},
+        {"action": "shell", "resource": "*scr.env*", "effect": "deny"},
+        {"action": "shell", "resource": "*git push*", "effect": "deny"},
+        {"action": "shell", "resource": "*gh pr merge*", "effect": "deny"},
+        {"action": "shell", "resource": "*git reset*", "effect": "deny"},
+        {"action": "shell", "resource": "*git clean*", "effect": "deny"},
+        {"action": "shell", "resource": "*git stash*", "effect": "deny"},
+        {"action": "shell", "resource": "*migrate:fresh*", "effect": "deny"},
+        {"action": "shell", "resource": "*harness credentials*", "effect": "deny"}
       ]
     },
     "hh-orchestrator": {
       "permissions": [
-        {
-          "action": "edit",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "edit",
-          "resource": ".harness/.run/**",
-          "effect": "allow"
-        },
-        {
-          "action": "subagent",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "subagent",
-          "resource": "hh-implementer",
-          "effect": "allow"
-        },
-        {
-          "action": "subagent",
-          "resource": "hh-reviewer",
-          "effect": "allow"
-        },
-        {
-          "action": "subagent",
-          "resource": "hh-explorer",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git reset*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git clean*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git stash*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git push --force*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git push -f*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git commit*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git push*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git add*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "gh pr merge*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "python -m harness publish *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "python -m harness stage-publication *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "python3 -m harness publish *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "python3 -m harness stage-publication *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "py -3 -m harness publish *",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "py -3 -m harness stage-publication *",
-          "effect": "deny"
-        }
+        {"action": "edit", "resource": "*", "effect": "allow"},
+        {"action": "edit", "resource": "AGENTS.md", "effect": "deny"},
+        {"action": "edit", "resource": "opencode.json", "effect": "deny"},
+        {"action": "edit", "resource": "opencode.jsonc", "effect": "deny"},
+        {"action": "edit", "resource": "harness/**", "effect": "deny"},
+        {"action": "edit", "resource": "templates/**", "effect": "deny"},
+        {"action": "edit", "resource": "docs/harness/**", "effect": "deny"},
+        {"action": "edit", "resource": "docs/project/**", "effect": "deny"},
+        {"action": "edit", "resource": ".harness/**", "effect": "deny"},
+        {"action": "edit", "resource": ".opencode/**", "effect": "deny"},
+        {"action": "edit", "resource": ".github/workflows/**", "effect": "deny"},
+        {"action": "edit", "resource": "START-HERE.md", "effect": "deny"},
+        {"action": "edit", "resource": ".gitignore", "effect": "deny"},
+        {"action": "edit", "resource": ".gitattributes", "effect": "deny"},
+        {"action": "edit", "resource": ".harness-base", "effect": "deny"},
+        {"action": "edit", "resource": "docs/work/evidence/**", "effect": "deny"},
+        {"action": "edit", "resource": "tests/harness/**", "effect": "deny"},
+        {"action": "subagent", "resource": "*", "effect": "deny"},
+        {"action": "subagent", "resource": "hh-implementer", "effect": "allow"},
+        {"action": "subagent", "resource": "hh-reviewer", "effect": "allow"},
+        {"action": "subagent", "resource": "hh-explorer", "effect": "allow"},
+        {"action": "shell", "resource": "*", "effect": "allow"},
+        {"action": "shell", "resource": "git reset*", "effect": "deny"},
+        {"action": "shell", "resource": "git clean*", "effect": "deny"},
+        {"action": "shell", "resource": "git stash*", "effect": "deny"},
+        {"action": "shell", "resource": "git push --force*", "effect": "deny"},
+        {"action": "shell", "resource": "git push -f*", "effect": "deny"},
+        {"action": "shell", "resource": "git commit*", "effect": "deny"},
+        {"action": "shell", "resource": "git push*", "effect": "deny"},
+        {"action": "shell", "resource": "git add*", "effect": "deny"},
+        {"action": "shell", "resource": "gh pr merge*", "effect": "deny"},
+        {"action": "shell", "resource": "python -m harness publish *", "effect": "deny"},
+        {"action": "shell", "resource": "python -m harness stage-publication *", "effect": "deny"},
+        {"action": "shell", "resource": "python3 -m harness publish *", "effect": "deny"},
+        {"action": "shell", "resource": "python3 -m harness stage-publication *", "effect": "deny"},
+        {"action": "shell", "resource": "py -3 -m harness publish *", "effect": "deny"},
+        {"action": "shell", "resource": "py -3 -m harness stage-publication *", "effect": "deny"},
+        {"action": "edit", "resource": ".harness/.run/**", "effect": "deny"},
+        {"action": "edit", "resource": ".github/**", "effect": "deny"},
+        {"action": "edit", "resource": "scr.env*", "effect": "deny"},
+        {"action": "edit", "resource": "**/scr.env*", "effect": "deny"},
+        {"action": "edit", "resource": ".env*", "effect": "deny"},
+        {"action": "edit", "resource": "**/.env*", "effect": "deny"},
+        {"action": "edit", "resource": "*.pem", "effect": "deny"},
+        {"action": "edit", "resource": "*.key", "effect": "deny"},
+        {"action": "edit", "resource": "**/*.pem", "effect": "deny"},
+        {"action": "edit", "resource": "**/*.key", "effect": "deny"},
+        {"action": "edit", "resource": ".git/**", "effect": "deny"},
+        {"action": "shell", "resource": "*scr.env*", "effect": "deny"},
+        {"action": "shell", "resource": "*git push*", "effect": "deny"},
+        {"action": "shell", "resource": "*gh pr merge*", "effect": "deny"},
+        {"action": "shell", "resource": "*git reset*", "effect": "deny"},
+        {"action": "shell", "resource": "*git clean*", "effect": "deny"},
+        {"action": "shell", "resource": "*git stash*", "effect": "deny"},
+        {"action": "shell", "resource": "*migrate:fresh*", "effect": "deny"},
+        {"action": "shell", "resource": "*harness credentials*", "effect": "deny"}
       ]
     },
     "build": {
       "permissions": [
-        {
-          "action": "edit",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git status*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git rev-parse*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "gh issue view*",
-          "effect": "allow"
-        },
-        {
-          "action": "subagent",
-          "resource": "*",
-          "effect": "deny"
-        }
+        {"action": "edit", "resource": "*", "effect": "deny"},
+        {"action": "shell", "resource": "*", "effect": "deny"},
+        {"action": "shell", "resource": "git status*", "effect": "allow"},
+        {"action": "shell", "resource": "git rev-parse*", "effect": "allow"},
+        {"action": "shell", "resource": "gh issue view*", "effect": "allow"},
+        {"action": "subagent", "resource": "*", "effect": "deny"},
+        {"action": "edit", "resource": "scr.env*", "effect": "deny"},
+        {"action": "edit", "resource": "**/scr.env*", "effect": "deny"},
+        {"action": "edit", "resource": ".env*", "effect": "deny"},
+        {"action": "edit", "resource": "**/.env*", "effect": "deny"},
+        {"action": "edit", "resource": "*.pem", "effect": "deny"},
+        {"action": "edit", "resource": "*.key", "effect": "deny"},
+        {"action": "edit", "resource": "**/*.pem", "effect": "deny"},
+        {"action": "edit", "resource": "**/*.key", "effect": "deny"},
+        {"action": "edit", "resource": ".git/**", "effect": "deny"},
+        {"action": "shell", "resource": "*scr.env*", "effect": "deny"},
+        {"action": "shell", "resource": "*git push*", "effect": "deny"},
+        {"action": "shell", "resource": "*gh pr merge*", "effect": "deny"},
+        {"action": "shell", "resource": "*git reset*", "effect": "deny"},
+        {"action": "shell", "resource": "*git clean*", "effect": "deny"},
+        {"action": "shell", "resource": "*git stash*", "effect": "deny"},
+        {"action": "shell", "resource": "*migrate:fresh*", "effect": "deny"},
+        {"action": "shell", "resource": "*harness credentials*", "effect": "deny"}
       ]
     },
     "hh-reviewer": {
       "permissions": [
-        {
-          "action": "edit",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git diff*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git status*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git ls-files*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git rev-parse*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git show*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "python -m harness proof*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "python -m harness context*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "python -m harness plan*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "python3 -m harness proof*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "python3 -m harness context*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "python3 -m harness plan*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "py -3 -m harness proof*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "py -3 -m harness context*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "py -3 -m harness plan*",
-          "effect": "allow"
-        },
-        {
-          "action": "subagent",
-          "resource": "*",
-          "effect": "deny"
-        }
+        {"action": "edit", "resource": "*", "effect": "deny"},
+        {"action": "shell", "resource": "*", "effect": "deny"},
+        {"action": "shell", "resource": "git diff*", "effect": "allow"},
+        {"action": "shell", "resource": "git status*", "effect": "allow"},
+        {"action": "shell", "resource": "git ls-files*", "effect": "allow"},
+        {"action": "shell", "resource": "git rev-parse*", "effect": "allow"},
+        {"action": "shell", "resource": "git show*", "effect": "allow"},
+        {"action": "shell", "resource": "python -m harness proof*", "effect": "allow"},
+        {"action": "shell", "resource": "python -m harness context*", "effect": "allow"},
+        {"action": "shell", "resource": "python -m harness plan*", "effect": "allow"},
+        {"action": "shell", "resource": "python3 -m harness proof*", "effect": "allow"},
+        {"action": "shell", "resource": "python3 -m harness context*", "effect": "allow"},
+        {"action": "shell", "resource": "python3 -m harness plan*", "effect": "allow"},
+        {"action": "shell", "resource": "py -3 -m harness proof*", "effect": "allow"},
+        {"action": "shell", "resource": "py -3 -m harness context*", "effect": "allow"},
+        {"action": "shell", "resource": "py -3 -m harness plan*", "effect": "allow"},
+        {"action": "subagent", "resource": "*", "effect": "deny"},
+        {"action": "edit", "resource": "scr.env*", "effect": "deny"},
+        {"action": "edit", "resource": "**/scr.env*", "effect": "deny"},
+        {"action": "edit", "resource": ".env*", "effect": "deny"},
+        {"action": "edit", "resource": "**/.env*", "effect": "deny"},
+        {"action": "edit", "resource": "*.pem", "effect": "deny"},
+        {"action": "edit", "resource": "*.key", "effect": "deny"},
+        {"action": "edit", "resource": "**/*.pem", "effect": "deny"},
+        {"action": "edit", "resource": "**/*.key", "effect": "deny"},
+        {"action": "edit", "resource": ".git/**", "effect": "deny"},
+        {"action": "shell", "resource": "*scr.env*", "effect": "deny"},
+        {"action": "shell", "resource": "*git push*", "effect": "deny"},
+        {"action": "shell", "resource": "*gh pr merge*", "effect": "deny"},
+        {"action": "shell", "resource": "*git reset*", "effect": "deny"},
+        {"action": "shell", "resource": "*git clean*", "effect": "deny"},
+        {"action": "shell", "resource": "*git stash*", "effect": "deny"},
+        {"action": "shell", "resource": "*migrate:fresh*", "effect": "deny"},
+        {"action": "shell", "resource": "*harness credentials*", "effect": "deny"}
       ]
     },
     "hh-explorer": {
       "permissions": [
-        {
-          "action": "edit",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git diff*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git status*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git ls-files*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git rev-parse*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git show*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "python -m harness context*",
-          "effect": "allow"
-        },
-        {
-          "action": "subagent",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "python3 -m harness context*",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "py -3 -m harness context*",
-          "effect": "allow"
-        }
+        {"action": "edit", "resource": "*", "effect": "deny"},
+        {"action": "shell", "resource": "*", "effect": "deny"},
+        {"action": "shell", "resource": "git diff*", "effect": "allow"},
+        {"action": "shell", "resource": "git status*", "effect": "allow"},
+        {"action": "shell", "resource": "git ls-files*", "effect": "allow"},
+        {"action": "shell", "resource": "git rev-parse*", "effect": "allow"},
+        {"action": "shell", "resource": "git show*", "effect": "allow"},
+        {"action": "shell", "resource": "python -m harness context*", "effect": "allow"},
+        {"action": "subagent", "resource": "*", "effect": "deny"},
+        {"action": "shell", "resource": "python3 -m harness context*", "effect": "allow"},
+        {"action": "shell", "resource": "py -3 -m harness context*", "effect": "allow"},
+        {"action": "edit", "resource": "scr.env*", "effect": "deny"},
+        {"action": "edit", "resource": "**/scr.env*", "effect": "deny"},
+        {"action": "edit", "resource": ".env*", "effect": "deny"},
+        {"action": "edit", "resource": "**/.env*", "effect": "deny"},
+        {"action": "edit", "resource": "*.pem", "effect": "deny"},
+        {"action": "edit", "resource": "*.key", "effect": "deny"},
+        {"action": "edit", "resource": "**/*.pem", "effect": "deny"},
+        {"action": "edit", "resource": "**/*.key", "effect": "deny"},
+        {"action": "edit", "resource": ".git/**", "effect": "deny"},
+        {"action": "shell", "resource": "*scr.env*", "effect": "deny"},
+        {"action": "shell", "resource": "*git push*", "effect": "deny"},
+        {"action": "shell", "resource": "*gh pr merge*", "effect": "deny"},
+        {"action": "shell", "resource": "*git reset*", "effect": "deny"},
+        {"action": "shell", "resource": "*git clean*", "effect": "deny"},
+        {"action": "shell", "resource": "*git stash*", "effect": "deny"},
+        {"action": "shell", "resource": "*migrate:fresh*", "effect": "deny"},
+        {"action": "shell", "resource": "*harness credentials*", "effect": "deny"}
       ]
     },
     "hh-setup": {
       "permissions": [
-        {
-          "action": "edit",
-          "resource": "*",
-          "effect": "allow"
-        },
-        {
-          "action": "subagent",
-          "resource": "*",
-          "effect": "deny"
-        }
+        {"action": "edit", "resource": "*", "effect": "allow"},
+        {"action": "subagent", "resource": "*", "effect": "deny"},
+        {"action": "edit", "resource": "AGENTS.md", "effect": "deny"},
+        {"action": "edit", "resource": "opencode.json", "effect": "deny"},
+        {"action": "edit", "resource": "opencode.jsonc", "effect": "deny"},
+        {"action": "edit", "resource": "harness/**", "effect": "deny"},
+        {"action": "edit", "resource": "templates/**", "effect": "deny"},
+        {"action": "edit", "resource": "docs/harness/**", "effect": "deny"},
+        {"action": "edit", "resource": "docs/project/**", "effect": "deny"},
+        {"action": "edit", "resource": ".harness/**", "effect": "deny"},
+        {"action": "edit", "resource": ".opencode/**", "effect": "deny"},
+        {"action": "edit", "resource": "START-HERE.md", "effect": "deny"},
+        {"action": "edit", "resource": ".gitattributes", "effect": "deny"},
+        {"action": "edit", "resource": ".harness-base", "effect": "deny"},
+        {"action": "edit", "resource": "docs/work/evidence/**", "effect": "deny"},
+        {"action": "edit", "resource": "tests/harness/**", "effect": "deny"},
+        {"action": "edit", "resource": "scr.env*", "effect": "deny"},
+        {"action": "edit", "resource": "**/scr.env*", "effect": "deny"},
+        {"action": "edit", "resource": ".env*", "effect": "deny"},
+        {"action": "edit", "resource": "**/.env*", "effect": "deny"},
+        {"action": "edit", "resource": "*.pem", "effect": "deny"},
+        {"action": "edit", "resource": "*.key", "effect": "deny"},
+        {"action": "edit", "resource": "**/*.pem", "effect": "deny"},
+        {"action": "edit", "resource": "**/*.key", "effect": "deny"},
+        {"action": "edit", "resource": ".git/**", "effect": "deny"},
+        {"action": "shell", "resource": "*scr.env*", "effect": "deny"},
+        {"action": "shell", "resource": "*git push*", "effect": "deny"},
+        {"action": "shell", "resource": "*gh pr merge*", "effect": "deny"},
+        {"action": "shell", "resource": "*git reset*", "effect": "deny"},
+        {"action": "shell", "resource": "*git clean*", "effect": "deny"},
+        {"action": "shell", "resource": "*git stash*", "effect": "deny"},
+        {"action": "shell", "resource": "*migrate:fresh*", "effect": "deny"},
+        {"action": "shell", "resource": "*harness credentials*", "effect": "deny"}
       ]
     }
   }

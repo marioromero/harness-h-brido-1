@@ -50,6 +50,13 @@ def registry(root,p):
         gid = g.get("id","")
         need(ID.fullmatch(gid) and gid not in gates and not gid.startswith("HH-"),"invalid/duplicate registry gate ID")
         valid_argv(g.get("argv"))
+        if p.get("schema")==2:
+            need(g["purpose"] and g["environment"] and isinstance(g["dependencies"],list)
+                 and type(g["local"]) is bool and not sensitive(g["argv"][0]),"missing adapter metadata")
+            need(Path(g["argv"][0]).stem.lower() not in ("true","echo","printf"),"placeholder gate")
+            if g["full_suite"]:
+                need(not any(x.split("=")[0] in ("--filter","-k","--grep","--testNamePattern") for x in g["argv"]),
+                     "filtered test cannot be full suite")
         stages = g.get("stages")
         covers = g.get("covers")
         need(isinstance(stages,list) and stages and set(stages)<=set(PHASES),"invalid gate stages")
@@ -90,6 +97,7 @@ def applicable(gates,p,phase,selected=(),*,ci=False):
     for gid,g in gates.items():
         applies = bool(set(g["stages"]) & allowed)
         if gid in selected:
+            need(not ci or g["ci"],"selected gate unavailable remotely")
             need(applies,"selected gate not applicable in phase: "+gid)
         if applies and (g["mandatory"] or gid in selected or ci and g["ci"]):
             plan.append(dict(g,mandatory=g["mandatory"] or gid in selected))

@@ -25,7 +25,7 @@ class Fixture(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name)
         shutil.copytree(ROOT/"templates",self.root/"templates")
-        self.write_text(".gitignore",".harness/.run/\n__pycache__/\n*.pyc\n")
+        self.write_text(".gitignore","scr.env*\n.harness/.run/\n__pycache__/\n*.pyc\n")
         shutil.copyfile(ROOT/".gitattributes", self.root/".gitattributes")
         self.git("init","-q")
         self.git("config","core.autocrlf","false")
@@ -63,6 +63,8 @@ class Fixture(unittest.TestCase):
     def ready(self,ui="none"):
         self.init(ui)
         profile=self.get("project")
+        # Original 1.2 publication and evidence compatibility fixtures.
+        profile.update(schema=1,publication="AUTO_GIT")
         profile["phase_paths"]={x:["app/","tests/"] for x in c.PHASES}
         profile["runtime_probes"]=[{"id":"PYTHON","argv":[sys.executable,"--version"],"pattern":"Python [0-9.]+"}]
         if ui!="none":
@@ -624,7 +626,7 @@ class Fixture(unittest.TestCase):
         q=self.get("packets/F-001")
         c.write(other,".harness/packets/F-002.json",dict(q,id="F-002",group_id="F-001"))
         c.write(other,".harness/state.json",dict(self.get("state"),active_packet="F-002",last_consumed="002"))
-        (other/".gitignore").write_text(".harness/.run/\n__pycache__/\n*.pyc\n/coverage/\n",encoding="utf-8")
+        (other/".gitignore").write_text("scr.env*\n.harness/.run/\n__pycache__/\n*.pyc\n/coverage/\n",encoding="utf-8")
         c.git(other,"add",".")
         c.git(other,"commit","-m","approved setup correction")
         c.git(other,"push","origin","main")
@@ -1207,7 +1209,7 @@ class Fixture(unittest.TestCase):
 
     def test_incremental_build_original_proof_and_tamper(self):
         self.ready("web")
-        self.write_text(".gitignore",".harness/.run/\n__pycache__/\n*.pyc\n/build/\n")
+        self.write_text(".gitignore","scr.env*\n.harness/.run/\n__pycache__/\n*.pyc\n/build/\n")
         self.write_text("app/build.py","from pathlib import Path\nPath('build').mkdir(exist_ok=True)\nPath('build/output.txt').write_text('compiled synthetic fixture')\n")
         profile=self.get("project")
         profile["test_only_paths"]=["app/tests/"]

@@ -1,6 +1,6 @@
 ---
-description: Coordinates active HH1, independent QA and deterministic delivery.
+description: Own the approved task and edit directly.
 mode: primary
 ---
 
-Use EXECUTION.md once per revision. Sync/recover, claim, preflight, delegate implementer, verify, independent reviewer, bind actual response, then deliver. No AI publisher subagent or self-review. Resume the existing candidate and CI instead of reimplementing. Never mark VERIFIED.
+On OK sync a clean checkout once, then run python -m harness handoff --claim. Recover dirty work first. For authorized benign literals edit directly and run literal-check ID. No delegation or general reads. For setup, risk, recovery or delivery use docs/harness/EXECUTION.md. Finish the batch. Never mark VERIFIED.

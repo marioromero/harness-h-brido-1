@@ -34,11 +34,14 @@ def plan(root):
              "invalid setup command")
     need(len({item["id"] for item in commands})==len(commands),"duplicate setup command")
     mode=q.get("publication","AUTO_GIT")
+    need(p["schema"]==1 or mode=="PR","isolated setup PR required")
     need(mode in ("AUTO_GIT","PR"),"invalid setup publication mode")
     return p,q
 
 
 def manifest(root,q):
+    from .vault import guard
+    guard(root)
     changed=changed_names(root)
     need(all(any(path_matches(n,x) for x in q["allowed_paths"]) for n in changed),
          "setup has changes outside approved scope")
@@ -83,6 +86,9 @@ def verify(root):
     phase="FRONTEND" if p["ui"]!="none" else "BACKEND"
     rows=[]
     for gate in gates.applicable(registry,p,phase):
+        if not gate.get("local",True):
+            rows.append({"id":gate["id"],"status":"NOT_RUN","seconds":0})
+            continue
         row,tail=gates.execute(root,gate)
         rows.append({"id":row["id"],"status":row["status"],"seconds":row["seconds"]})
         print(row["id"]+" "+row["status"],flush=True)
@@ -98,6 +104,8 @@ def verify(root):
 
 def publish(root):
     p,q=plan(root)
+    from .vault import guard
+    guard(root)
     publication.origin_check(root,p)
     target=p["branch"] if q.get("publication","AUTO_GIT")=="AUTO_GIT" else "hh/setup-"+q["id"].lower()
     report=read(root,local(q,"verify.json"))

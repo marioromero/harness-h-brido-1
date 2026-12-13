@@ -194,6 +194,7 @@ def record_failure(root,pid,run,kind):
 
 def verify(root,pid,reuse=False):
     p,q,gates=packet(root,pid)
+    need(all(g.get("local",True) for g in plan_for_packet(root,p,q,gates)),"remote-only gate; use deliver")
     _,budget=correction_count(root,pid)
     need(len(budget["failures"])<3,"three technical failures recorded; architect must reconcile before further retries")
     plan=plan_for_packet(root,p,q,gates)
@@ -324,6 +325,8 @@ def check_review_criteria(q,review):
 
 
 def resume_step(root,pid):
+    if profile(root)["schema"]==2:
+        return "CHECK_EXISTING_DIFF_OR_DELIVER"
     # No new gate run, no new review. Continue only evidence that still
     # matches the current exact candidate and approved runtime policy.
     try:
@@ -466,6 +469,9 @@ def prepare_publication(root,pid):
 
 
 def stage_publication(root,pid):
+    if profile(root)["schema"]==2:
+        from .remote import stage
+        return stage(root,pid)
     paths=prepare_publication(root,pid)
     # Stage only exact reviewed paths, including deletions. NUL stdin avoids
     # Windows argument limits and Git pathspec interpretation.

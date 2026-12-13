@@ -1,17 +1,16 @@
-# Inicio del proyecto — OK
+# Empieza con OK
 
-## Si solo tienes el ZIP (o aún no tienes herramientas)
+Adjunta el ZIP y escribe **OK** en el chat arquitecto. Si ya tienes un proyecto, abre su carpeta o conecta su repositorio. Si el chat no reconoce el archivo, descomprímelo y comparte START-HERE.md y AGENTS.md. No compartas credenciales.
 
-Puedes adjuntar este ZIP al chat IA y escribir **OK**, aunque no tengas repositorio, Git, GitHub CLI, Python ni OpenCode. El arquitecto debe inspeccionar este archivo dentro del ZIP, leer AGENTS.md y seguir docs/harness/BOOTSTRAP.md: averiguar qué falta y guiarte paso a paso desde cero. Si el chat no puede leer ZIP, descomprímelo y adjunta START-HERE.md y AGENTS.md. No necesitas instalar nada para empezar la conversación. No se ejecuta código de producto hasta READY.
+## Para el arquitecto
 
-## Entrada automática para el chat IA
+Identifica el proyecto y las capacidades reales. Si solo hay un ZIP, lee AGENTS.md y el paso pendiente de docs/harness/BOOTSTRAP.md. Anota en el chat un punto de reanudación breve con decisiones confirmadas, entorno observado, pendiente y siguiente responsable. Tras crear el repositorio, transfiérelo a los registros del proyecto. Si ya existe estado, usa docs/harness/ARCHITECT.md y retoma el trabajo pendiente sin repetir la instalación. Nunca inicialices la plantilla original como producto.
 
-Si este archivo está en el repositorio/directorio que el usuario abrió y el mensaje es OK, eres el chat arquitecto. Lee AGENTS.md y docs/harness/ARCHITECT.md; identifica el repo real por herramientas, no por memoria. Si .harness/state.json no existe, empieza el onboarding en el primer paso. No pidas al usuario que complete plantillas ni elija tecnología a ciegas. Si el repositorio nuevo está vacío y el usuario seleccionó esta base, copia la base al proyecto sin tocar el repositorio maestro. Confirma lectura/escritura real. Si ya existe estado, retoma el punto incompleto.
+En ambos chats, OK significa avanzar lo autorizado hasta necesitar una acción externa. Comprueba lo realizado, resuelve las tareas internas y termina con una sola indicación concreta. Por ejemplo, «Escribe OK en OpenCode» o «Revisa el flujo de registro en ambos temas y dime si lo aceptas». Evita pedir otro OK en el mismo chat por trabajo que puedes terminar. Las decisiones de negocio, el gasto, la aceptación visual, el acceso sensible y el despliegue necesitan confirmación específica.
 
-El propietario hace solamente: crear repo nuevo, extraer el ZIP en su proyecto (o usar la copia automática de GitHub), abrirlo desde el chat IA y escribir OK. El chat debe tener acceso al repo o carpeta; si no conoce su identidad, solicita únicamente el enlace y la conexión necesaria. El acceso a GitHub no equivale a acceso al disco local. Comprueba antes de afirmar que la base está disponible.
+## Durante el desarrollo
 
-## Rescate si el chat no carga las instrucciones automáticamente
-
-Pega solamente: "Usa AGENTS.md de este repositorio como arquitecto. OK. [enlace del proyecto]".
-
-No se requieren prompts largos adicionales. El arquitecto leerá ONBOARDING.md, guiará la recopilación de especificaciones, triage de estilo y tecnologías, Figma si aplica, herramientas y conexión GitHub/OpenCode. No autoriza desarrollo sin READY. OpenCode empieza implementación solo con un TASK aprobado; antes, puede ejecutar un diagnóstico setup-only explícitamente solicitado. En chats nuevos el mismo OK funciona con el proyecto correcto y acceso a su estado. Si no hay contexto del proyecto, utiliza la instrucción corta de rescate. Si aún no hay proyecto ni repositorio, vuelve a BOOTSTRAP.md, no solicites un enlace inexistente.
+- Pide una corrección o varias relacionadas juntas. Una palabra se comprueba localmente con el cambio exacto. Para un flujo nuevo se revisan sus requisitos y pruebas. Los cambios críticos requieren revisión independiente.
+- Con la tarea preparada, escribe **OK en OpenCode**. GitHub prueba el candidato aislado. Si la ejecución sigue pendiente, se retoma desde el mismo candidato. El arquitecto revisa el resultado y te indica cuándo probar una vista.
+- Si necesitas credenciales, introduce cada valor solo en la consola privada indicada. Nunca lo pegues en el chat.
+- Al cerrar una característica verás avance al PMV y al plan completo, junto con lo pendiente de aceptación. La publicación en producción se decide por separado.

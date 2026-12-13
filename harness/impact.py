@@ -84,7 +84,8 @@ def decide(root,p,head_sha,parent,event,ref,now):
     for run in runs.get("workflow_runs",[]):
         if full_parent(run,parent,p["branch"],workflow,now):
             jobs=api(f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100")
-            if full_jobs(jobs.get("jobs",[]),policy.get("jobs",{})):
+            required=({"Full project gates":["Execute full project gate plan"]} if p.get("schema")==2 else policy.get("jobs",{}))
+            if full_jobs(jobs.get("jobs",[]),required):
                 return run["id"],"exact parent full product execution"
     return None,"no recent full parent execution / job signature mismatch"
 

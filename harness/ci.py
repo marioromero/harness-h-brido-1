@@ -19,9 +19,13 @@ def core_changed(root,before,event):
     try:
         need(SHA.fullmatch(before) and before!="0"*40,"unknown base")
         git(root,"cat-file","-e",before+"^{commit}")
-        changes=names(git(root,"diff","--name-only","-z",before,head(root),"--"))
+        changes=names(git(root,"diff","--no-renames","--name-only","-z",before,head(root),"--"))
         if any(path_matches(n,p) for n in changes for p in CORE_PREFIXES):
             return True
+        if profile(root)["schema"]==2:
+            p=profile(root)
+            known=[*CONTROL_PATHS,*(path for paths in p["phase_paths"].values() for path in paths)]
+            return any(not any(path_matches(n,a) for a in known) for n in changes)
         if ".harness/project.json" in changes:
             # First initialized project must test the core too.
             git(root,"cat-file","-e",before+":.harness/project.json")
@@ -75,7 +79,7 @@ def packet_checks_required(root,state,before="",event=""):
         return False
     try:
         sha=head(root)
-        if event!="push" or not before:
+        if event not in ("push","pull_request") or not before:
             parents=git(root,"show","-s","--format=%P",sha).decode().split()
             need(bool(parents),"comparison base unavailable")
             before=parents[0]
@@ -96,7 +100,12 @@ def control_only(root,before,event):
     if event not in ("push","pull_request") or not SHA.fullmatch(before) or before=="0"*40:
         return False
     try:
-        allow=control_policy(profile(root))
+        p=profile(root)
+        if p["schema"]==2:
+            inputs=read(root,".harness/delivery.json")["build_inputs"]
+            if not inputs or any(path_matches(a,b) or path_matches(b,a) for a in inputs for b in control_policy(p)):
+                return False
+        allow=control_policy(p)
         if not allow:
             return False
         git(root,"cat-file","-e",before+"^{commit}")
@@ -134,6 +143,11 @@ def merge_source(root,p,sha,event,ref):
         if len(parents)!=2:
             return None
         candidate=parents[1]
+        if p.get("schema")==2:
+            policy=p["ci"].get("equivalence",{})
+            need(all(policy.get(k) is True for k in ("pinned_environment","locked","event_independent",
+                 "branch_independent","sha_independent")),"unproven equivalence")
+            need(git(root,"merge-base",*parents).decode().strip()==parents[0],"stale base")
         if git(root,"rev-parse",sha+"^{tree}")!=git(root,"rev-parse",candidate+"^{tree}"):
             return None
         repo=p["repository"]
@@ -146,11 +160,14 @@ def merge_source(root,p,sha,event,ref):
         topic=matches[0]["head"]["ref"]
         endpoint=f"repos/{repo}/actions/workflows/project-ci.yml/runs?head_sha={candidate}&event=pull_request&branch={quote(topic,safe='')}&per_page=30"
         run=select_run(gh_json("api",endpoint).get("workflow_runs",[]),candidate,topic,"pull_request","project-ci.yml")
+        if run and p.get("schema")==2:
+            need(run.get("head_repository",{}).get("full_name")==p["repository"],"wrong CI repository")
         if not run or run.get("status")!="completed" or run.get("conclusion")!="success":
             return None
-        jobs=gh_json("api",f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100").get("jobs",[])
-        expected=p.get("ci",{}).get("impact",{}).get("jobs",{"Full project gates":["Execute full project gate plan"]})
-        if full_jobs(jobs,expected):
+        jobs=observed_jobs(p,run,candidate)
+        expected={"Full project gates":["Execute full project gate plan"]}
+        extra=p["ci"].get("required_jobs",{}).get("project-ci.yml",{})
+        if full_jobs(jobs,expected) and (not extra or full_jobs(jobs,extra)):
             return {"run":run["id"],"sha":candidate,"tree":git(root,"rev-parse",sha+"^{tree}").decode().strip()}
     except (Block,OSError,ValueError,KeyError,TypeError,AttributeError,subprocess.SubprocessError):
         pass
@@ -182,10 +199,18 @@ def select_run(runs,sha,branch,event,workflow):
 
 
 def job_proof(root,p,workflow,run,jobs,sha,branch,event):
+    extra=p.get("ci",{}).get("required_jobs",{}).get(workflow,{})
+    if extra and not full_jobs(jobs,extra):
+        return None
     if workflow=="harness.yml":
+        if p.get("schema")==2 and event=="pull_request" and branch.startswith("hh/") and not branch.startswith("hh/setup-"):
+            if not full_jobs(jobs,{"Validate project contracts":["Validate candidate scope"]}):
+                return None
         return ("EXECUTED" if full_jobs(jobs,{"Validate project contracts":["Validate project contracts"]}) else None)
     if workflow=="project-ci.yml":
         expected=p.get("ci",{}).get("impact",{}).get("jobs",{"Full project gates":["Execute full project gate plan"]})
+        if p.get("schema")==2:
+            expected={"Full project gates":["Execute full project gate plan"]}
         if full_jobs(jobs,expected):
             return "EXECUTED"
         if full_jobs(jobs,{"Full project gates":["Classify product changes","Validate control transition"]}):
@@ -210,6 +235,16 @@ def job_proof(root,p,workflow,run,jobs,sha,branch,event):
     return "EXECUTED" if full_jobs(jobs,required) else None
 
 
+def observed_jobs(p,run,sha):
+    endpoint=f"repos/{p['repository']}/actions/runs/{run['id']}"
+    suffix=f"/attempts/{run['run_attempt']}/jobs?per_page=100" if p.get("schema")==2 else "/jobs?filter=latest&per_page=100"
+    jobs=gh_json("api",endpoint+suffix).get("jobs",[])
+    if p.get("schema")==2:
+        need(len(jobs)<100 and all(j.get("head_sha")==sha and j.get("run_id")==run["id"]
+             and j.get("run_attempt",run["run_attempt"])==run["run_attempt"] for j in jobs),"ambiguous CI job identity")
+    return jobs
+
+
 def check(root,sha,branch=None,event="push",allow_control=False):
     p=profile(root)
     branch=branch or p["branch"]
@@ -223,6 +258,9 @@ def check(root,sha,branch=None,event="push",allow_control=False):
         endpoint=f"repos/{p['repository']}/actions/workflows/{workflow}/runs?head_sha={sha}&event={event}&branch={quote(branch,safe='')}&per_page=30"
         run=select_run(gh_json("api",endpoint).get("workflow_runs",[]),sha,branch,event,workflow)
         row={"workflow":workflow,"run_id":run.get("id") if run else None}
+        if run and p["schema"]==2:
+            row["attempt"]=run["run_attempt"]
+            need(run["head_repository"]["full_name"]==p["repository"],"wrong CI repository")
         if not run or run.get("status")!="completed":
             row["status"]="PENDING"
             pending=True
@@ -237,7 +275,7 @@ def check(root,sha,branch=None,event="push",allow_control=False):
                 except (Block,OSError,ValueError,TypeError,subprocess.SubprocessError):
                     row["product_gate_failed"]=False
         else:
-            jobs=gh_json("api",f"repos/{p['repository']}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100").get("jobs",[])
+            jobs=observed_jobs(p,run,sha)
             basis=job_proof(root,p,workflow,run,jobs,sha,branch,event)
             if basis=="CONTROL_ONLY" and not allow_control:
                 basis=None

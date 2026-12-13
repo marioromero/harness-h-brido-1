@@ -86,6 +86,14 @@ def prompt(root):
     p=profile(root)
     need(p["ui"]!="none","design is not applicable to headless projects")
     t=validate_triage(read(root,".harness/design.json"),root)
+    contract=""
+    if p["schema"]==2:
+        from .policy import stack
+        contract=json.dumps(stack(t),ensure_ascii=False)+"\n"
+        contract+=("Entrega componentes ejecutables con estos imports, props y build exactos. Si el export no es compatible, declara la incompatibilidad y conserva tokens y referencia visual. Día y noche obligatorios."
+                   if p["owner_language"].startswith("es") else
+                   "Deliver runnable components with these exact imports, props and build. Report unsupported exports and retain tokens and visual references. Day and night required.")
+        contract+="\nDay / night · día / noche — semantic tokens, contrast, focus, keyboard, responsive states, icons, logos, overlays, forms, tables, controls. One shared kit, system preference, persistent theme selection.\n"
     brand=t["branding"]
     palette=", ".join(k+"="+v for k,v in brand["palette"].items())
     logo=brand["logo"]
@@ -103,7 +111,7 @@ def prompt(root):
             "Usa la marca tipográfica aprobada: "+logo["text"]+". Uso: "+logo["usage"]
             if logo["mode"]=="WORDMARK" else
             "No generes logotipo ni símbolo de marca: "+logo["rationale"])
-        return f"""Crea una PLANTILLA MAESTRA DE INTERFAZ / SISTEMA DE DISEÑO reutilizable para {p['name']}. No prototipes el producto ni generes pantallas completas de funcionalidades. Entrega solo un catálogo navegable de componentes y primitivas de layout, con ejemplos sintéticos. No implementes lógica de negocio, autenticación real, backend, base de datos ni servicios externos.
+        return contract+f"""Crea una PLANTILLA MAESTRA DE INTERFAZ / SISTEMA DE DISEÑO reutilizable para {p['name']}. No prototipes el producto ni generes pantallas completas de funcionalidades. Entrega solo un catálogo navegable de componentes y primitivas de layout, con ejemplos sintéticos. No implementes lógica de negocio, autenticación real, backend, base de datos ni servicios externos.
 
 Dirección visual: {t['visual_direction']}
 Identidad aprobada: {brand['display_name']} — {brand['identity_direction']}
@@ -136,7 +144,7 @@ Entrega código exportable y ejecutable, índice de componentes/estados, fuentes
         "Use the approved wordmark: "+logo["text"]+". Usage: "+logo["usage"]
         if logo["mode"]=="WORDMARK" else
         "Do not generate a logo or brand symbol: "+logo["rationale"])
-    return f"""Create a reusable MASTER UI TEMPLATE / DESIGN SYSTEM for {p['name']}. Deliver only a navigable component gallery and layout primitives with synthetic examples, not complete product feature pages or a business-system prototype. No business logic, real authentication, backend, database or external service integration.
+    return contract+f"""Create a reusable MASTER UI TEMPLATE / DESIGN SYSTEM for {p['name']}. Deliver only a navigable component gallery and layout primitives with synthetic examples, not complete product feature pages or a business-system prototype. No business logic, real authentication, backend, database or external service integration.
 
 Visual direction: {t['visual_direction']}
 Approved identity: {brand['display_name']} — {brand['identity_direction']}

@@ -16,6 +16,7 @@ def init(root: Path, *, name, repository, branch, ui, database, opencode_major, 
     versions=supported_opencode(root)
     need(name.strip() and ui in ("none","web","native") and str(opencode_major) in versions, "invalid project parameters")
     template = root / "templates/project"
+    from .vault import prepare
     outputs = {}
     for path in sorted(template.iterdir()):
         if path.suffix == ".md":
@@ -29,8 +30,11 @@ def init(root: Path, *, name, repository, branch, ui, database, opencode_major, 
                 data.update(status="NOT_APPLICABLE", reason="Approved project is headless; confirm during onboarding.")
             outputs[".harness/" + path.name] = (json.dumps(data, ensure_ascii=False, indent=2)+"\n").encode()
     outputs["opencode.json"] = (root / "templates" / versions[str(opencode_major)]).read_bytes()
+    for target in outputs:
+        safe_file(root,target)
     conflicts = [k for k,v in outputs.items() if (root/k).exists() and (root/k).read_bytes() != v]
     need(not conflicts, "scaffold would overwrite existing files: " + ", ".join(conflicts))
+    prepare(root)
     for name, data in outputs.items():
         target = root / name
         if not target.exists():
@@ -114,7 +118,11 @@ def roadmap(root, p, req):
 def verified_group(row,root=None):
     e = group_evidence(root,row)
     sha = e.get("published_sha","")
-    need(SHA.fullmatch(sha) and e.get("gates")=="GATES_PASS" and e.get("qa") in ("APPROVED","APROBADO")
+    if root is not None and profile(root)["schema"]==2:
+        from .policy import receipt
+        receipt(root,row,e)
+    else:
+        need(SHA.fullmatch(sha) and e.get("gates")=="GATES_PASS" and e.get("qa") in ("APPROVED","APROBADO")
          and e.get("ci")=="SUCCESS" and e.get("ci_runs") and e.get("review_ref") and e.get("verify_ref"),
          "VERIFIED without technical evidence: " + row["id"])
     if row["visual_required"]:
@@ -151,6 +159,9 @@ def design_check(root,p,design_paths=()):
         return
     from .design import validate_triage, source_digest
     triage = validate_triage(d,root)
+    if p["schema"]==2:
+        from .policy import export_check
+        export_check(d)
     need(d.get("status")=="APPROVED", "master UI template not approved")
     a = d.get("approval") or {}
     need(a.get("actor")=="OWNER" and a.get("receipt") and a.get("observed_at") and SHA.fullmatch(a.get("sha","")),
@@ -212,6 +223,9 @@ def readiness(root,design_paths=()):
              "project contract not approved: " + name)
     req = requirements(root)
     groups = roadmap(root,p,req)
+    if p["schema"]==2:
+        from .policy import onboarding
+        onboarding(root,p,groups)
     design_check(root,p,design_paths)
     need((root/"opencode.json").is_file(), "project OpenCode config missing")
     need((root/".github/workflows/project-ci.yml").is_file(), "project CI workflow missing")
@@ -389,6 +403,10 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
         relative_path(name,prefix=True)
         need(any(path_matches(name,a) for a in approved) and not any(path_matches(name,a) for a in PROTECTED),
              "packet path outside approved phase: "+name)
+    if p["schema"]==2:
+        from .remote import floor
+        level=floor(q)
+        need(not (level==3 or q["review_required"]) or p["reviewers"],"configure independent reviewer")
     if execution:
         git(root,"cat-file","-e","HEAD:"+path)
         # Scope rejects every protected change except the exact current
