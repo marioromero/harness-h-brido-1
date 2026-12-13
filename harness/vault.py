@@ -17,27 +17,70 @@ def guard(root):
         git(root,"check-ignore","-q","--",name)
 
 
+def windows_acl(path,empty):
+    """Install a protected, single user ACE on empty files. Check existing ACLs."""
+    import ctypes as ct
+    from ctypes import wintypes as wt
+    api=ct.WinDLL("advapi32",use_last_error=True)
+    kernel=ct.WinDLL("kernel32",use_last_error=True)
+    ptr=ct.c_void_p
+    ref=ct.byref
+    token=wt.HANDLE()
+    size=wt.DWORD()
+    user=wt.LPWSTR()
+    descriptor=ptr()
+    mask=4  # DACL_SECURITY_INFORMATION
+
+    def check(result):
+        need(result,"Windows private ACL unavailable")
+
+    # Use the actual process token, including on machines with localized names.
+    check(api.OpenProcessToken(wt.HANDLE(-1),8,ref(token)))
+    try:
+        api.GetTokenInformation(token,1,None,0,ref(size))
+        check(size.value)
+        buf=ct.create_string_buffer(size.value)
+        check(api.GetTokenInformation(token,1,buf,size,ref(size)))
+        check(api.ConvertSidToStringSidW(ptr.from_buffer(buf),ref(user)))
+        sddl="D:P(A;;FA;;;"+user.value+")"
+    finally:
+        if user:
+            kernel.LocalFree(user)
+        kernel.CloseHandle(token)
+
+    def ace(sd):
+        acl=ptr()
+        entry=ptr()
+        present=wt.BOOL()
+        default=wt.BOOL()
+        control=wt.WORD()
+        rev=wt.DWORD()
+        check(api.GetSecurityDescriptorControl(sd,ref(control),ref(rev)))
+        check(control.value & 0x1000)
+        check(api.GetSecurityDescriptorDacl(sd,ref(present),ref(acl),ref(default)))
+        check(present.value and acl.value and ct.c_ushort.from_address(acl.value+4).value==1)
+        check(api.GetAce(acl,0,ref(entry)))
+        return ct.string_at(entry,ct.c_ushort.from_address(entry.value+2).value)
+
+    check(api.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl,1,ref(descriptor),None))
+    try:
+        if empty:
+            check(api.SetFileSecurityW(str(path),wt.DWORD(mask|0x80000000),descriptor))
+        count=wt.DWORD()
+        api.GetFileSecurityW(str(path),mask,None,0,ref(count))
+        check(count.value)
+        actual=ct.create_string_buffer(count.value)
+        check(api.GetFileSecurityW(str(path),mask,actual,count,ref(count)))
+        check(ace(actual)==ace(descriptor))
+    finally:
+        kernel.LocalFree(descriptor)
+
+
 def private(path):
     st=path.lstat()
     need(stat.S_ISREG(st.st_mode) and st.st_nlink==1,"unsafe credential file")
     if os.name=="nt":
-        # Only accept explicit private ACLs. No inheritance from a shared directory.
-        from .gates import adapter_env
-        script="""$ErrorActionPreference='Stop'
-$p=Join-Path (Get-Location) 'NAME'
-$me=[Security.Principal.WindowsIdentity]::GetCurrent().User
-$a=Get-Acl -LiteralPath $p
-if((Get-Item -LiteralPath $p).Length -eq 0){
- $a.SetAccessRuleProtection($true,$false)
- $a.SetAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me,'FullControl','Allow'))
- Set-Acl -LiteralPath $p -AclObject $a
-}
-$a=Get-Acl -LiteralPath $p
-if(!$a.AreAccessRulesProtected -or ($a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) | Where-Object {$_.IdentityReference -ne $me})){exit 1}"""
-        exe=Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
-        result=subprocess.run([str(exe),"-NoProfile","-NonInteractive","-Command",script.replace("NAME",path.name)],
-                              env=adapter_env({}),cwd=path.parent,capture_output=True,timeout=20)
-        need(result.returncode==0,"private Windows ACL required")
+        windows_acl(path,st.st_size==0)
     else:
         need(st.st_uid==os.getuid() and not st.st_mode & 0o077,"owner-only permissions required")
 
