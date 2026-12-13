@@ -65,8 +65,35 @@ class Adaptive(unittest.TestCase):
         project.validate(self.root)
         return p,q
 
+    def test_first_claim_routes_target_and_test_without_source(self):
+        _,q=self.ready(level=2)
+        q["start_files"]=["app/label.txt","tests/label.py"]
+        self.put("packets/"+PID,q)
+        self.commit()
+        task={"id":1,"body":handoff.dispatch_header(PID,c.head(self.root))}
+        with mock.patch.object(handoff,"live_comments",return_value=(self.get("state"),[task])) as live:
+            result=handoff.live(self.root,"OC",True)
+            live.assert_called_once()
+        work=result["work"]
+        for key in ("stage","requirements","acceptance","start_files","allowed_paths"):
+            self.assertEqual(work[key],q[key])
+        self.assertNotIn("Helo wrld",str(work))
+        self.assertEqual(work["effective_floor"],2)
+        self.assertNotIn("start_files",handoff.claim_work({k:v for k,v in q.items() if k!="start_files"}))
+
+    def test_route_cannot_widen_scope_or_hide_risk(self):
+        _,q=self.ready(level=2)
+        for paths in ("app/a",["docs/project/other.md"],["app/../x"],["app/.env"]):
+            self.put("packets/"+PID,dict(q,start_files=paths))
+            with self.assertRaises(c.Block):
+                project.packet(self.root,PID,execution=False)
+        work=handoff.claim_work(dict(q,risks=["privacy"],file_checks=[{}],new_components=[{}]))
+        self.assertEqual(work["effective_floor"],3)
+        self.assertEqual(work["consult_packet"],["file_checks","new_components"])
+
     def test_batch_literal_and_extra_change(self):
-        self.ready(level=0)
+        _,q=self.ready(level=0)
+        self.assertNotIn("requirements",handoff.claim_work(q))
         self.write_text("app/label.txt","Hello world\n")
         with mock.patch.object(gates,"execute",side_effect=AssertionError):
             self.assertEqual(remote.literal_check(self.root,PID)["status"],"EDITED_ONLY")

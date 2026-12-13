@@ -126,6 +126,26 @@ def live_comments(root):
     return state,comments
 
 
+def claim_work(q):
+    """Route a validated first claim without copying file bodies or gate definitions."""
+    from .remote import floor
+    keys=("title","allowed_paths","risk_floor","risks","acceptance","replacements","review_required")
+    work={k:q[k] for k in keys if k in q}
+    level=floor(q)
+    if level:
+        work["stage"]=q["stage"]
+        work["effective_floor"]=level
+        for key in ("start_files","requirements","architecture_refs","components",
+                    "design_changes","visual_scenarios","gate_ids"):
+            if q.get(key):
+                work[key]=q[key]
+        # Explicitly point back to material that is not in this summary.
+        extra=[key for key in ("file_checks","new_components") if q.get(key)]
+        if extra:
+            work["consult_packet"]=extra
+    return work
+
+
 def live(root,actor,claim=False):
     state=read(root,".harness/state.json")
     if state.get("status")!="ACTIVE":
@@ -158,7 +178,7 @@ def live(root,actor,claim=False):
                 from .gates import plan_for_packet
                 p,q,gates=packet(root,task["id"])
                 plan_for_packet(root,p,q,gates)
-                result["work"]={k:q[k] for k in ("title","allowed_paths","risk_floor","risks","acceptance","replacements","review_required") if k in q}
+                result["work"]=claim_work(q)
             write(root,path,record)
     return result
 

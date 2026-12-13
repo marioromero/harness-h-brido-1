@@ -406,6 +406,13 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     if p["schema"]==2:
         from .remote import floor
         level=floor(q)
+        starts=q.get("start_files",[])
+        need(isinstance(starts,list),"start_files must be a list")
+        for name in starts:
+            relative_path(name)
+            need(any(path_matches(name,a) for a in paths)
+                 and not any(path_matches(name,a) for a in (*PROTECTED,*p["phase_forbidden_paths"][q["stage"]])),
+                 "start file outside approved scope")
         need(not (level==3 or q["review_required"]) or p["reviewers"],"configure independent reviewer")
     if execution:
         git(root,"cat-file","-e","HEAD:"+path)

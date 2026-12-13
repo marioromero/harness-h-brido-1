@@ -11,6 +11,12 @@ Resolve the real project and chosen Python launcher once. Clean session: sync, i
 
 Use the highest semantic risk across the whole candidate. Authorization, isolation, privacy, money, medical instructions, integrity, migrations, concurrency, public contracts and control-plane changes are critical even on one line. Raise the floor with ARCH before delivery if a risk or review need is absent from the approved scope. Unknown paths default critical. Text matching is a backstop. Explore as needed, delegate only useful independent questions. Keep the same session for related fixes. Preserve objective order, use small checkpoints if helpful, check and deliver once. No arbitrary batch size or waiting for future requests.
 
+## Before the first edit
+
+On a fresh claim use work for the current base, scope and acceptance. Read the directed correction and applicable contracts, including consult_packet fields. For an explicitly authorized local experiment use its pinned instructions and stay local. Never infer authorization from a file hint.
+
+Start with the relevant implementation and nearest test, using start_files when supplied. Group independent lookups. For a dependency, find the specific type, public API or handler and read the matching range with surrounding lines. Expand to the full file when behavior, risk or uncertainty warrants it. Keep output bounded at the source, especially for shell searches, generated files and logs. Avoid repeating a file through both shell and native read. Recheck Git after changes or conflicting evidence. Do not probe installed tools, start servers or run broad baselines before editing unless needed for diagnosis or required by the contract. Once a safe change is clear, make it. No call quota or forced edit deadline.
+
 ## Delivery
 
 For a local-only request stop at EDITED_ONLY. Otherwise run python -m harness deliver ID once for the batch. This stages scoped changes, checks cumulative content, pushes only the topic, opens/resumes its PR, waits boundedly and posts HH1 after qualification. Use --body-file with a sanitized ignored summary when needed. An optional bundle BASE shows committed changes and omissions. Local verify and bind-review are unnecessary for profile 2. A read-only hh-reviewer can inspect a candidate. Its output cannot substitute for required independent PR approval.
