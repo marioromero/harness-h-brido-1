@@ -144,8 +144,8 @@ def trial_scope(root, pid, dispatch):
     return committed(".harness/project.json"), q
 
 
-def _ranges(spec, size):
-    """One-based, inclusive, bounded selections. Reject stale coordinates."""
+def _ranges(spec):
+    """Validate the full request before intersecting it with the source."""
     parts = spec.split(",")
     need(len(parts) <= 16, "use at most 16 intervals per file selection")
     for part in parts:
@@ -153,9 +153,9 @@ def _ranges(spec, size):
              "use one-based lines such as 10,21-38")
         start, _, end = part.partition("-")
         first, last = int(start), int(end or start)
-        need(first <= last <= size, "line range outside source or reversed")
+        need(first <= last, "reversed range: put the smaller line number first")
         need(last - first < 300, "request at most 300 lines per interval")
-        yield from range(first - 1, last)
+        yield part, first, last
 
 
 def excerpts(root, requests, trial=None, *, ranges=False):
@@ -195,9 +195,16 @@ def excerpts(root, requests, trial=None, *, ranges=False):
         windows = set()
         matches = []
         locations = set()
+        trimmed, past = [], []
         for anchor in anchors:
             if ranges:
-                windows.update(_ranges(anchor, len(lines)))
+                for part, first, last in _ranges(anchor):
+                    if first > len(lines):
+                        past.append(part)
+                        continue
+                    if last > len(lines):
+                        trimmed.append(part)
+                    windows.update(range(first - 1, min(last, len(lines))))
                 continue
             hits = [i for i, line in enumerate(lines) if anchor in line]
             matches.append({"count": len(hits), "lines": [i + 1 for i in hits[:3]]})
@@ -224,8 +231,12 @@ def excerpts(root, requests, trial=None, *, ranges=False):
             locations.discard(i)
             if len(line) > 300:
                 clipped.append(i + 1)
-        item = dict(path=name, matches=matches, omitted_lines=len(windows)-len(rows),
+        item = dict(path=name, line_count=len(lines), matches=matches, omitted_lines=len(windows)-len(rows),
                     excerpt="\n".join(rows))
+        if trimmed:
+            item["trimmed_at_eof"] = trimmed
+        if past:
+            item["past_eof"] = past
         if locations:
             item["location_only"] = [i + 1 for i in sorted(locations)]
         if clipped:

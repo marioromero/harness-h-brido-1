@@ -152,10 +152,10 @@ class Excerpts(unittest.TestCase):
         self.assertNotIn("hidden", a["excerpt"])
         self.assertEqual(b["excerpt"], "1 Helo wrld")
 
-    def test_ranges_reject_invalid_stale_and_unsafe_requests(self):
+    def test_ranges_reject_invalid_and_unsafe_requests(self):
         path = "app/model.py"
         self.case.write_text(path, "x\n"*400)
-        for spec in ("0", "1-", "3-2", "1,","1-301","401", "1:2", "1, 2", "1,"*16+"2"):
+        for spec in ("0", "1-", "3-2", "1,","1-301","401-701", "1:2", "1, 2", "1,"*16+"2"):
             with self.subTest(spec=spec), self.assertRaises(common.Block):
                 context.excerpts(self.root, [(path, spec)], ranges=True)
         with self.assertRaises(common.Block):
@@ -168,3 +168,47 @@ class Excerpts(unittest.TestCase):
         self.assertEqual(row["excerpt"], "1 " + (self.root/path).read_text().splitlines()[0])
         with self.assertRaises(common.Block):
             context.excerpts(self.root, [(path, "1")], (trial[0], "0"*40), ranges=True)
+
+    def test_eof_preserves_other_files_and_reports_partial_ranges(self):
+        path = "app/model.py"
+        self.case.write_text(path, "first\nsecond\nlast")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["context", "--lines", path, "2-5,3,9-11",
+                                   "--lines", "app/label.txt", "1"], self.root), 0)
+        a, b = json.loads(out.getvalue())
+        self.assertEqual(a["line_count"], 3)
+        self.assertEqual(a["excerpt"], "2 second\n3 last")
+        self.assertEqual(a["trimmed_at_eof"], ["2-5"])
+        self.assertEqual(a["past_eof"], ["9-11"])
+        self.assertEqual(a["omitted_lines"], 0)
+        self.assertEqual(b["excerpt"], "1 Helo wrld")
+        self.assertNotIn("trimmed_at_eof", b)
+        self.assertNotIn("past_eof", b)
+
+    def test_empty_source_and_outside_only_never_invent_lines(self):
+        path = "app/model.py"
+        for source, count in [("", 0), ("first\r\nlast\r\n", 2)]:
+            self.case.write_text(path, source)
+            row, = context.excerpts(self.root, [(path, "3-6,8")], ranges=True)
+            self.assertEqual(row["line_count"], count)
+            self.assertEqual(row["past_eof"], ["3-6", "8"])
+            self.assertEqual(row["excerpt"], "")
+            hit, = context.excerpts(self.root, [(path, "first")])
+            self.assertEqual(hit["line_count"], count)
+
+    def test_eof_does_not_bypass_limits_or_redaction(self):
+        path = "app/model.py"
+        self.case.write_text(path, "API_TOKEN=hidden\n")
+        row, = context.excerpts(self.root, [(path, "1-300")], ranges=True)
+        self.assertNotIn("hidden", row["excerpt"])
+        for spec in ["1-301", "2-302", "2-1", "0-1"]:
+            with self.assertRaises(common.Block):
+                context.excerpts(self.root, [(path, spec)], ranges=True)
+        with self.assertRaises(common.Block):
+            context.excerpts(self.root, [(path, "1-5"), (".harness/state.json", "99")], ranges=True)
+
+    def test_trial_overrun_uses_committed_line_count(self):
+        trial = self.trial()
+        row, = context.excerpts(self.root, [("app/model.py", "1-300")], trial, ranges=True)
+        self.assertEqual(row["line_count"], len((self.root/"app/model.py").read_text().splitlines()))
+        self.assertEqual(row["trimmed_at_eof"], ["1-300"])
