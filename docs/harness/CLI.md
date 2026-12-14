@@ -6,6 +6,8 @@ Use the Python invocation recorded in profile.python_command (examples use pytho
 - python -m harness status; doctor; ready; validate
 - python -m harness context --actor ARCH (or OC) [--since SHA --retained PATH (repeatable)]
 - python -m harness context --requirement R-001 (also --group, --decision, --component)
+- python -m harness context --excerpt src/form.ts saveDraft --excerpt tests/form.spec.ts "keeps pending edits"
+  Optional read-only lookup for tracked UTF-8 working files within an active packet (1 MiB each). Repeat up to 16 pairs. Matches are literal and case-sensitive, grouped by file in first-request order with duplicate anchors collapsed. Each count includes all matching lines. Only the first three locations per anchor contribute windows of five lines before and seven after. Overlaps merge. Each file shares the 16,000-character source budget equally. Long lines end in ... after clipping. Check omitted_lines and match locations before inferring absence. Use targeted reads for missing context. Never request sensitive material.
 - python -m harness design-prompt
 - python -m harness setup check|run|verify|publish (onboarding only)
 - python -m harness baseline-clean; sync [--carry]

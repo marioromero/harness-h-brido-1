@@ -100,6 +100,8 @@ def main(argv=None,root=None):
     ctx.add_argument("--since",help="Last exact revision of instructions retained in this chat")
     ctx.add_argument("--retained",action="append",default=[],help="Actually retained document path (repeatable)")
     selection=ctx.add_mutually_exclusive_group()
+    selection.add_argument("--excerpt", nargs=2, action="append", metavar=("PATH", "LITERAL"),
+                           help="Read nearby lines in active packet sources, repeat per anchor")
     selection.add_argument("--requirement")
     selection.add_argument("--component")
     selection.add_argument("--group")
@@ -194,7 +196,9 @@ def main(argv=None,root=None):
         elif action=="status":
             emit(status(root))
         elif action=="context":
-            if args.requirement:
+            if args.excerpt:
+                print(json.dumps(context.excerpts(root, args.excerpt), ensure_ascii=True, separators=(",", ":")))
+            elif args.requirement:
                 emit(context.lookup(root,"requirement",args.requirement))
             elif args.component:
                 emit(context.lookup(root,"component",args.component))

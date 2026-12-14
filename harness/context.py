@@ -111,3 +111,51 @@ def lookup(root, kind, identifier):
     found=[r for r in rows if r.get("id")==identifier]
     need(len(found)==1,"unknown or duplicate "+kind+" ID")
     return found[0]
+
+
+def excerpts(root, requests):
+    """Batch literal lookups in explicitly named, tracked sources of the active packet."""
+    from .project import packet
+    need(0 < len(requests) <= 16, "request 1 to 16 file/anchor pairs")
+    pid = read(root, ".harness/state.json").get("active_packet")
+    need(isinstance(pid, str), "no active packet")
+    p, q, _ = packet(root, pid, execution=False)
+    forbidden = (*PROTECTED, *p["phase_forbidden_paths"][q["stage"]])
+    by_file = {}
+    for name, anchor in requests:
+        relative_path(name)
+        need(anchor.strip() and len(anchor) <= 160 and anchor.isprintable(), "invalid literal anchor")
+        need(any(path_matches(name, a) for a in q["allowed_paths"]) and
+             not any(path_matches(name, a) for a in forbidden), "source outside packet scope")
+        need(not any(part.startswith(".") for part in name.split("/")) and
+             not name.lower().endswith((".key", ".env", ".p8", ".jks")), "private path")
+        by_file.setdefault(name, {})[anchor] = None
+    tracked = names(git(root, "--literal-pathspecs", "ls-files", "--cached", "-z", "--", *by_file))
+    need(set(tracked) == set(by_file), "use exact tracked filenames")
+    result = []
+    for name, anchors in by_file.items():
+        path = safe_file(root, name)
+        need(path.is_file() and path.stat().st_size <= 1024 * 1024, "expected a source file up to 1 MiB")
+        source = path.read_text(encoding="utf-8-sig")
+        need("\0" not in source and "PRIVATE KEY-----" not in source, "binary or key material")
+        lines = source.splitlines()
+        windows = set()
+        matches = []
+        for anchor in anchors:
+            hits = [i for i, line in enumerate(lines) if anchor in line]
+            matches.append({"count": len(hits), "lines": [i + 1 for i in hits[:3]]})
+            for i in hits[:3]:
+                windows.update(range(max(0, i - 5), min(len(lines), i + 8)))
+        # Use the original line numbers even when redacting or clipping long lines.
+        rows = []
+        remaining = 16000 // len(by_file)
+        for i in sorted(windows):
+            line = redact(lines[i])
+            row = f"{i + 1} " + (line if len(line) <= 300 else line[:297] + "...")
+            if len(row) + 1 > remaining:
+                break
+            remaining -= len(row) + 1
+            rows.append(row)
+        result.append(dict(path=name, matches=matches, omitted_lines=len(windows)-len(rows),
+                           excerpt="\n".join(rows)))
+    return result
