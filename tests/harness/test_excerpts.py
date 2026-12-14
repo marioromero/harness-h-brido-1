@@ -131,3 +131,40 @@ class Excerpts(unittest.TestCase):
         self.case.put("packets/F-001", dict(self.case.get("packets/F-001"), trial_only=True))
         with self.assertRaisesRegex(common.Block, "local trial"):
             packet(self.root, "F-001", execution=False)
+
+    def test_locations_respect_overlaps_and_clipping(self):
+        path = "app/model.py"
+        self.case.write_text(path, "hit\nhit\nhit\nhit\n" + "\n"*12 + "hit\n" + "z"*305 + "hit")
+        row, = context.excerpts(self.root, [(path, "hit")])
+        self.assertEqual(row["location_only"], [17, 18])
+        row, = context.excerpts(self.root, [(path, "hit"), (path, "zhit")])
+        self.assertNotIn("location_only", row)
+        self.assertEqual(row["clipped_lines"], [18])
+
+    def test_ranges_are_exact_merged_and_redacted(self):
+        path = "app/model.py"
+        self.case.write_text(path, "outside\nkeep\nAPI_TOKEN=hidden\nother\nlast\n")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["context", "--lines", path, "5,2-3",
+                                   "--lines", path, "2", "--lines", "app/label.txt", "1"], self.root), 0)
+        a, b = json.loads(out.getvalue())
+        self.assertEqual([r.split()[0] for r in a["excerpt"].splitlines()], ["2","3","5"])
+        self.assertNotIn("hidden", a["excerpt"])
+        self.assertEqual(b["excerpt"], "1 Helo wrld")
+
+    def test_ranges_reject_invalid_stale_and_unsafe_requests(self):
+        path = "app/model.py"
+        self.case.write_text(path, "x\n"*400)
+        for spec in ("0", "1-", "3-2", "1,","1-301","401", "1:2", "1, 2", "1,"*16+"2"):
+            with self.subTest(spec=spec), self.assertRaises(common.Block):
+                context.excerpts(self.root, [(path, spec)], ranges=True)
+        with self.assertRaises(common.Block):
+            context.excerpts(self.root, [(path, "1"), (".harness/state.json", "1")], ranges=True)
+
+    def test_trial_lines_remain_pinned(self):
+        trial = self.trial()
+        path = "app/model.py"
+        row, = context.excerpts(self.root, [(path, "1")], trial, ranges=True)
+        self.assertEqual(row["excerpt"], "1 " + (self.root/path).read_text().splitlines()[0])
+        with self.assertRaises(common.Block):
+            context.excerpts(self.root, [(path, "1")], (trial[0], "0"*40), ranges=True)

@@ -144,10 +144,24 @@ def trial_scope(root, pid, dispatch):
     return committed(".harness/project.json"), q
 
 
-def excerpts(root, requests, trial=None):
+def _ranges(spec, size):
+    """One-based, inclusive, bounded selections. Reject stale coordinates."""
+    parts = spec.split(",")
+    need(len(parts) <= 16, "use at most 16 intervals per file selection")
+    for part in parts:
+        need(re.fullmatch(r"[1-9][0-9]{0,6}(?:-[1-9][0-9]{0,6})?", part),
+             "use one-based lines such as 10,21-38")
+        start, _, end = part.partition("-")
+        first, last = int(start), int(end or start)
+        need(first <= last <= size, "line range outside source or reversed")
+        need(last - first < 300, "request at most 300 lines per interval")
+        yield from range(first - 1, last)
+
+
+def excerpts(root, requests, trial=None, *, ranges=False):
     """Read working sources for active work or committed sources for a pinned trial."""
     from .project import packet
-    need(0 < len(requests) <= 16, "request 1 to 16 file/anchor pairs")
+    need(0 < len(requests) <= 16, "request 1 to 16 file selections")
     if trial:
         p, q = trial_scope(root, *trial)
     else:
@@ -158,7 +172,7 @@ def excerpts(root, requests, trial=None):
     by_file = {}
     for name, anchor in requests:
         relative_path(name)
-        need(anchor.strip() and len(anchor) <= 160 and anchor.isprintable(), "invalid literal anchor")
+        need(anchor.strip() and len(anchor) <= 160 and anchor.isprintable(), "invalid source selection")
         need(any(path_matches(name, a) for a in q["allowed_paths"]) and
              not any(path_matches(name, a) for a in forbidden), "source outside packet scope")
         need(not any(part.startswith(".") for part in name.split("/")) and
@@ -180,17 +194,25 @@ def excerpts(root, requests, trial=None):
         lines = source.splitlines()
         windows = set()
         matches = []
+        locations = set()
         for anchor in anchors:
+            if ranges:
+                windows.update(_ranges(anchor, len(lines)))
+                continue
             hits = [i for i, line in enumerate(lines) if anchor in line]
             matches.append({"count": len(hits), "lines": [i + 1 for i in hits[:3]]})
             if len(hits) > 3:
                 matches[-1]["more_lines"] = [i + 1 for i in hits[3:15]]
                 if len(hits) > 15:
                     matches[-1]["last_line"] = hits[-1] + 1
+            locations.update(hits[:15])
+            if hits:
+                locations.add(hits[-1])
             for i in hits[:3]:
                 windows.update(range(max(0, i - 5), min(len(lines), i + 8)))
         # Use the original line numbers even when redacting or clipping long lines.
         rows = []
+        clipped = []
         remaining = 16000 // len(by_file)
         for i in sorted(windows):
             line = redact(lines[i])
@@ -199,6 +221,14 @@ def excerpts(root, requests, trial=None):
                 break
             remaining -= len(row) + 1
             rows.append(row)
-        result.append(dict(path=name, matches=matches, omitted_lines=len(windows)-len(rows),
-                           excerpt="\n".join(rows)))
+            locations.discard(i)
+            if len(line) > 300:
+                clipped.append(i + 1)
+        item = dict(path=name, matches=matches, omitted_lines=len(windows)-len(rows),
+                    excerpt="\n".join(rows))
+        if locations:
+            item["location_only"] = [i + 1 for i in sorted(locations)]
+        if clipped:
+            item["clipped_lines"] = clipped
+        result.append(item)
     return result

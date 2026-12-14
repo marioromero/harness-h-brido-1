@@ -100,10 +100,12 @@ def main(argv=None,root=None):
     ctx.add_argument("--since",help="Last exact revision of instructions retained in this chat")
     ctx.add_argument("--retained",action="append",default=[],help="Actually retained document path (repeatable)")
     ctx.add_argument("--trial", nargs=2, metavar=("ID", "DISPATCH_SHA"),
-                     help="Only with --excerpt for an explicitly directed read-only trial")
+                     help="Only with --excerpt or --lines for an explicitly directed read-only trial")
     selection=ctx.add_mutually_exclusive_group()
     selection.add_argument("--excerpt", nargs=2, action="append", metavar=("PATH", "LITERAL"),
                            help="Read nearby lines in active packet sources, repeat per anchor")
+    selection.add_argument("--lines", nargs=2, action="append", metavar=("PATH", "RANGES"),
+                           help="Read numbered lines, e.g. 7,12-15. Repeat for more files")
     selection.add_argument("--requirement")
     selection.add_argument("--component")
     selection.add_argument("--group")
@@ -198,9 +200,11 @@ def main(argv=None,root=None):
         elif action=="status":
             emit(status(root))
         elif action=="context":
-            need(not args.trial or args.excerpt, "--trial requires --excerpt")
-            if args.excerpt:
-                print(json.dumps(context.excerpts(root, args.excerpt, args.trial), ensure_ascii=True, separators=(",", ":")))
+            sources = args.excerpt or args.lines
+            need(not args.trial or sources, "--trial requires --excerpt or --lines")
+            if sources:
+                items = context.excerpts(root, sources, args.trial, ranges=bool(args.lines))
+                print(json.dumps(items, ensure_ascii=True, separators=(",", ":")))
             elif args.requirement:
                 emit(context.lookup(root,"requirement",args.requirement))
             elif args.component:
