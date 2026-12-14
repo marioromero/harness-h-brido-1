@@ -113,13 +113,47 @@ def lookup(root, kind, identifier):
     return found[0]
 
 
-def excerpts(root, requests):
-    """Batch literal lookups in explicitly named, tracked sources of the active packet."""
+def trial_scope(root, pid, dispatch):
+    """Resolve a separately directed, read-only trial without activating product work."""
+    need(ID.fullmatch(pid) and SHA.fullmatch(dispatch) and head(root) == dispatch,
+         "use the exact trial ID and dispatch SHA supplied by ARCH")
+    path = ".harness/packets/" + pid + ".json"
+    need(not git(root, "status", "--porcelain", "--untracked-files=no"),
+         "trial lookup requires a clean tracked checkout")
+    def committed(name):
+        return json.loads(git(root, "show", dispatch + ":" + name).decode("utf-8-sig"))
+    q = committed(path)
+    exp = q.get("experiment") or {}
+    need(q.get("id") == pid and q.get("status") == "APPROVED" and q.get("trial_only") is True
+         and q.get("approval_basis") and exp.get("mode") == "LOCAL_ONLY" and exp.get("authority"),
+         "expected an approved local trial")
+    base = exp.get("product_base_sha", "")
+    need(SHA.fullmatch(base) and git(root, "show", "-s", "--format=%P", dispatch).strip() == base.encode()
+         and names(git(root, "diff", "--name-only", "-z", base, dispatch)) == [path],
+         "dispatch must change only the trial packet on its declared base")
+    branch = git(root, "branch", "--show-current").decode().strip()
+    need(branch and branch == exp.get("base_branch"), "unexpected trial branch")
+    state = committed(".harness/state.json")
+    need(state.get("status") == "READY" and state.get("active_packet") is None
+         and state.get("next_actor") == "ARCH" and state.get("phase") == q.get("stage")
+         and state.get("next_group") and state["next_group"] == q.get("group_id"),
+         "trial does not match READY phase and group")
+    need(isinstance(q.get("allowed_paths"), list) and q["allowed_paths"]
+         and all(isinstance(a, str) and a and not a.endswith("/") for a in q["allowed_paths"]),
+         "trial needs exact file paths")
+    return committed(".harness/project.json"), q
+
+
+def excerpts(root, requests, trial=None):
+    """Read working sources for active work or committed sources for a pinned trial."""
     from .project import packet
     need(0 < len(requests) <= 16, "request 1 to 16 file/anchor pairs")
-    pid = read(root, ".harness/state.json").get("active_packet")
-    need(isinstance(pid, str), "no active packet")
-    p, q, _ = packet(root, pid, execution=False)
+    if trial:
+        p, q = trial_scope(root, *trial)
+    else:
+        pid = read(root, ".harness/state.json").get("active_packet")
+        need(isinstance(pid, str), "no active packet")
+        p, q, _ = packet(root, pid, execution=False)
     forbidden = (*PROTECTED, *p["phase_forbidden_paths"][q["stage"]])
     by_file = {}
     for name, anchor in requests:
@@ -136,7 +170,12 @@ def excerpts(root, requests):
     for name, anchors in by_file.items():
         path = safe_file(root, name)
         need(path.is_file() and path.stat().st_size <= 1024 * 1024, "expected a source file up to 1 MiB")
-        source = path.read_text(encoding="utf-8-sig")
+        if trial:
+            obj = trial[1] + ":" + name
+            need(int(git(root, "cat-file", "-s", obj)) <= 1024 * 1024, "trial source too large")
+            source = git(root, "cat-file", "blob", obj).decode("utf-8-sig")
+        else:
+            source = path.read_text(encoding="utf-8-sig")
         need("\0" not in source and "PRIVATE KEY-----" not in source, "binary or key material")
         lines = source.splitlines()
         windows = set()
@@ -144,6 +183,10 @@ def excerpts(root, requests):
         for anchor in anchors:
             hits = [i for i, line in enumerate(lines) if anchor in line]
             matches.append({"count": len(hits), "lines": [i + 1 for i in hits[:3]]})
+            if len(hits) > 3:
+                matches[-1]["more_lines"] = [i + 1 for i in hits[3:15]]
+                if len(hits) > 15:
+                    matches[-1]["last_line"] = hits[-1] + 1
             for i in hits[:3]:
                 windows.update(range(max(0, i - 5), min(len(lines), i + 8)))
         # Use the original line numbers even when redacting or clipping long lines.

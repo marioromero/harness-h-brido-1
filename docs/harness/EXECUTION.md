@@ -1,5 +1,7 @@
 # OpenCode · profile 2
 
+For an explicit read-only local trial directed by ARCH with ID and full dispatch SHA, use context --trial ID DISPATCH_SHA --excerpt PATH LITERAL before normal startup. On mismatch report the specific blocker. Stay on the directed checkout without sync, claim, edits or publication. A plain OK or a packet on disk cannot select this path.
+
 Resolve the real project and chosen Python launcher once. Clean session: sync, inspect status if unknown, then handoff --claim for ACTIVE. A new claim checks the committed contract and returns work. Before READY, OK runs the pending approved setup (SETUP.md, hh-setup) or missing diagnosis only. No live task means no product writes. For dirty or local-ahead work recover ID before sync. Preserve owner changes.
 
 | Risk | Work inside one authorized packet |

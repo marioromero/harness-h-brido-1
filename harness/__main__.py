@@ -99,6 +99,8 @@ def main(argv=None,root=None):
     ctx.add_argument("--actor",choices=("ARCH","OC"),default="ARCH")
     ctx.add_argument("--since",help="Last exact revision of instructions retained in this chat")
     ctx.add_argument("--retained",action="append",default=[],help="Actually retained document path (repeatable)")
+    ctx.add_argument("--trial", nargs=2, metavar=("ID", "DISPATCH_SHA"),
+                     help="Only with --excerpt for an explicitly directed read-only trial")
     selection=ctx.add_mutually_exclusive_group()
     selection.add_argument("--excerpt", nargs=2, action="append", metavar=("PATH", "LITERAL"),
                            help="Read nearby lines in active packet sources, repeat per anchor")
@@ -196,8 +198,9 @@ def main(argv=None,root=None):
         elif action=="status":
             emit(status(root))
         elif action=="context":
+            need(not args.trial or args.excerpt, "--trial requires --excerpt")
             if args.excerpt:
-                print(json.dumps(context.excerpts(root, args.excerpt), ensure_ascii=True, separators=(",", ":")))
+                print(json.dumps(context.excerpts(root, args.excerpt, args.trial), ensure_ascii=True, separators=(",", ":")))
             elif args.requirement:
                 emit(context.lookup(root,"requirement",args.requirement))
             elif args.component:

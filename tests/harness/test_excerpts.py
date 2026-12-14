@@ -48,7 +48,8 @@ class Excerpts(unittest.TestCase):
         path = "app/model.py"
         self.case.write_text(path, "API_TOKEN=hidden\n" + ("find " + "z"*500 + "\n")*20)
         row, = context.excerpts(self.root, [(path, "find"), (path, "find")])
-        self.assertEqual(row["matches"], [{"count": 20, "lines": [2, 3, 4]}])
+        self.assertEqual(row["matches"], [{"count": 20, "lines": [2, 3, 4],
+                                          "more_lines": list(range(5, 17)), "last_line": 21}])
         self.assertNotIn("hidden", row["excerpt"])
         self.assertIn("...", row["excerpt"])
         for inputs in [[], [(path, " ")], [(path, "find")]*17]:
@@ -78,3 +79,55 @@ class Excerpts(unittest.TestCase):
         self.case.put("state", dict(self.case.get("state"), active_packet=None))
         with self.assertRaises(common.Block):
             context.excerpts(self.root, [("app/model.py", "value")])
+
+    def trial(self, **changes):
+        c = self.case
+        q = c.get("packets/F-001")
+        c.put("state", dict(c.get("state"), status="READY", active_packet=None,
+                            next_actor="ARCH", next_group="F-001"))
+        c.git("switch", "-qc", "pilot")
+        c.commit()
+        q.update(id="F-001-H", trial_only=True, group_id="F-001", allowed_paths=["app/model.py"],
+                 experiment=dict(mode="LOCAL_ONLY", authority="ARCH fixture", base_branch="pilot",
+                                 product_base_sha=common.head(self.root)))
+        q.update(changes)
+        c.put("packets/F-001-H", q)
+        c.commit()
+        return q["id"], common.head(self.root)
+
+    def test_trial_cli_is_read_only_and_explicit(self):
+        ident, rev = self.trial()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["context", "--trial", ident, rev,
+                                   "--excerpt", "app/model.py", "value"], self.root), 0)
+        self.assertEqual(json.loads(out.getvalue())[0]["path"], "app/model.py")
+        self.assertEqual(self.case.git("status", "--porcelain"), b"")
+        self.assertIsNone(self.case.get("state")["active_packet"])
+        for trial, name in [(None, "app/model.py"), ((ident, "0"*40), "app/model.py"),
+                            ((ident, rev), "app/label.txt")]:
+            with self.assertRaises(common.Block):
+                context.excerpts(self.root, [(name, "value")], trial)
+        self.case.git("switch", "-qc", "wrong")
+        with self.assertRaises(common.Block):
+            context.trial_scope(self.root, ident, rev)
+
+    def test_trial_rejects_dirty_or_mixed_dispatch(self):
+        ident, rev = self.trial()
+        self.case.write_text("app/model.py", "extra change")
+        with self.assertRaises(common.Block):
+            context.trial_scope(self.root, ident, rev)
+        self.case.git("commit", "--amend", "-aq", "--no-edit")
+        with self.assertRaises(common.Block):
+            context.trial_scope(self.root, ident, common.head(self.root))
+
+    def test_trial_requires_explicit_approval(self):
+        trial = self.trial(status="DRAFT")
+        with self.assertRaises(common.Block):
+            context.trial_scope(self.root, *trial)
+
+    def test_trial_cannot_dispatch_as_product(self):
+        from harness.project import packet
+        self.case.put("packets/F-001", dict(self.case.get("packets/F-001"), trial_only=True))
+        with self.assertRaisesRegex(common.Block, "local trial"):
+            packet(self.root, "F-001", execution=False)

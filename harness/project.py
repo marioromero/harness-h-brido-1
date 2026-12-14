@@ -350,6 +350,7 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     state = state_check(root)
     path = ".harness/packets/"+pid+".json"
     q = read(root,path)
+    need(not q.get("trial_only"), "local trial cannot become active product work")
     design_paths=q.get("design_changes",[])
     need(isinstance(design_paths,list) and all(isinstance(n,str) and any(path_matches(n,a) for a in q.get("allowed_paths",[])) for n in design_paths),"invalid packet design change scope")
     p, req, groups, gates = readiness(root,design_paths)
