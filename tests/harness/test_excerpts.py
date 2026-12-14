@@ -187,8 +187,9 @@ class Excerpts(unittest.TestCase):
 
     def test_empty_source_and_outside_only_never_invent_lines(self):
         path = "app/model.py"
-        for source, count in [("", 0), ("first\r\nlast\r\n", 2)]:
-            self.case.write_text(path, source)
+        for source, count in [(b"", 0), (b"first\nlast\n", 2), (b"first\r\nlast\r\n", 2)]:
+            # Write exact bytes to avoid a second newline conversion on Windows.
+            (self.root / path).write_bytes(source)
             row, = context.excerpts(self.root, [(path, "3-6,8")], ranges=True)
             self.assertEqual(row["line_count"], count)
             self.assertEqual(row["past_eof"], ["3-6", "8"])
