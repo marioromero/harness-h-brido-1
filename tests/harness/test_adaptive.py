@@ -183,6 +183,19 @@ class Adaptive(unittest.TestCase):
             with self.assertRaises(c.Block):
                 check()
 
+    def test_design_copy_guidance(self):
+        self.ready(True)
+        for language, omission, safeguard in (
+            ("es-CL", "Omite subtítulos", "nombres accesibles"),
+            ("en", "Omit redundant subtitles", "accessible names"),
+        ):
+            with self.subTest(language=language), mock.patch.object(
+                design, "profile", return_value=dict(design.profile(self.root), owner_language=language)
+            ):
+                prompt = design.prompt(self.root)
+                self.assertIn(omission, prompt)
+                self.assertIn(safeguard, prompt)
+
     def test_ui_db_export(self):
         self.ready(True)
         prompt=design.prompt(self.root)
