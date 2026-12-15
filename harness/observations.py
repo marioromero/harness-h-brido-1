@@ -7,6 +7,14 @@ COUNTERS = ("input", "cache_read", "cache_write", "output", "reasoning")
 ACTIVITY = {"model-step", "tool", "shell"}
 
 
+def add_counters(target, event):
+    for key in COUNTERS:
+        value = event.get("tokens", {}).get(key)
+        if (type(value) is int or (type(value) is float and math.isfinite(value))) and value >= 0:
+            target["totals"][key] += value
+            target["observed"][key] += 1
+
+
 def span_seconds(start, end):
     return (end - start) / 1000 if start is not None and end is not None and start <= end else None
 
@@ -30,18 +38,31 @@ def summarize(events, start_ms, captured_ms):
     """
     if span_seconds(start_ms, captured_ms) is None:
         raise ValueError("invalid observation window")
-    activity = [event for event in events if event["kind"] in ACTIVITY]
-    rows = [event for event in activity if event["start_ms"] is not None
-            and start_ms <= event["start_ms"] <= captured_ms]
     intervals = []
     step_ends = []
     models = defaultdict(lambda: {"steps": 0, "retries": 0, "errors": 0,
                                   "totals": Counter(), "observed": Counter()})
     tools = Counter()
     failed_tools = 0
-    for event in rows:
-        start, end = event["start_ms"], event["end_ms"]
+    activity_count = 0
+    missing_start = 0
+    compaction = {"markers": 0, "totals": Counter(), "observed": Counter()}
+    for event in events:
         kind = event["kind"]
+        if kind not in ACTIVITY and kind != "compaction":
+            continue
+        start = event["start_ms"]
+        if start is None:
+            missing_start += kind in ACTIVITY
+            continue
+        if not start_ms <= start <= captured_ms:
+            continue
+        if kind == "compaction":
+            compaction["markers"] += 1
+            add_counters(compaction, event)
+            continue
+        activity_count += 1
+        end = event["end_ms"]
         if span_seconds(start, end) is not None and end <= captured_ms:
             intervals.append((start, end))
             if kind == "model-step":
@@ -51,11 +72,7 @@ def summarize(events, start_ms, captured_ms):
             model["steps"] += 1
             model["retries"] += event.get("retry") is True
             model["errors"] += event.get("provider_error") is True
-            for key in COUNTERS:
-                value = event.get("tokens", {}).get(key)
-                if (type(value) is int or (type(value) is float and math.isfinite(value))) and value >= 0:
-                    model["totals"][key] += value
-                    model["observed"][key] += 1
+            add_counters(model, event)
         else:
             tools[event.get("tool") or ("shell" if kind == "shell" else "unknown")] += 1
             failed_tools += event.get("status") == "error"
@@ -69,10 +86,12 @@ def summarize(events, start_ms, captured_ms):
         "after_last_completed_activity_to_capture_s": span_seconds(last_end, captured_ms),
         "observed_activity_union_s": union_seconds(intervals) if intervals else None,
         "timed_activity_events": len(intervals),
-        "in_window_activity_events": len(rows),
-        "activity_events_without_start": sum(event["start_ms"] is None for event in activity),
+        "in_window_activity_events": activity_count,
+        "activity_events_without_start": missing_start,
         "models": {name: {**model, "totals": dict(model["totals"]),
                           "observed": dict(model["observed"])} for name, model in sorted(models.items())},
         "tools": dict(sorted(tools.items())),
         "failed_tools": failed_tools,
+        "compaction": {"markers": compaction["markers"], "totals": dict(compaction["totals"]),
+                       "observed": dict(compaction["observed"])},
     }

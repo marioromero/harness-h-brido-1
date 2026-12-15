@@ -64,6 +64,18 @@ class Observations(unittest.TestCase):
         self.assertIsNone(result["last_completed_step_end_ms"])
         self.assertEqual(result["models"]["unknown"]["observed"], {})
 
+    def test_compaction_counters_are_separate_from_steps_and_activity(self):
+        rows = [event("model-step", 1, 2, model="test/model", tokens={"input": 182}),
+                event("compaction", 3, None, tokens={"input": 570, "cache_read": 5632, "reasoning": 0}),
+                event("compaction", 4, None), event("compaction", 6, None, tokens={"input": 999})]
+        result = summarize(iter(rows), 0, 5)
+        self.assertEqual(result["compaction"], {"markers": 2,
+            "totals": {"input": 570, "cache_read": 5632, "reasoning": 0},
+            "observed": {"input": 1, "cache_read": 1, "reasoning": 1}})
+        self.assertEqual(result["models"]["test/model"]["totals"], {"input": 182})
+        self.assertEqual(result["last_completed_activity_end_ms"], 2)
+        self.assertEqual(result["in_window_activity_events"], 1)
+
     def test_cli_reads_local_observation_without_writing(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
