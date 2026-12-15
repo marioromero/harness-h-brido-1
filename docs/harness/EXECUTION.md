@@ -21,6 +21,8 @@ Treat start_files as hints. Locate the relevant implementation and test by symbo
 
 ## Delivery
 
+After editing, inspect the scoped diff and run the smallest check that proves the changed behavior for the risk level. If a check fails, retain its failing case, diagnose from bounded output, and rerun that check once the relevant input changes. Carry forward valid evidence for unchanged inputs under the existing reuse policy. Complete any wider gates required by the contract.
+
 For a local-only request stop at EDITED_ONLY. Otherwise run python -m harness deliver ID once for the batch. This stages scoped changes, checks cumulative content, pushes only the topic, opens/resumes its PR, waits boundedly and posts HH1 after qualification. Use --body-file with a sanitized ignored summary when needed. An optional bundle BASE shows committed changes and omissions. Local verify and bind-review are unnecessary for profile 2. A read-only hh-reviewer can inspect a candidate. Its output cannot substitute for required independent PR approval.
 
 CI_PENDING or REVIEW_PENDING means return the PR and actual blocker. Continue deliver on the same candidate after the external event. Recheck current runs, never rerun a suite to restore context. For product failure fix the cause in scope on the same topic and deliver the new head. After three distinct technical failures per group/epoch stop for ARCH reconciliation. Infrastructure, missing proof and quota failures are separate. No blind retries. If base, scope or history diverged, preserve everything and escalate to ARCH. A new contract requires a fresh approved base and requalification. Never deploy or infer owner acceptance.

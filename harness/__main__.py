@@ -147,7 +147,9 @@ def main(argv=None,root=None):
     merged.add_argument("head")
     sub.add_parser("progress")
     sub.add_parser("candidate-check")
-    sub.add_parser("audit").add_argument("event")
+    audit = sub.add_parser("audit")
+    audit.add_argument("event")
+    audit.add_argument("--observation", help="local normalized JSON for audit summarize")
     sub.add_parser("bundle").add_argument("base")
     secret=sub.add_parser("credentials")
     secret.add_argument("service")
@@ -167,8 +169,15 @@ def main(argv=None,root=None):
         elif action=="credentials":
             emit(vault.wizard(root,args.service,args.edit))
         elif action=="audit":
-            from .audit import mark
-            emit(mark(root,args.event))
+            if args.event=="summarize":
+                from .observations import summarize
+                need(args.observation,"audit summarize requires --observation")
+                data=read(root,relative_path(args.observation))
+                emit(summarize(data["events"],data["start_ms"],data["captured_ms"]))
+            else:
+                from .audit import mark
+                need(not args.observation,"--observation is only used by audit summarize")
+                emit(mark(root,args.event))
         elif action=="model":
             emit(policy.model(profile(root),args.role,args.available,args.reason,args.failed))
         elif action=="db-check":
