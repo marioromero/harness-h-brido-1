@@ -29,7 +29,7 @@ Mark genuinely inapplicable areas with a brief reason. Keep only actionable proj
 Approved master kit and design-token sources; component composition, layouts/navigation, state management, data adapters, responsive/accessibility conventions. Plain CSS or actual chosen styling stack; no invented framework requirements.
 
 ## Data, API and phase boundaries (if applicable)
-Approved interfaces and schemas, validation and error contracts; domain/service/persistence responsibilities; mock contracts and replacement path from FRONTEND to BACKEND/INTEGRATION. Define permitted phase paths, fixture/data rules and integration boundaries. No real backend before front-first approval.
+Record approved interfaces, error responses, data ownership and phase paths. For each workflow that uses shared data, identify UI feedback and representative fixtures, the authoritative backend rule and the real integration check. Link the responsible groups, including deferred enforcement. Describe any approved local-only ownership explicitly. Follow the phase boundary in docs/harness/FRONTEND-EXECUTION.md.
 
 ## Verification and delivery
 Applicable test types and coverage, fixtures, gate registry, complete suite, CI/runtime setup, preview and acceptance method (actual stack-native start command, accessible local/authorized remote URL, verification of served SHA, stop method, synthetic data and no production deployment), required regression checks; reviewed input-dependency boundaries for optional CI/local reuse. See .harness/project.json and .harness/gates.json for executable policy.

@@ -1,6 +1,13 @@
 # Active UI workflow
 
-Use approved design tokens and indexed reusable components; a mock is not production functionality. Implement coherent workflows with deterministic synthetic data behind typed mock adapters. For UI+backend requirements, contract tests cover interface/data/error behavior from FRONTEND. Do not create new real product backend, database, migrations or external-service integration during FRONTEND. Existing verified backend/integration regression gates still run after later UI scope changes.
+Use approved design tokens and indexed reusable components. Build complete workflows against typed adapters with deterministic synthetic data during FRONTEND. Keep existing applicable regression gates.
+
+## UI behavior and rule ownership
+
+- Frontend owns interaction and feedback. Validate required fields, formats and values the user can correct locally. Preserve drafts, prevent accidental repeat clicks while a request is pending and display availability or permissions from the current response. Treat client checks as assistance because the underlying data can change before submission.
+- For a server-backed workflow, backend owns authoritative validation, permissions, domain transitions, calculations, persistence and concurrency. Define the expected responses during planning. In FRONTEND, use small fixtures or synthetic adapter outcomes for the states the UI needs to show. Avoid adding a second rules engine or exhaustive domain tests to simulate those responses. Preserve useful existing mocks and accepted behavior when refining a packet.
+- Exercise the user-visible result. For example, show an available time, submit a booking and simulate a conflict from the adapter. Verify the message and recovery, including preserving the previous booking if rescheduling fails. BACKEND verifies the integrity rule across competing requests and all relevant write paths. INTEGRATION verifies that the actual response gives the user the expected feedback and leaves the proper state intact.
+- Keep real API, database and external-service implementation out of FRONTEND. For an explicitly approved local-only or offline workflow, assign rule ownership to the component that actually owns the data and test its guarantees there. When syncing to a shared server, define which decisions it must verify.
 
 ## Interface copy
 
