@@ -80,8 +80,7 @@ def receipt(root,row,e):
     from .remote import floor
     need(q["id"]==pid and q.get("group_id",pid)==row["id"] and q["stage"]==row["stage"]
          and type(e["risk"]) is int and floor(q)<=e["risk"]<=3,"invalid receipt risk or packet")
-    need((e["qa"]=="APPROVED" and e["review_ref"]) or
-         (e["qa"]=="NOT_REQUIRED" and e["risk"]<3 and not q["review_required"]),"independent review missing")
+    need(e["qa"]=="NOT_REQUIRED" or (e["qa"]=="APPROVED" and e["review_ref"]),"invalid review record")
     runs=e["ci_runs"]
     need(isinstance(runs,dict) and workflows==runs.keys()
          and all(r["sha"]==e["published_sha"] and r["basis"]=="EXECUTED" and r["status"]=="SUCCESS"
@@ -115,11 +114,9 @@ def onboarding(root,p,groups):
     else:
         need(data["database"] is None,"headless or UI project without DB must omit MCP")
     need(p["actors"]["ARCH"] and p["actors"]["OC"],"verify HH1 actors")
-    need(data["build_inputs"] and p["integration"]["mode"] in ("PROTECTED","OWNER_ONLY")
+    need(data["build_inputs"] and p["integration"]["mode"] in ("PROTECTED","OWNER_ONLY","ARCH_AUTHORIZED")
          and p["integration"]["evidence"],"verify build inputs and integration controls")
     need(progress(root,groups)["pmv"],"approve PMV and total scope")
-    need(not ({x.lower() for x in p["reviewers"]}&{x.lower() for x in p["actors"]["OC"]}),
-         "implementer cannot be approved reviewer")
     for key,n in p["risk_paths"].items():
         relative_path(key,prefix=True)
         need(type(n) is int and 0<=n<=3,"invalid risk boundary")

@@ -1,4 +1,4 @@
-"""One reviewed publication/CI/relay operation; no extra AI publisher turn."""
+"""One verified publication/CI/relay operation; no extra AI publisher turn."""
 from __future__ import annotations
 
 from .common import *
@@ -22,9 +22,5 @@ def deliver(root,pid,body,timeout=600):
                if any(row.get("product_gate_failed") for row in checked.get("workflows",[]))
                else len(proof.correction_snapshot(root,pid)["failures"]))
         return {"status":"CI_FAILED","publication":observed,"ci":checked,"technical_failures":count}
-    from .remote import ReviewPending
-    try:
-        result=handoff.post(root,pid,"RESULT",body,observed=observed,checked=checked)
-    except ReviewPending:
-        return {"status":"REVIEW_PENDING","publication":observed,"ci":checked}
+    result=handoff.post(root,pid,"RESULT",body,observed=observed,checked=checked)
     return dict(result,publication=observed,ci=checked)

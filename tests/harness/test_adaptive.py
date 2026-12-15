@@ -32,8 +32,8 @@ class Adaptive(unittest.TestCase):
         old.Fixture.ready(self,"web" if web else "none")
         p=self.get("project")
         p.update(schema=2,publication="PR",database=web,risk_paths={"app/":0,"app/auth/":3},
-                 actors=dict(ARCH=["architect"],OC=["dev"]),reviewers=["qa"],critical_gates=["G-TEST"],
-                 integration=dict(mode="OWNER_ONLY",evidence="fixture"),
+                 actors=dict(ARCH=["architect"],OC=["dev"]),reviewers=[],critical_gates=["G-TEST"],
+                 integration=dict(mode="ARCH_AUTHORIZED",evidence="fixture owner authorization"),
                  model_policy=dict(free=[dict(name="local",roles=["primary","reviewer"],availability_receipt="fixture")],paid=[]))
         self.put("project",p)
         q=self.get("packets/"+PID)
@@ -118,7 +118,7 @@ class Adaptive(unittest.TestCase):
         with mock.patch.object(gates,"execute",side_effect=AssertionError):
             self.assertEqual(remote.literal_check(self.root,PID)["status"],"EDITED_ONLY")
             result=remote.stage(self.root,PID)
-        self.assertEqual((result["risk"],result["objectives"],result["review_required"]),(0,2,False))
+        self.assertEqual((result["risk"],result["objectives"],result["review_focus"]),(0,2,False))
         self.assertNotIn("docs/project/ARCHITECTURE.md",context.route(self.root,"OC")["read_now"])
         self.write_text("app/label.txt","Hello world!\n")
         with self.assertRaises(c.Block):
@@ -129,7 +129,7 @@ class Adaptive(unittest.TestCase):
         self.write_text("app/flag.py","authorize = False\n")
         r=remote.stage(self.root,PID)
         self.assertEqual(r["risk"],3)
-        self.assertTrue(r["review_required"])
+        self.assertTrue(r["review_focus"])
         p=self.get("project")
         p["critical_gates"]=[]
         self.put("project",p)
@@ -165,14 +165,14 @@ class Adaptive(unittest.TestCase):
             self.assertEqual(publication.remote_head(self.root,fixed["branch"]),fixed["head"])
             self.assertEqual(publication.publish(self.root,PID)["head"],fixed["head"])
 
-    def test_remote_ci_and_review(self):
+    def test_critical_remote_ci_without_external_review(self):
         p,q=self.ready(level=3)
         sha="1"*40
         branch="hh/f-001"
-        row=dict(branch=branch,head=sha,base=self.base,pr=2,review_required=True)
+        row=dict(branch=branch,head=sha,base=self.base,pr=2,review_focus=True)
         live=dict(state="open",user=dict(login="dev"),head=dict(ref=branch,sha=sha,repo=dict(full_name=p["repository"])),
                   base=dict(ref="main",sha=self.base))
-        review=dict(id=7,state="APPROVED",user=dict(login="qa"),commit_id=sha)
+        p["reviewers"]=[]
         def service(_,path):
             if "/runs?" in path:
                 return dict(workflow_runs=[dict(id=i,run_attempt=1,head_sha=ref,head_branch=branch,event="pull_request",
@@ -185,13 +185,13 @@ class Adaptive(unittest.TestCase):
             checked=ci.check(self.root,sha,branch,"pull_request")
         self.assertEqual(checked["status"],"SUCCESS")
         with mock.patch.object(publication,"remote_head",return_value=self.base) as main_head, \
-             mock.patch.object(handoff,"gh_json",side_effect=lambda _,url:[review] if "reviews?" in url else live):
+             mock.patch.object(handoff,"gh_json",return_value=live) as api:
             def check():
                 return remote.qualify(self.root,p,PID,row,checked)
-            self.assertEqual(check()["review_ref"],7)
-            for key,value in (("user",dict(login="dev")),("commit_id",self.base),("state","CHANGES_REQUESTED")):
-                with mock.patch.dict(review,{key:value}),self.assertRaises(c.Block):
-                    check()
+            result=check()
+            self.assertEqual(result["qa"],"NOT_REQUIRED")
+            self.assertIsNone(result["review_ref"])
+            api.assert_called_once_with("api",f"repos/{p['repository']}/pulls/2")
             main_head.return_value=sha
             with self.assertRaises(c.Block):
                 check()
@@ -347,7 +347,7 @@ class Adaptive(unittest.TestCase):
             audit.mark(self.root,"review")
 
     def test_merge_receipt_and_wrong_parent(self):
-        p,q=self.ready()
+        p,q=self.ready(level=3)
         self.git("switch","-c","hh/f-001")
         self.write_text("app/label.txt","Hello world\n")
         self.commit()

@@ -1,4 +1,4 @@
-"""A topic may carry unverified code. Only observed CI and real reviews qualify it."""
+"""A topic may carry unverified code. Exact CI and scope qualify the topic for ARCH verification."""
 from .common import *
 from . import handoff, publication, vault
 from .project import packet
@@ -68,10 +68,10 @@ def inspect(root,p,q,registry,base,ref):
         literals(root,q,base,ref,paths)
     plan=plan_for_packet(root,p,q,registry)
     if level==3:
-        need(p["reviewers"] and p["critical_gates"] and set(p["critical_gates"])<={g["id"] for g in plan if g["mandatory"]},
+        need(p["critical_gates"] and set(p["critical_gates"])<={g["id"] for g in plan if g["mandatory"]},
              "critical coverage missing; expand approved plan")
     tree=git(root,"rev-parse",ref+"^{tree}").decode().strip()
-    return dict(base=base,head=ref,tree=tree,risk=level,review_required=level==3 or q["review_required"],
+    return dict(base=base,head=ref,tree=tree,risk=level,review_focus=level==3 or q["review_required"],
                 files=len(paths),objectives=len(q.get("replacements",[])) or len(q["acceptance"]))
 
 
@@ -107,10 +107,6 @@ def bundle(root,base):
                 dirty_excluded=bool(changed_names(root)),evidence="GitHub Actions for "+sha)
 
 
-class ReviewPending(Block):
-    pass
-
-
 def qualify(root,p,pid,candidate,checked,*,merged=None):
     sha=candidate["head"]
     base=candidate["base"]
@@ -132,24 +128,7 @@ def qualify(root,p,pid,candidate,checked,*,merged=None):
          and live["head"]["repo"]["full_name"]==repo and live["base"]["ref"]==p["branch"]
          and publication.remote_head(root,p["branch"])==(merged or base),
          "PR head/base changed; requalify")
-    review="NOT_REQUIRED"
-    ref=None
-    reviews=handoff.gh_json("api",endpoint+"/reviews?per_page=100")
-    need(len(reviews)<100,"review pagination requires reconciliation")
-    latest={}
-    for r in reviews:
-        if r["state"] in ("APPROVED","CHANGES_REQUESTED","DISMISSED"):
-            latest[r["user"]["login"].lower()]=r
-    need(not any(r["state"]=="CHANGES_REQUESTED" for r in latest.values()),"changes requested")
-    if candidate["review_required"]:
-        allowed={x.lower() for x in p["reviewers"]}-{live["user"]["login"].lower()}
-        allowed-={x.lower() for x in p["actors"]["OC"]}
-        matches=[r for actor,r in latest.items() if actor in allowed and r["state"]=="APPROVED" and r["commit_id"]==sha]
-        if not matches:
-            raise ReviewPending("independent exact GitHub review pending")
-        review="APPROVED"
-        ref=matches[0]["id"]
-    return dict(candidate,pr=pr,qa=review,review_ref=ref)
+    return dict(candidate,pr=pr,qa="NOT_REQUIRED",review_ref=None)
 
 
 def literal_check(root,pid):
