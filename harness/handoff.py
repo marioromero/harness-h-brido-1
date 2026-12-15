@@ -146,7 +146,8 @@ def claim_work(q):
     return work
 
 
-def live(root,actor,claim=False):
+def live(root,actor,claim=False,*,restore_work=False):
+    need(not restore_work or (claim and actor=="OC"),"--restore-work requires an OC claim")
     state=read(root,".harness/state.json")
     if state.get("status")!="ACTIVE":
         return {"status":"NO_PENDING_HANDOFF","state":state.get("status")}
@@ -171,6 +172,10 @@ def live(root,actor,claim=False):
             result["status"]="RESUME_PENDING"
             from .proof import resume_step
             result["next_step"]=resume_step(root,task["id"])
+            if restore_work and profile(root)["schema"]==2:
+                from .project import packet
+                _,q,_=packet(root,task["id"])
+                result["work"]=claim_work(q)
         else:
             if profile(root)["schema"]==2:
                 need(not changed_names(root),"preserve unrelated changes before claiming")

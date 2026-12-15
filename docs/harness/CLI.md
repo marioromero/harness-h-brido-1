@@ -26,6 +26,7 @@ Use the Python invocation recorded in profile.python_command (examples use pytho
 - python -m harness model primary --available NAME [--available OTHER --failed NAME --reason QUOTA]
 - python -m harness audit warm (or cold), then audit EVENT at chosen milestones, then audit off
 - python -m harness audit summarize --observation PATH (optional local analysis of normalized events, see OBSERVATIONS.md)
+- python -m harness handoff --claim --restore-work (restore the scope after context loss in an existing OC claim)
 - Optional local diagnostics or legacy publication only: python -m harness verify ID and proof ID
 - Legacy only: python -m harness bind-review ID --response .harness/.run/ID/reviewer-response.json
 - python -m harness recover ID

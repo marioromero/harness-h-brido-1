@@ -91,6 +91,26 @@ class Adaptive(unittest.TestCase):
         self.assertEqual(work["effective_floor"],3)
         self.assertEqual(work["consult_packet"],["file_checks","new_components"])
 
+    def test_restoring_work_reuses_claim_without_replaying_or_widening_scope(self):
+        self.ready(level=2)
+        task={"id":1,"body":handoff.dispatch_header(PID,c.head(self.root))}
+        claim_path=self.root/".harness"/".run"/PID/"handoff.json"
+        with mock.patch.object(handoff,"live_comments",return_value=(self.get("state"),[task])):
+            first=handoff.live(self.root,"OC",True)
+            checkpoint=claim_path.read_bytes()
+            self.write_text("app/label.txt","In-progress scoped change\n")
+            normal=handoff.live(self.root,"OC",True)
+            self.assertEqual(normal["status"],"RESUME_PENDING")
+            self.assertNotIn("work",normal)
+            with mock.patch.object(gates,"execute",side_effect=AssertionError("must not rerun a gate")):
+                recovered=handoff.live(self.root,"OC",True,restore_work=True)
+            self.assertEqual(recovered,{**normal,"work":first["work"]})
+            self.assertEqual(claim_path.read_bytes(),checkpoint)
+            self.assertEqual((self.root/"app/label.txt").read_text(),"In-progress scoped change\n")
+            self.write_text("elsewhere.txt","Unrelated owner change\n")
+            with self.assertRaisesRegex(c.Block,"outside packet scope"):
+                handoff.live(self.root,"OC",True,restore_work=True)
+
     def test_batch_literal_and_extra_change(self):
         _,q=self.ready(level=0)
         self.assertNotIn("requirements",handoff.claim_work(q))

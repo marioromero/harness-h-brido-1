@@ -113,6 +113,8 @@ def main(argv=None,root=None):
     h=sub.add_parser("handoff")
     h.add_argument("--actor",choices=("ARCH","OC"),default="OC")
     h.add_argument("--claim",action="store_true")
+    h.add_argument("--restore-work",action="store_true",
+                   help="restore the scoped work summary for an OC claim after context loss")
     h.add_argument("--emit",metavar="PACKET")
     for name in ("ci-check","ci-wait"):
         x=sub.add_parser(name)
@@ -250,7 +252,8 @@ def main(argv=None,root=None):
             emit(sync(root,args.carry))
         elif action=="handoff":
             from .handoff import emit_task
-            emit(emit_task(root,args.emit) if args.emit else live(root,args.actor,args.claim))
+            need(not (args.emit and args.restore_work),"--restore-work cannot be used with --emit")
+            emit(emit_task(root,args.emit) if args.emit else live(root,args.actor,args.claim,restore_work=args.restore_work))
         elif action=="product-mode":
             return ci.product_mode(root)
         elif action=="core-impact":
