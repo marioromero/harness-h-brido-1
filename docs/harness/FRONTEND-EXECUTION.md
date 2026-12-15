@@ -9,6 +9,10 @@ Use approved design tokens and indexed reusable components. Build complete workf
 - Exercise the user-visible result. For example, show an available time, submit a booking and simulate a conflict from the adapter. Verify the message and recovery, including preserving the previous booking if rescheduling fails. BACKEND verifies the integrity rule across competing requests and all relevant write paths. INTEGRATION verifies that the actual response gives the user the expected feedback and leaves the proper state intact.
 - Keep real API, database and external-service implementation out of FRONTEND. For an explicitly approved local-only or offline workflow, assign rule ownership to the component that actually owns the data and test its guarantees there. When syncing to a shared server, define which decisions it must verify.
 
+## Findings for backend
+
+While building a workflow, notice any new server response, data rule or unresolved decision the UI needs. Include relevant findings in the existing RESULT using [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md). Avoid repeating approved requirements or opening a separate task.
+
 ## Interface copy
 
 Use headings, grouping and clear labels to show scope and action. Omit subtitles, captions and hints that repeat them. If removing a sentence changes no decision or action, remove it. Fix an unclear label first. Show essential constraints, consequences, errors and recovery where needed. Keep accessible names and required disclosures. Reveal optional help on demand. Check this in the existing visual review, including narrow layouts.
