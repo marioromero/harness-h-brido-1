@@ -1,6 +1,6 @@
 ---
-description: Read existing verification timing
+description: Summarize existing timings only
 agent: hh-orchestrator
 ---
 
-Run python -m harness proof $ARGUMENTS; summarize observed durations only, no new benchmark or audits.
+Read only the requested existing local audit milestones, or the exact referenced GitHub run jobs for remote CI. For a legacy local run use python -m harness proof ID. Report absent information as unknown. Never start observation or benchmarks from this command.

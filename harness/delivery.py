@@ -13,6 +13,8 @@ def deliver(root,pid,body,timeout=600):
         return {"status":"ALREADY_POSTED","comment_id":latest["comment_id"],"head":latest["head"]}
     observed=publication.publish(root,pid)
     checked=ci.wait(root,observed["head"],observed["branch"],observed["ci_event"],timeout)
+    if profile(root)["schema"]==2:
+        write(root,proof.local(pid,"remote.json"),dict(candidate=observed,ci=checked))
     if checked["status"]=="PENDING":
         return {"status":"CI_PENDING","publication":observed,"ci":checked}
     if checked["status"]!="SUCCESS":
@@ -20,5 +22,9 @@ def deliver(root,pid,body,timeout=600):
                if any(row.get("product_gate_failed") for row in checked.get("workflows",[]))
                else len(proof.correction_snapshot(root,pid)["failures"]))
         return {"status":"CI_FAILED","publication":observed,"ci":checked,"technical_failures":count}
-    result=handoff.post(root,pid,"RESULT",body,observed=observed,checked=checked)
+    from .remote import ReviewPending
+    try:
+        result=handoff.post(root,pid,"RESULT",body,observed=observed,checked=checked)
+    except ReviewPending:
+        return {"status":"REVIEW_PENDING","publication":observed,"ci":checked}
     return dict(result,publication=observed,ci=checked)

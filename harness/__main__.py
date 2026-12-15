@@ -99,7 +99,13 @@ def main(argv=None,root=None):
     ctx.add_argument("--actor",choices=("ARCH","OC"),default="ARCH")
     ctx.add_argument("--since",help="Last exact revision of instructions retained in this chat")
     ctx.add_argument("--retained",action="append",default=[],help="Actually retained document path (repeatable)")
+    ctx.add_argument("--trial", nargs=2, metavar=("ID", "DISPATCH_SHA"),
+                     help="Only with --excerpt or --lines for an explicitly directed read-only trial")
     selection=ctx.add_mutually_exclusive_group()
+    selection.add_argument("--excerpt", nargs=2, action="append", metavar=("PATH", "LITERAL"),
+                           help="Read nearby lines in active packet sources, repeat per anchor")
+    selection.add_argument("--lines", nargs=2, action="append", metavar=("PATH", "RANGES"),
+                           help="Read numbered lines, e.g. 7,12-15. Repeat for more files")
     selection.add_argument("--requirement")
     selection.add_argument("--component")
     selection.add_argument("--group")
@@ -107,6 +113,8 @@ def main(argv=None,root=None):
     h=sub.add_parser("handoff")
     h.add_argument("--actor",choices=("ARCH","OC"),default="OC")
     h.add_argument("--claim",action="store_true")
+    h.add_argument("--restore-work",action="store_true",
+                   help="restore the scoped work summary for an OC claim after context loss")
     h.add_argument("--emit",metavar="PACKET")
     for name in ("ci-check","ci-wait"):
         x=sub.add_parser(name)
@@ -118,7 +126,7 @@ def main(argv=None,root=None):
             x.add_argument("--timeout",type=int,default=600)
     deliver_parser=sub.add_parser("deliver")
     deliver_parser.add_argument("packet")
-    deliver_parser.add_argument("--body-file",required=True)
+    deliver_parser.add_argument("--body-file")
     deliver_parser.add_argument("--timeout",type=int,default=600)
     post_parser=sub.add_parser("post")
     post_parser.add_argument("packet")
@@ -133,10 +141,65 @@ def main(argv=None,root=None):
             x.add_argument("--reuse",action="store_true")
         if cmd=="bind-review":
             x.add_argument("--response",required=True,help="JSON file containing the actual independent reviewer response")
+    sub.add_parser("literal-check").add_argument("packet")
+    merged=sub.add_parser("integration-check")
+    merged.add_argument("packet")
+    merged.add_argument("pr",type=int)
+    merged.add_argument("base")
+    merged.add_argument("head")
+    sub.add_parser("progress")
+    sub.add_parser("candidate-check")
+    audit = sub.add_parser("audit")
+    audit.add_argument("event")
+    audit.add_argument("--observation", help="local normalized JSON for audit summarize")
+    sub.add_parser("bundle").add_argument("base")
+    secret=sub.add_parser("credentials")
+    secret.add_argument("service")
+    secret.add_argument("--edit",action="store_true")
+    model=sub.add_parser("model")
+    model.add_argument("role")
+    model.add_argument("--available",action="append",required=True)
+    model.add_argument("--reason")
+    model.add_argument("--failed")
+    sub.add_parser("db-check").add_argument("observation")
     args=a.parse_args(argv)
     try:
         action=args.action
-        if action=="init":
+        from . import vault,policy,remote
+        if action=="literal-check":
+            emit(remote.literal_check(root,args.packet))
+        elif action=="credentials":
+            emit(vault.wizard(root,args.service,args.edit))
+        elif action=="audit":
+            if args.event=="summarize":
+                from .observations import summarize
+                need(args.observation,"audit summarize requires --observation")
+                data=read(root,relative_path(args.observation))
+                emit(summarize(data["events"],data["start_ms"],data["captured_ms"]))
+            else:
+                from .audit import mark
+                need(not args.observation,"--observation is only used by audit summarize")
+                emit(mark(root,args.event))
+        elif action=="model":
+            emit(policy.model(profile(root),args.role,args.available,args.reason,args.failed))
+        elif action=="db-check":
+            data=read(root,relative_path(args.observation))
+            emit(policy.operation(read(root,".harness/delivery.json")["database"],data,data["action"],data["tables"]))
+        elif action=="integration-check":
+            emit(remote.integration(root,args.packet,args.pr,args.base,args.head))
+        elif action=="bundle":
+            emit(remote.bundle(root,args.base))
+        elif action=="progress":
+            groups=project.roadmap(root,profile(root),project.requirements(root))
+            emit(policy.progress(root,groups))
+        elif action=="candidate-check":
+            if (root/".harness/project.json").exists() and profile(root)["schema"]==2 and os.getenv("GITHUB_EVENT_NAME")=="pull_request":
+                pid=project.state_check(root).get("active_packet")
+                if pid and os.environ["GITHUB_HEAD_REF"]==publication.branch_name(profile(root),pid,root):
+                    emit(publication.committed_evidence(root,pid,head(root),os.environ["HH_BEFORE"]))
+                elif os.environ["GITHUB_HEAD_REF"].startswith("hh/") and not os.environ["GITHUB_HEAD_REF"].startswith("hh/setup-"):
+                    raise Block("no matching candidate")
+        elif action=="init":
             emit({"status":"SCAFFOLDED_DRAFT","files":project.init(root,name=args.name,repository=args.repo,
                  branch=args.branch,ui=args.ui,database=args.database=="yes",opencode_major=args.opencode_major,owner_language=args.owner_language)})
         elif action=="setup":
@@ -148,7 +211,12 @@ def main(argv=None,root=None):
         elif action=="status":
             emit(status(root))
         elif action=="context":
-            if args.requirement:
+            sources = args.excerpt or args.lines
+            need(not args.trial or sources, "--trial requires --excerpt or --lines")
+            if sources:
+                items = context.excerpts(root, sources, args.trial, ranges=bool(args.lines))
+                print(json.dumps(items, ensure_ascii=True, separators=(",", ":")))
+            elif args.requirement:
                 emit(context.lookup(root,"requirement",args.requirement))
             elif args.component:
                 emit(context.lookup(root,"component",args.component))
@@ -169,6 +237,7 @@ def main(argv=None,root=None):
             emit({"status":"READY_STRUCTURE_VALID","requirements":len(req),"groups":len(groups),
                   "registered_gates":len(registry),"note":"Architect must independently verify original evidence and explicit owner receipts."})
         elif action=="validate":
+            vault.guard(root)
             if (root/".harness/project.json").is_file():
                 print(project.validate(root))
             print("HARNESS_CONTRACTS_PASS")
@@ -183,7 +252,8 @@ def main(argv=None,root=None):
             emit(sync(root,args.carry))
         elif action=="handoff":
             from .handoff import emit_task
-            emit(emit_task(root,args.emit) if args.emit else live(root,args.actor,args.claim))
+            need(not (args.emit and args.restore_work),"--restore-work cannot be used with --emit")
+            emit(emit_task(root,args.emit) if args.emit else live(root,args.actor,args.claim,restore_work=args.restore_work))
         elif action=="product-mode":
             return ci.product_mode(root)
         elif action=="core-impact":
@@ -193,9 +263,9 @@ def main(argv=None,root=None):
             emit(observed)
             return 0 if observed["status"]=="SUCCESS" else 2 if observed["status"]=="PENDING" else 1
         elif action=="deliver":
-            result=delivery.deliver(root,args.packet,safe_file(root,args.body_file).read_text(encoding="utf-8"),args.timeout)
+            result=delivery.deliver(root,args.packet,safe_file(root,args.body_file).read_text(encoding="utf-8") if args.body_file else "See exact PR diff and run references.",args.timeout)
             emit(result)
-            return 2 if result["status"]=="CI_PENDING" else 1 if result["status"]=="CI_FAILED" else 0
+            return 2 if result["status"] in ("CI_PENDING","REVIEW_PENDING") else 1 if result["status"]=="CI_FAILED" else 0
         elif action=="post":
             emit(post(root,args.packet,args.kind,safe_file(root,args.body_file).read_text(encoding="utf-8")))
         elif action=="plan":
@@ -237,7 +307,7 @@ def main(argv=None,root=None):
             return impact.run(root)
         return 0
     except (Block,OSError,ValueError,KeyError,TypeError,AttributeError,subprocess.SubprocessError) as exc:
-        print("BLOCK: "+str(exc)[:1600],file=sys.stderr)
+        print("BLOCK: "+(redact(str(exc))[:1600] if isinstance(exc,Block) else "check inputs, tool or connection ("+type(exc).__name__+")"),file=sys.stderr)
         return 1
 
 

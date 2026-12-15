@@ -1,0 +1,78 @@
+# Harness Híbrido 2.0.0 · Informe de entrega
+
+Base revisada `c21bf4fd068e59a7279625e604988eabc91a6985`. El archivo original se conserva. Alcance exclusivo del generador. Para partir con un proyecto nuevo usa [START-HERE.md](START-HERE.md).
+
+## Diagnóstico
+
+La versión 1.2 obligaba a delegar la edición y a obtener verificación local y revisión antes de publicar incluso un candidato aislado. Sus optimizaciones aprovechaban algunos resultados anteriores, pero una modificación legítima cambiaba la huella. Un paquete nuevo podía disparar coordinación y pruebas antes de conocer el resultado de CI. Acortar instrucciones sin cambiar permisos, publicación y verificación habría mantenido ese costo.
+
+La decisión D-060 del proyecto de referencia describe un piloto local autorizado. C08 incluyó trabajo anterior en 15 archivos. Sus 6,609 s de edición y 224,688 s de controles ilustran etapas distintas. No constituyen una comparación controlada con esta entrega. No se atribuyen resultados al piloto.
+
+## Cambios y decisiones
+
+| Área | Decisión y consecuencia |
+| --- | --- |
+| Entrada | Eliminar la lectura rutinaria del manual de ejecución para literales. El agente recibe el alcance ya validado al reclamar la tarea. |
+| Agentes | Mantener los roles especializados como apoyo. El principal edita directamente con exclusiones de contratos y evidencias. El revisor sigue sin escribir. |
+| Planificación | Conservar paquetes, grupos, requisitos por ID y barrera frontend. Agrupar objetivos relacionados sin añadir otro administrador de lotes. |
+| Riesgo | Usar la clasificación semántica de ARCH y OC, un mínimo aprobado por ruta y paquete, y señales conservadoras sobre la diferencia acumulada. Lo desconocido sube a 3. No hay clasificador IA adicional. |
+| Entrega | Sustituir AUTO_GIT para perfiles nuevos por PR en hh/ID. El candidato puede subir sin prueba local. Solo trabajos y pasos ejecutados para su SHA e intento habilitan el resultado. Se comprueban la rama base y los padres y árbol de integración. |
+| Revisión | Para riesgo 3 o revisión exigida, pedir una aprobación GitHub del SHA por una identidad independiente autorizada. Se evita que el propio implementador certifique su revisión. Un proyecto sin esa identidad queda bloqueado para esos cambios. |
+| Regresión | Mantener registro único, detención al primer fallo obligatorio, pruebas por fase, controles administrativos y reutilización conservadora. La equivalencia al integrar requiere evidencia explícita. Por defecto puede repetirse CI tras el merge. |
+| Recuperación | Conservar HH1, trabajo local, presupuesto por grupo, comandos de recuperación y ejecución idempotente. Una corrección de CI dentro del alcance continúa en el PR. Los cambios materiales exigen nueva base aprobada. |
+| Adaptadores | Añadir política de modelos, archivo local por servicios, requisitos de MCP, observación del export visual y avance hacia PMV y plan completo. Ver [ADAPTERS.md](docs/harness/ADAPTERS.md). |
+| Compatibilidad | Mantener validación y pruebas del esquema anterior. El flujo 1.2 no se activa en los proyectos nuevos. No se agregó un servicio, una dependencia de producto ni un auditor permanente. |
+
+## Costo de entrada y trabajo obligatorio
+
+Texto en UTF-8 medido en los archivos. AGENTS.md pasa de 2.517 a 509 bytes. Sumado al rol principal pasa de 2.902 a 901 bytes, una reducción de 69,0 %. La versión previa pedía además EXECUTION.md de 3.546 bytes. Se excluyen herramientas, instrucciones del proveedor, skills, archivos de producto y mensajes. La cantidad de bytes no equivale a tokens, precio ni ventana de contexto.
+
+| Nivel | Trabajo tras recibir un alcance válido | Intervención mínima | Suite local completa |
+| --- | --- | --- | --- |
+| 0 | Editar y comprobar una diferencia literal | Un agente | Ninguna |
+| 1 | Resolver el ajuste y comprobar su alcance | Un agente | Opcional |
+| 2 | Examinar contratos, implementar y probar comportamiento | Un agente, revisión según impacto | Opcional |
+| 3 | Investigar, implementar con pruebas específicas y revisar | Implementación y revisión independiente | Según el riesgo y el entorno |
+
+Una sesión nueva sincroniza y reclama una vez. Se puede entregar el lote con una sola invocación adicional de deliver. No se cuentan como una llamada única las operaciones internas de Git y GitHub. Aún existen apertura de paquete, autorización y espera de CI por candidato. El validador recorre los registros de grupos para comprobar integridad. Su costo local puede crecer con el plan aunque esos registros no entren en el contexto del modelo. La plantilla incluye más código de validación y pruebas.
+
+## Evidencia reproducible
+
+En Linux con Python 3.12.16, Git 2.56.1 y Node 24.24.0 se ejecutaron los siguientes controles en repositorios desechables.
+
+- Base original sin cambios, 60 pruebas correctas en 9,992 s.
+- Versión nueva, 80 pruebas locales correctas con `python -m unittest discover -s tests/harness -v`. Se conservaron las 60 pruebas con fixtures de compatibilidad y exclusión de scr.env, más 20 nuevas en test_adaptive.py.
+- `python -m harness validate` sobre la plantilla y `git diff --check`. La validación del maestro no acredita un producto.
+- El ensayo local preparado de 30 repeticiones tras una de calentamiento dio medianas de 0,014 ms para dos escrituras lógicas en una sola operación de archivo y 10,289 ms para literal_check, con rango de comprobación 9,850–13,131 ms. Repetir desde la raíz con el comando siguiente.
+
+```sh
+python -c 'import sys; sys.path.insert(0,"tests/harness"); import benchmark; benchmark.main()'
+```
+
+El reloj mide código Python en proceso y Git local en un archivo diminuto. Excluye arranque de CLI, modelo, coordinación, remoto y aceptación. No se comprobó la meta de 5–15 segundos con OpenCode.
+
+| Encargo | Qué se comprobó | Límite |
+| --- | --- | --- |
+| A–D | Sustituciones exactas, dos objetivos en conjunto, archivo adicional, rutas, elevación por autorización y falta de cobertura crítica. | La semántica completa requiere revisión humana o del modelo. |
+| E y K | Git real con origen bare, PR simulado, fallo, reanudación, corrección, respuesta única sin GATES_PASS local, base concurrente, rechazo, aprobación ajena, padres y árbol de merge, cambios administrativos y mixtos. | API, identidades y CI del producto de prueba simuladas. Los jobs del PR del generador son independientes. |
+| F–G | Plantillas v1 y v2, launcher y versión simulados, proyectos con y sin UI/DB, registros por ID, dos adaptadores ejecutados con Python y Node. Export incompatible rechazado. | Sin cliente OpenCode instalado, macOS, generación real de Figma ni compilación del framework ficticio. |
+| H–I | Archivos y Git reales, captura oculta simulada, interrupción, bloqueo, exposición forzada al índice, permisos y separación, tablas externas, modelos y fallback. | Sin conexión MCP, credenciales, compras ni cambio real de proveedor. |
+| J | Grupos verificados, aceptación exacta, rechazo, PMV, total y denominador revisado. | El propietario debe aprobar alcance y escenarios reales. |
+
+## Evaluación en el entorno del propietario
+
+Comparar OpenCode convencional, 1.2 y 2.0 con copias independientes del mismo archivo benigno, mismo modelo, versión, herramientas, texto y estado de sesión. Alternar orden, separar frío y preparado y repetir. Observar desde la recepción hasta primera edición y diferencia comprobada. En otra serie medir coordinación, controles, revisión, PR, CI, integración y aceptación. Registrar las omisiones. Si un flujo termina localmente solo comparar esa parte.
+
+Opcionalmente iniciar `python -m harness audit warm` o `audit cold` y marcar first-edit, checked, coordination, local-tests, review, ci, integrated, accepted, wait o failure. Finalizar con `audit off`. Cada evento es una lectura acumulada monotónica, no una duración para sumar. Hay un registro local por sesión que se sustituye al comenzar otro. No hay observación automática. Separar los tiempos de los jobs remotos. Si el proveedor los facilita, anotar únicamente agregados de modelo, pasos, llamadas, relecturas y tokens observables, sin prompts, respuestas ni valores sensibles. No confundir caché con facturación.
+
+## Actualización no destructiva desde 1.2
+
+1. No copiar encima de una aplicación. Revisar el estado exacto, ramas, PR, issue, presupuesto, permisos y diferencias locales. Preservar trabajo pendiente en su entorno. Terminar la tarea en curso o suspender la migración. Mantener el checkout original como reversión.
+2. Trabajar en un clon limpio y rama de migración. Conservar una referencia Git de la revisión anterior tras descartar credenciales versionadas. Resguardar solo archivos no sensibles revisados. Nunca copiar .git, scr.env, archivos de entorno, cachés ni .harness/.run a un paquete.
+3. Comparar el núcleo, workflows, exclusiones, roles y plantillas. Portar las personalizaciones revisadas sin sobrescribir decisiones, IDs, contratos, registros de aceptación, estado ni configuración del propietario. Mantener los secretos locales fuera de ambos árboles de cambios. No ejecutar init sobre un proyecto poblado.
+4. Mantener el perfil 1 y su versión operativa mientras se prepara el cambio. Para activar el perfil 2, completar ADAPTERS.md, revalidar la instalación, los actores, las pruebas por fase y las reglas de integración. Las evidencias 1.2 permanecen históricas. Si no puede reconstruirse un recibo 2 auténtico, revalidar la unidad y obtener las aceptaciones necesarias antes de contarla. No traducir mecánicamente aprobaciones. Conservar el vínculo con el registro original.
+5. Comparar progreso, barreras de fase y pruebas antes y después. Probar una entrega sintética sin despliegue. Someter la migración a revisión independiente y CI completa. Ante diferencias sin resolver mantener la versión anterior. No hay migración automática ni se intervino una aplicación real.
+
+## Riesgos pendientes por proyecto
+
+Los límites del servidor y las identidades independientes son indispensables. El código no configura protecciones de rama, no confirma el saldo de Actions ni fusiona por su cuenta. Las referencias de aprobación y de MCP requieren comprobar el hecho externo. La recomendación de modelo no efectúa gasto ni cambia la sesión. El archivo de credenciales es texto plano con permisos restringidos. Para código no confiable se requiere aislamiento fuera del proceso. El control de tablas es una precondición del adaptador y necesita permisos efectivos del servidor. No habilita operaciones productivas. Las fuentes, permisos y pruebas específicas de cada stack deben validarse en onboarding.

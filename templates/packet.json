@@ -7,13 +7,18 @@
   "requirements": [],
   "depends_on": [],
   "allowed_paths": [],
+  "start_files": [],
   "acceptance": [],
   "gate_ids": [],
   "file_checks": [],
   "visual_scenarios": [],
-  "publication": "AUTO_GIT",
+  "publication": "PR",
   "components": [],
   "design_changes": [],
   "new_components": [],
-  "architecture_refs": []
+  "architecture_refs": [],
+  "risk_floor": 2,
+  "risks": [],
+  "review_required": false,
+  "replacements": []
 }

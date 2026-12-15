@@ -14,8 +14,12 @@ from .gates import plan_for_packet
 
 
 def branch_name(p,pid,root=None):
+    need(ID.fullmatch(pid),"invalid packet")
     group=read(root,".harness/packets/"+pid+".json").get("group_id",pid) if root is not None else pid
     need(ID.fullmatch(group),"invalid publication group")
+    if p["schema"]==2:
+        need(not pid.lower().startswith("setup-"),"reserved setup topic")
+        return "hh/"+pid.lower()
     return p["branch"] if p["publication"]=="AUTO_GIT" else "hh/"+group.lower()
 
 
@@ -83,6 +87,9 @@ def tree_entries(root,sha):
 def committed_evidence(root,pid,sha,base):
     """Validate the already committed reviewed candidate, without rerunning QA."""
     p,q,registry=packet(root,pid,execution=False)
+    if p["schema"]==2:
+        from .remote import inspect
+        return inspect(root,p,q,registry,base,sha)
     need(git(root,"show","-s","--format=%P",sha).decode().split()==[base],
          "publication must be a single exact child of the approved task")
     prefix="docs/work/evidence/"+pid+"/"
@@ -173,17 +180,21 @@ def recover(root,pid,task=None,*,include_step=True):
         return {"status":"RESUME_WORKTREE" if claimed else "READY_TO_CLAIM","base":base,"branch":current,"dirty":dirty,
                 "next_step":(proof.resume_step(root,pid) if include_step else None) if claimed else "CLAIM"}
     parents=git(root,"show","-s","--format=%P",sha).decode().split()
-    if parents!=[base]:
+    if parents!=[base] and not (p["schema"]==2 and current==target and ancestor(root,base,sha)):
         need(not dirty and not claimed and current==p["branch"],
              "local HEAD differs from claimed task; preserve and reconcile")
         return {"status":"SYNC_REQUIRED","head":sha,"base":base}
+    if dirty and p["schema"]==2 and current==target and claimed:
+        committed_evidence(root,pid,sha,base)
+        need(remote_head(root,target)==sha,"reconcile unpublished work before correction")
+        return {"status":"RESUME_WORKTREE","base":base,"branch":current,"dirty":True,"next_step":"CORRECT_OR_DELIVER"}
     need(not dirty,"published candidate has local changes; preserve and reconcile")
     need(current==target,"reviewed publication is on the wrong branch")
     evidence=committed_evidence(root,pid,sha,base)
     remote=remote_head(root,target)
     if remote==sha:
         return dict(evidence,status="PUBLISHED",branch=target,next_step="DELIVER")
-    need(base_allowed(root,p,target,base),"publication branch moved; never force push")
+    need(base_allowed(root,p,target,base) or (p["schema"]==2 and remote and ancestor(root,remote,sha)),"publication branch moved; never force push")
     return dict(evidence,status="COMMITTED_LOCAL",branch=target,next_step="DELIVER")
 
 
@@ -198,7 +209,7 @@ def ensure_pr(root,p,pid,sha,target):
     else:
         result=handoff.gh_json("api","--method","POST",f"repos/{repo}/pulls",
                                "-f","title=HH "+pid,"-f","head="+target,"-f","base="+p["branch"],
-                               "-f","body=Exact reviewed candidate "+sha+". Merge only after exact CI.")
+                               "-f","body=Isolated candidate "+sha+". Merge only after exact CI.")
     need(result.get("number") and result.get("state")=="open" and
          result.get("head",{}).get("sha")==sha and result.get("head",{}).get("ref")==target and
          result.get("base",{}).get("ref")==p["branch"],"PR identity mismatch")
@@ -207,16 +218,24 @@ def ensure_pr(root,p,pid,sha,target):
 
 def publish(root,pid):
     """Stage, commit and push once under the configured policy, or resume."""
+    from .vault import guard
+    guard(root)
+    need(not git(root,"diff","--name-only","HEAD","--",".harness/project.json"),
+         "uncommitted publication policy")
     p=profile(root)
     state,task=active_task(root,pid)
     need(task is not None,"no directed publication task")
+    if p["schema"]==2:
+        need(not any(path_matches(n,a) for n in changed_names(root) for a in PROTECTED),"local control changes blocked")
+        need(remote_head(root,p["branch"])==task["base"],"approved base moved")
+        need(len(proof.correction_snapshot(root,pid)["failures"])<3,"correction budget exhausted")
     observed=recover(root,pid,task,include_step=False)
     base=task["base"]
     target=branch_name(p,pid,root)
     status=observed["status"]
     if status in ("READY_TO_CLAIM","RESUME_WORKTREE"):
         need(status=="RESUME_WORKTREE","claim active task before implementation/publication")
-        need(base_allowed(root,p,target,base),
+        need(base_allowed(root,p,target,base) or (p["schema"]==2 and remote_head(root,target)==head(root)),
              "approved remote base moved; use sync --carry for non-overlapping changes")
         proof.stage_publication(root,pid)
         expected_tree=git(root,"write-tree").decode().strip()
@@ -229,10 +248,16 @@ def publish(root,pid):
         observed=recover(root,pid,task,include_step=False)
         status=observed["status"]
     if status=="COMMITTED_LOCAL":
-        need(base_allowed(root,p,target,base),
+        need(base_allowed(root,p,target,base) or (p["schema"]==2 and ancestor(root,remote_head(root,target),head(root))),
              "approved remote base moved; preserve committed candidate and reconcile")
-        git(root,"push","origin","HEAD:refs/heads/"+target,timeout=120)
-        observed=recover(root,pid,task,include_step=False)
+        if p["schema"]==2:
+            need(remote_head(root,p["branch"])==base,"base advanced during preparation")
+        git(root,"push","origin",observed["head"]+":refs/heads/"+target,timeout=120)
+        if p["schema"]==2:
+            need(remote_head(root,target)==observed["head"]==head(root),"topic readback mismatch")
+            observed.update(status="PUBLISHED",next_step="DELIVER")
+        else:
+            observed=recover(root,pid,task,include_step=False)
         status=observed["status"]
     need(status=="PUBLISHED","publication not ready: "+status)
     if p["publication"]=="PR":

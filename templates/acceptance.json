@@ -1,7 +1,7 @@
 {
   "group_id": "F-001",
   "published_sha": "",
-  "gates": "",
+  "gates": "REMOTE",
   "qa": "",
   "ci": "",
   "ci_runs": [],
@@ -9,5 +9,11 @@
   "verify_ref": "",
   "owner_acceptance": null,
   "packet_id": "",
-  "packet_blob": ""
+  "packet_blob": "",
+  "risk": null,
+  "integrated_sha": "",
+  "base": "",
+  "tree": "",
+  "pr": null,
+  "integration_receipt": ""
 }

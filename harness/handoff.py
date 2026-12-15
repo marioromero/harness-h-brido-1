@@ -109,6 +109,15 @@ def live_comments(root):
     for page in range(1,21):
         batch=gh_json("api",f"repos/{repo}/issues/{issue}/comments?per_page=100&page={page}")
         need(isinstance(batch,list),"invalid GitHub comments response")
+        if p["schema"]==2:
+            for item in batch:
+                if item.get("body","").startswith("HH1|"):
+                    try:
+                        record=parse(item["body"])
+                    except Block:
+                        continue
+                    need(item["user"]["login"].lower() in {x.lower() for x in p["actors"][record["src"]]},
+                         "unexpected HH1 author")
         comments.extend(batch)
         if len(batch)<100:
             break
@@ -117,7 +126,28 @@ def live_comments(root):
     return state,comments
 
 
-def live(root,actor,claim=False):
+def claim_work(q):
+    """Route a validated first claim without copying file bodies or gate definitions."""
+    from .remote import floor
+    keys=("title","allowed_paths","risk_floor","risks","acceptance","replacements","review_required")
+    work={k:q[k] for k in keys if k in q}
+    level=floor(q)
+    if level:
+        work["stage"]=q["stage"]
+        work["effective_floor"]=level
+        for key in ("start_files","requirements","architecture_refs","components",
+                    "design_changes","visual_scenarios","gate_ids"):
+            if q.get(key):
+                work[key]=q[key]
+        # Explicitly point back to material that is not in this summary.
+        extra=[key for key in ("file_checks","new_components") if q.get(key)]
+        if extra:
+            work["consult_packet"]=extra
+    return work
+
+
+def live(root,actor,claim=False,*,restore_work=False):
+    need(not restore_work or (claim and actor=="OC"),"--restore-work requires an OC claim")
     state=read(root,".harness/state.json")
     if state.get("status")!="ACTIVE":
         return {"status":"NO_PENDING_HANDOFF","state":state.get("status")}
@@ -142,7 +172,18 @@ def live(root,actor,claim=False):
             result["status"]="RESUME_PENDING"
             from .proof import resume_step
             result["next_step"]=resume_step(root,task["id"])
+            if restore_work and profile(root)["schema"]==2:
+                from .project import packet
+                _,q,_=packet(root,task["id"])
+                result["work"]=claim_work(q)
         else:
+            if profile(root)["schema"]==2:
+                need(not changed_names(root),"preserve unrelated changes before claiming")
+                from .project import packet
+                from .gates import plan_for_packet
+                p,q,gates=packet(root,task["id"])
+                plan_for_packet(root,p,q,gates)
+                result["work"]=claim_work(q)
             write(root,path,record)
     return result
 
@@ -204,12 +245,20 @@ def post(root,pid,kind,body,*,observed=None,checked=None):
         checked=checked or ci.check(root,sha,observed["branch"],"pull_request" if p["publication"]=="PR" else "push")
         need(checked["sha"]==sha and checked["branch"]==observed["branch"],"CI evidence identity mismatch")
         need(checked["status"]=="SUCCESS","exact CI not successful: "+checked["status"])
-        body="GATES_PASS; QA APPROVED; CI SUCCESS\n"+json.dumps(checked,ensure_ascii=False)+"\n"+json.dumps(observed,ensure_ascii=False)+"\n"+body
-    need(isinstance(body,str) and len(body)<=10000 and not any(x.startswith("HH1|") for x in body.splitlines()),
+        prefix="GATES_PASS; QA APPROVED; CI SUCCESS"
+        if p["schema"]==2:
+            from .remote import qualify
+            observed=qualify(root,p,pid,observed,checked)
+            prefix="REMOTE CI SUCCESS / QA "+observed["qa"]+" / NOT MERGED"
+        body=prefix+"\n"+json.dumps(checked,ensure_ascii=False)+"\n"+json.dumps(observed,ensure_ascii=False)+"\n"+body
+    need(isinstance(body,str) and redact(body)==body and len(body)<=10000 and not any(x.startswith("HH1|") for x in body.splitlines()),
          "reply must be compact evidence/preview details, not another handoff")
     line=header(task,kind,sha)
     body="HH1-BUDGET "+json.dumps(proof.correction_snapshot(root,pid),separators=(",",":"))+"\n"+body
     result=gh_json("api","--method","POST",f"repos/{p['repository']}/issues/{state['issue']}/comments",
                    "-f","body="+line+"\n\n"+body)
     need(result.get("id") and result.get("body")==line+"\n\n"+body,"GitHub reply readback mismatch")
-    return {"status":"POSTED","comment_id":result["id"],"sequence":parse(line)["i"]}
+    response={"status":"POSTED","comment_id":result["id"],"sequence":parse(line)["i"]}
+    if kind=="RESULT" and p["schema"]==2:
+        response["qualification"]=observed
+    return response

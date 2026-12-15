@@ -37,9 +37,9 @@ def read(root: Path, relative: str):
 
 
 def write(root: Path, relative: str, value):
-    path = root / relative
+    path = safe_file(root,relative)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = safe_file(root,relative+".tmp")
     # Evidence hashes must match the committed LF JSON on Windows and Linux.
     tmp.write_bytes((json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     os.replace(tmp, path)
@@ -103,6 +103,8 @@ def path_matches(path: str, pattern: str):
 
 def sensitive(path: str):
     name=path.replace("\\","/").lower().split("/")[-1]
+    if name.startswith("scr.env") or name.endswith((".pem",".p12",".pfx")):
+        return name!="scr.env.example"
     if name.endswith((".example",".sample",".template")):
         return False
     return name==".env" or name.startswith(".env.") or name in ("id_rsa","id_ed25519")
@@ -116,6 +118,7 @@ def relative_path(value: str, *, prefix=False):
              not any(ord(c) < 32 or c in '\\:*?"<>|' for c in p)
              and p.lower()!=".git"
              for p in parts), "unsafe relative path")
+    need(not sensitive(value2),"sensitive path blocked")
     return value
 
 
@@ -223,6 +226,7 @@ def fingerprint(root: Path, packet: str, exclude=()):
     count = 0
     index=index_entries(root)
     for name in source_names(root):
+        need(not sensitive(name),"credential path in Git; stop and rotate")
         if name.startswith(".harness/.run/") or evidence_path(name, packet):
             continue
         if any(path_matches(name, p) for p in exclude):
@@ -270,7 +274,7 @@ def template_repository(root):
 
 def profile(root):
     p = read(root, ".harness/project.json")
-    need(p.get("schema") == 1 and isinstance(p.get("name"),str) and p["name"].strip(), "project identity incomplete")
+    need(p.get("schema") in (1,2) and isinstance(p.get("name"),str) and p["name"].strip(), "project identity incomplete")
     need(REPO.fullmatch(p.get("repository","")), "invalid configured repository")
     need(isinstance(p.get("branch"),str) and p["branch"] and
          not p["branch"].startswith("-") and re.fullmatch(r"[A-Za-z0-9._/-]+",p["branch"]),
@@ -279,6 +283,8 @@ def profile(root):
     need(str(p.get("opencode_major")) in supported_opencode(root), "unsupported OpenCode configuration; review an adapter for the installed major")
     need(p.get("publication") in ("AUTO_GIT","PR"), "publication policy must be AUTO_GIT or PR; OWNER_GATE was never implemented")
     need(p.get("python_command",["python"]) in (["python"],["python3"],["py","-3"]),"choose actual Python invocation during onboarding")
+    if p["schema"]==2:
+        need(p["publication"]=="PR" and not p["branch"].startswith("hh/"),"isolated PR required")
     workflows=p.get("ci",{}).get("workflows")
     need(isinstance(workflows,list) and {"harness.yml","project-ci.yml"}<=set(workflows) and
          len(set(workflows))==len(workflows) and all(isinstance(x,str) and re.fullmatch(r"[A-Za-z0-9_-]+\.ya?ml",x) for x in workflows), "CI workflows missing or invalid")
