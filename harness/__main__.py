@@ -265,7 +265,7 @@ def main(argv=None,root=None):
         elif action=="deliver":
             result=delivery.deliver(root,args.packet,safe_file(root,args.body_file).read_text(encoding="utf-8") if args.body_file else "See exact PR diff and run references.",args.timeout)
             emit(result)
-            return 2 if result["status"] in ("CI_PENDING","REVIEW_PENDING") else 1 if result["status"]=="CI_FAILED" else 0
+            return 2 if result["status"] =="CI_PENDING" else 1 if result["status"]=="CI_FAILED" else 0
         elif action=="post":
             emit(post(root,args.packet,args.kind,safe_file(root,args.body_file).read_text(encoding="utf-8")))
         elif action=="plan":

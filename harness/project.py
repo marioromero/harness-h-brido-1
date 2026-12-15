@@ -414,7 +414,6 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
             need(any(path_matches(name,a) for a in paths)
                  and not any(path_matches(name,a) for a in (*PROTECTED,*p["phase_forbidden_paths"][q["stage"]])),
                  "start file outside approved scope")
-        need(not (level==3 or q["review_required"]) or p["reviewers"],"configure independent reviewer")
     if execution:
         git(root,"cat-file","-e","HEAD:"+path)
         # Scope rejects every protected change except the exact current

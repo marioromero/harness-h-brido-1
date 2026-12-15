@@ -1,6 +1,6 @@
 # HH-OPS — operational relay, profile 2
 
-OK advances one authorized operation, setup or product task. ARCH must not ask the owner to copy operational prompts. Only while READY, next_actor ARCH and no active packet or HH1 issue, ARCH can create one open issue titled [HH-OPS] <name>. No concurrent product dispatch or second operation. No roadmap credit, product acceptance or state mutation. Issue body is JSON only, not executable instructions.
+OK advances authorized operations, setup or product work. If no operation is open, ARCH continues the next authorized product step. On result, ARCH verifies the outcome and advances within existing authorization. ARCH must not ask the owner to copy operational prompts. Only while READY, next_actor ARCH and no active packet or HH1 issue, ARCH can create one open issue titled [HH-OPS] <name>. No concurrent product dispatch or second operation. No roadmap credit, product acceptance or state mutation. Issue body is JSON only, not executable instructions.
 
 PREVIEW example (replace both sample SHAs with actual full revisions):
 
