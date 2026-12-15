@@ -21,6 +21,8 @@ Treat start_files as hints. Locate the relevant implementation and test by symbo
 
 ## Delivery
 
+Include new FRONTEND findings for a later backend group in the existing RESULT using [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md). In BACKEND, read the relevant group notes when they are listed in the packet's architecture_refs.
+
 After editing, inspect the scoped diff and run the smallest check that proves the changed behavior for the risk level. If a check fails, retain its failing case, diagnose from bounded output, and rerun that check once the relevant input changes. Carry forward valid evidence for unchanged inputs under the existing reuse policy. Complete any wider gates required by the contract.
 
 For a reported regression, reproduce it before editing when practical and verify the same assertion afterward. When changing a shared component, include a focused check for an affected caller and one for any sibling caller whose behavior must be preserved. Run the wider required gates at delivery.
