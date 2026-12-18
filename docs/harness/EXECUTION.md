@@ -21,6 +21,10 @@ Treat start_files as hints. Locate the relevant implementation and test by symbo
 
 ## Delivery
 
+If claim or recover returns PUBLISHED, deliver that exact candidate. A clean checkout can stay at the task base. If CI requires edits, resume on the validated topic at that exact head with the matching claim, or reconcile with ARCH before changing anything. Never recreate a closed or merged PR.
+
+For inline findings pipe a short sanitized summary to `python -m harness deliver ID --body-file -`. If CI is pending, a retry in the same checkout reuses the supplied summary only for the same task comment, base and head. After a change of checkout or candidate, recheck findings and supply the current summary again. In BACKEND include the case and effect per [QUALITY.md](QUALITY.md).
+
 Include new FRONTEND findings for a later backend group in the existing RESULT using [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md). In BACKEND, read the relevant group notes when they are listed in the packet's architecture_refs.
 
 After editing, inspect the scoped diff and run the smallest check that proves the changed behavior for the risk level. If a check fails, retain its failing case, diagnose from bounded output, and rerun that check once the relevant input changes. Carry forward valid evidence for unchanged inputs under the existing reuse policy. Complete any wider gates required by the contract.

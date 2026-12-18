@@ -42,3 +42,6 @@ Record only sources that materially influenced the approved conventions (officia
 
 ## Scoped architecture references
 Optional short map of module/phase-specific rule files under docs/project/architecture/; link only relevant files from packet.architecture_refs. Update the canonical rule when an approved architecture decision changes it. Avoid copied rules in every packet.
+
+## First backend operation, when applicable
+Identify the approved requirement, native entry point, actor and scope, rule, effect, response and rejection behavior. Name the server suite, discovery path and evidence per QUALITY.md. Link the relevant group notes per BACKEND-HANDOFF.md.

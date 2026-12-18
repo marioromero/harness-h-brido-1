@@ -31,7 +31,7 @@
   "runtime_probes": [],
   "required_categories": {
     "FRONTEND": [],
-    "BACKEND": [],
+    "BACKEND": ["backend"],
     "INTEGRATION": []
   },
   "ci": {

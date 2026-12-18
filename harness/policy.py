@@ -60,6 +60,19 @@ def export_check(d):
          "export incompatible or unchecked; adapt with approval and rebuild")
 
 
+def accepted_scope(root,row,q):
+    """An old packet can lose only obligations explicitly retired by the owner."""
+    from .records import RETIRED, read_record, scope_decision
+    for key,kind in (("requirements","requirement"),("depends_on","group")):
+        accepted=set(q.get(key,[]))
+        current=set(row[key])
+        need(current<=accepted,"receipt does not cover current "+key+" for "+row["id"])
+        for identifier in accepted-current:
+            old=read_record(root,kind,identifier)
+            need(old["status"] in RETIRED,"receipt scope changed without retirement: "+identifier)
+            scope_decision(root,old,kind)
+
+
 def receipt(root,row,e):
     pid=e["packet_id"]
     need(ID.fullmatch(pid) and all(SHA.fullmatch(e[k]) for k in ("published_sha","base","integrated_sha","tree"))
@@ -80,6 +93,7 @@ def receipt(root,row,e):
     from .remote import floor
     need(q["id"]==pid and q.get("group_id",pid)==row["id"] and q["stage"]==row["stage"]
          and type(e["risk"]) is int and floor(q)<=e["risk"]<=3,"invalid receipt risk or packet")
+    accepted_scope(root,row,q)
     need(e["qa"]=="NOT_REQUIRED" or (e["qa"]=="APPROVED" and e["review_ref"]),"invalid review record")
     runs=e["ci_runs"]
     need(isinstance(runs,dict) and workflows==runs.keys()

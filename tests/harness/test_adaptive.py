@@ -65,6 +65,7 @@ class Adaptive(unittest.TestCase):
         project.validate(self.root)
         return p,q
 
+    @mock.patch.object(publication,"recover",new=lambda *a,**kw: {"status":"READY_TO_CLAIM"})
     def test_first_claim_routes_target_and_test_without_source(self):
         _,q=self.ready(level=2)
         q["start_files"]=["app/label.txt","tests/label.py"]
@@ -91,6 +92,7 @@ class Adaptive(unittest.TestCase):
         self.assertEqual(work["effective_floor"],3)
         self.assertEqual(work["consult_packet"],["file_checks","new_components"])
 
+    @mock.patch.object(publication,"recover",new=lambda *a,**kw: {"status":"READY_TO_CLAIM"})
     def test_restoring_work_reuses_claim_without_replaying_or_widening_scope(self):
         self.ready(level=2)
         task={"id":1,"body":handoff.dispatch_header(PID,c.head(self.root))}
@@ -138,6 +140,7 @@ class Adaptive(unittest.TestCase):
         with self.assertRaises(c.Block):
             remote.stage(self.root,PID)
 
+    @mock.patch.object(handoff,"gh_json",new=lambda *args: [])
     def test_topic_and_retry_real_git(self):
         self.ready()
         origin=self.root.parent/("topic-"+self.root.name+".git")
@@ -311,6 +314,9 @@ class Adaptive(unittest.TestCase):
         row=groups[PID]
         row.update(status="VERIFIED",evidence=e)
         project.verified_group(row,self.root)
+        for key in ("requirements","depends_on"):
+            with self.assertRaisesRegex(c.Block,"receipt does not cover"):
+                project.verified_group(dict(row,**{key:row[key]+["EXTRA"]}),self.root)
         self.assertEqual(policy.progress(self.root,groups)["pmv"]["percent"],100)
         groups["G-002"]=dict(row,status="APPROVED",id="G-002")
         plans=self.get("milestones")
@@ -445,6 +451,59 @@ class Adaptive(unittest.TestCase):
         self.assertEqual(v1["agent"]["hh-orchestrator"]["permission"]["edit"]["harness/**"],"deny")
         self.assertEqual(self.get("project")["publication"],"PR")
 
+    def test_explicit_retirement_preserves_old_packet(self):
+        _,q=self.ready()
+        row=self.get("roadmap")["groups"][0]
+        prior=dict(q,requirements=["R-001","R-002"])
+        req=self.get("requirements")
+        req["items"].append(dict(id="R-002",status="DEFERRED",scope_decision="D-001"))
+        self.put("requirements",req)
+        self.put("decisions",dict(schema=1,items=[dict(id="D-001",status="APPROVED",actor="OWNER",
+                 receipt="fixture",observed_at="today",reason="later",affected_requirements=["R-002"],
+                 changes={"R-002":"DEFERRED"})]))
+        policy.accepted_scope(self.root,row,prior)
+        req["items"][-1]["status"]="CANCELLED"
+        self.put("requirements",req)
+        with self.assertRaisesRegex(c.Block,"does not authorize"):
+            policy.accepted_scope(self.root,row,prior)
+
+    def test_backend_discovery_and_persisted_effect(self):
+        p,_=self.ready()
+        registry=gates.registry(self.root,p)
+        server=registry["G-TEST"]
+        server["covers"]=["test","contract"]
+        with self.assertRaisesRegex(c.Block,"server test suite"):
+            gates.applicable(registry,p,"BACKEND",ci=True)
+        server["covers"].append("backend")
+        plan=gates.applicable(registry,p,"BACKEND",ci=True)
+        self.assertEqual(len(plan),1)
+        case="""import unittest, sqlite3
+class Reserve(unittest.TestCase):
+    def test_final_place(self):
+        db=sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.execute('create table seat (id integer unique)')
+        db.execute('insert into seat values (1)')
+        with self.assertRaises(sqlite3.IntegrityError):
+            db.execute('insert into seat values (1)')
+        db.commit()
+        self.assertEqual(db.execute('select count(*) from seat').fetchone()[0], 1)
+"""
+        for expected,source in [("FAIL",case.replace("unique","")),("PASS",case)]:
+            self.write_text("app/tests/test_reserve.py",source)
+            result,tail=gates.execute(self.root,plan[0])
+            self.assertEqual(result["status"],expected,tail)
+            if expected=="FAIL":
+                self.assertIn("test_final_place",tail)
+
+    def test_closed_or_ambiguous_topic_never_reopens(self):
+        p,_=self.ready()
+        for rows in ([dict(state="closed")],[{},{}]):
+            with mock.patch.object(handoff,"gh_json",return_value=rows) as api,self.assertRaises(c.Block):
+                publication.ensure_pr(self.root,p,PID,self.base,"hh/f-001")
+            api.assert_called_once()
+            self.assertIn("state=all",api.call_args.args[-1])
+
     def test_complete_successful_relay_without_local_proof(self):
         p,q=self.ready()
         origin=self.root.parent/("relay-"+self.root.name+".git")
@@ -453,27 +512,66 @@ class Adaptive(unittest.TestCase):
         self.git("remote","add","origin",str(origin))
         self.git("push","origin","main")
         comments=[{"id":1,"body":handoff.dispatch_header(PID,self.base)}]
+        prs=[]
         def github(*args):
+            if "pulls?" in args[-1]:
+                return prs
+            if "POST" in args and args[3].endswith("/pulls"):
+                prs.append(dict(number=3,state="open",head=dict(sha=publication.remote_head(self.root,"hh/f-001"),
+                    ref="hh/f-001",repo=dict(full_name=p["repository"])),base=dict(ref="main",sha=self.base)))
+                return prs[-1]
             if "POST" in args:
                 data=dict(id=2,body=args[-1][5:])
                 comments.append(data)
                 return data
             if "reviews?" in args[-1]:
                 return []
-            return dict(state="open",user=dict(login="dev"),head=dict(sha=c.head(self.root),ref="hh/f-001",
-                        repo=dict(full_name=p["repository"])),base=dict(ref="main",sha=self.base))
+            return prs[0]
         def success(root,sha,branch,event,timeout):
             return dict(status="SUCCESS",sha=sha,branch=branch,event=event,workflows=[
                 dict(workflow=k,run_id=i+1,attempt=1,status="SUCCESS",basis="EXECUTED")
                 for i,k in enumerate(p["ci"]["workflows"])])
-        with mock.patch.object(publication,"origin_check"),mock.patch.object(publication,"ensure_pr",return_value=3), \
+        with mock.patch.object(publication,"origin_check"), \
              mock.patch.object(handoff,"live_comments",return_value=(self.get("state"),comments)), \
              mock.patch.object(handoff,"gh_json",side_effect=github),mock.patch.object(ci,"wait",side_effect=success), \
              mock.patch.object(gates,"execute",side_effect=AssertionError):
             handoff.live(self.root,"OC",True)
             self.write_text("app/label.txt","Hello world\n")
-            self.assertEqual(delivery.deliver(self.root,PID,"done")["status"],"POSTED")
+            with mock.patch.object(publication,"ensure_pr",side_effect=RuntimeError("interrupted")):
+                with self.assertRaisesRegex(RuntimeError,"interrupted"):
+                    publication.publish(self.root,PID)
+            published=c.head(self.root)
+            clone=self.root.parent/("clone-"+self.root.name)
+            self.addCleanup(lambda:shutil.rmtree(clone,ignore_errors=True))
+            subprocess.run(["git","clone","--branch","main","--single-branch",str(origin),str(clone)],
+                           check=True,capture_output=True)
+            self.assertEqual(handoff.live(clone,"OC",True)["head"],published)
+            note="Backend findings — R-001 / last place / one persisted allocation"
+            with mock.patch.object(ci,"wait",return_value=dict(status="PENDING")):
+                with mock.patch.object(sys,"stdin",io.StringIO(note)),contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(main(["deliver",PID,"--body-file","-"],root=clone),2)
+            self.assertEqual(handoff.live(clone,"OC",True)["pr"],3)
+            self.assertEqual(delivery.deliver(clone,PID,None)["status"],"POSTED")
+            self.assertEqual(len(prs),1)
+            self.assertEqual(c.head(clone),self.base)
+            self.assertFalse(c.changed_names(clone))
+            self.assertIn(note,comments[-1]["body"])
+            self.assertEqual(handoff.latest_record(comments)["head"],published)
+            self.assertEqual(delivery.deliver(clone,PID,None)["status"],"ALREADY_POSTED")
             self.assertEqual(delivery.deliver(self.root,PID,"done")["status"],"ALREADY_POSTED")
+        # ARCH records the approved criterion once, leaving an open question out of acceptance.
+        ref="docs/project/architecture/backend/"+PID+".md"
+        finding=comments[-1]["body"].splitlines()[-1]
+        self.assertIn("one persisted allocation",finding)
+        self.write_text(ref,"Status: APPROVED\nReady: "+finding+"\nPending decision: waitlist?\n")
+        q.update(architecture_refs=[ref],acceptance=["one persisted allocation"])
+        self.put("packets/"+PID,q)
+        self.commit()
+        _,approved,_=project.packet(self.root,PID,execution=False)
+        work=handoff.claim_work(approved)
+        self.assertEqual(work["architecture_refs"],[ref])
+        self.assertNotIn("waitlist",str(work))
+        self.assertIn(ref,context.route(self.root,"OC")["read_now"])
         self.assertEqual(len(comments),2)
         self.assertIn("NOT_REQUIRED",comments[-1]["body"])
         self.assertNotIn("GATES_PASS",comments[-1]["body"])

@@ -11,10 +11,23 @@ def deliver(root,pid,body,timeout=600):
     need(state.get("active_packet")==pid and latest and latest["id"]==pid,"delivery packet mismatch")
     if latest["kind"]=="RESULT" and latest["src"]=="OC":
         return {"status":"ALREADY_POSTED","comment_id":latest["comment_id"],"head":latest["head"]}
+    if body is not None:
+        need(body.strip() and len(body)<=10000 and redact(body)==body
+             and not any(x.startswith("HH1|") for x in body.splitlines()),"invalid delivery summary")
     observed=publication.publish(root,pid)
     checked=ci.wait(root,observed["head"],observed["branch"],observed["ci_event"],timeout)
     if profile(root)["schema"]==2:
-        write(root,proof.local(pid,"remote.json"),dict(candidate=observed,ci=checked))
+        path=proof.local(pid,"remote.json")
+        identity=[latest["comment_id"],latest["base"],observed["head"]]
+        if body is None:
+            previous=proof.load_optional(root,path)
+            if isinstance(previous,dict) and previous.get("summary_for")==identity:
+                body=previous.get("summary")
+        record=dict(candidate=observed,ci=checked)
+        if body:
+            record.update(summary_for=identity,summary=body)
+        write(root,path,record)
+    body=body or "See exact PR diff and run references."
     if checked["status"]=="PENDING":
         return {"status":"CI_PENDING","publication":observed,"ci":checked}
     if checked["status"]!="SUCCESS":

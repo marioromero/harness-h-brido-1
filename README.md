@@ -1,4 +1,4 @@
-# Harness Híbrido 2.0.0
+# Harness Híbrido 2.1.0
 
 Adjunta el ZIP al chat arquitecto y escribe **OK**. [Inicio](START-HERE.md) explica cómo partir incluso sin repositorio. No inicialices el maestro como aplicación.
 
@@ -7,7 +7,7 @@ Adjunta el ZIP al chat arquitecto y escribe **OK**. [Inicio](START-HERE.md) expl
 | Crear un proyecto o retomar uno | [Inicio](START-HERE.md) |
 | Entender el trabajo de OpenCode | [Ejecución](docs/harness/EXECUTION.md) |
 | Preparar modelos, CI y datos | [Onboarding](docs/harness/ONBOARDING.md) y [Adaptadores](docs/harness/ADAPTERS.md) |
-| Revisar cambios, pruebas o migración | [Informe 2.0](RELEASE.md) |
+| Revisar cambios, pruebas o migración | [Informe 2.1](RELEASE.md) |
 | Diagnosticar | [Comandos](docs/harness/CLI.md) |
 
 El núcleo usa Python 3.11+ y Git. La entrega remota utiliza GitHub con Issues, Actions, PR y gh autenticado. Un proyecto nuevo comienza en borrador. Debe completar el onboarding y ejecutar pruebas reales de su tecnología antes de desarrollar.
