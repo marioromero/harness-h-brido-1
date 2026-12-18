@@ -1,4 +1,13 @@
-# Harness Híbrido 2.0.0 · Informe de entrega
+# Harness Híbrido 2.1.0
+
+- Un clon limpio comprueba el candidato remoto y su PR antes de ofrecer trabajo. Puede completar la entrega del mismo SHA sin repetir la implementación.
+- Cada recibo de perfil 2 se contrasta con los identificadores de requisitos y dependencias. Las bajas requieren una decisión registrada.
+- El primer flujo de servidor incluye una operación completa, efecto verificable y evidencia de descubrimiento de pruebas. Para migrar un proyecto con servidor, añadir backend a required_categories.BACKEND y a covers de la suite de servidor como indica [QUALITY.md](docs/harness/QUALITY.md).
+- [BACKEND-HANDOFF.md](docs/harness/BACKEND-HANDOFF.md) muestra cómo consolidar hallazgos en el relevo existente y conservar el resumen al reintentar CI en la misma copia.
+
+Se mantienen el esquema 2, HH1, los roles y el control manual de sesiones. La actualización se integra entre despachos para conservar la base exacta de las tareas en curso.
+
+## Historial de 2.0.0
 
 Base revisada `c21bf4fd068e59a7279625e604988eabc91a6985`. El archivo original se conserva. Alcance exclusivo del generador. Para partir con un proyecto nuevo usa [START-HERE.md](START-HERE.md).
 

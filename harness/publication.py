@@ -151,6 +151,42 @@ def active_task(root,pid):
     return state,task
 
 
+def topic_pr(p,target,sha,base=None):
+    """Profile 2 reserves one branch per packet, including closed topics."""
+    repo=p["repository"]
+    owner=repo.split("/",1)[0]
+    endpoint=f"repos/{repo}/pulls?state=all&head={quote(owner+':'+target,safe='')}&per_page=2"
+    rows=handoff.gh_json("api",endpoint)
+    need(isinstance(rows,list) and len(rows)<=1,"ambiguous publication PR")
+    if not rows:
+        return None
+    pr=rows[0]
+    need(pr["state"]=="open","closed or merged publication PR; reconcile with ARCH")
+    need(sha and pr["head"]["sha"]==sha and pr["head"]["ref"]==target
+         and pr["head"]["repo"]["full_name"]==repo and pr["base"]["ref"]==p["branch"]
+         and (base is None or pr["base"]["sha"]==base),"publication PR diverged; reconcile with ARCH")
+    return pr
+
+
+def published_from_base(root,p,pid,base,target,dirty):
+    need(remote_head(root,p["branch"])==base,"approved base moved; reconcile with ARCH")
+    remote=remote_head(root,target)
+    pr=topic_pr(p,target,remote,base)
+    if remote is None or remote==base:
+        need(not pr,"empty publication PR; reconcile with ARCH")
+        return None
+    need(not dirty,"remote candidate and local edits coexist; preserve and reconcile")
+    # Inspect the exact object without moving HEAD, the index or the worktree.
+    if not ancestor(root,base,remote):
+        git(root,"fetch","--no-tags","--no-write-fetch-head","origin",remote,timeout=120)
+    evidence=committed_evidence(root,pid,remote,base)
+    need(remote_head(root,target)==remote and remote_head(root,p["branch"])==base,
+         "publication moved during recovery; reconcile with ARCH")
+    if pr:
+        evidence["pr"]=pr["number"]
+    return dict(evidence,status="PUBLISHED",branch=target,next_step="DELIVER")
+
+
 def recover(root,pid,task=None,*,include_step=True):
     p=profile(root)
     origin_check(root,p)
@@ -176,6 +212,10 @@ def recover(root,pid,task=None,*,include_step=True):
                  and saved.get("comment_id")==task["comment_id"])
     dirty=bool(git(root,"status","--porcelain","--untracked-files=all").strip())
     if sha==base:
+        if p["schema"]==2:
+            published=published_from_base(root,p,pid,base,target,dirty)
+            if published:
+                return published
         need(not dirty or claimed,"dirty worktree without matching task checkpoint; preserve and reconcile")
         return {"status":"RESUME_WORKTREE" if claimed else "READY_TO_CLAIM","base":base,"branch":current,"dirty":dirty,
                 "next_step":(proof.resume_step(root,pid) if include_step else None) if claimed else "CLAIM"}
@@ -202,7 +242,11 @@ def ensure_pr(root,p,pid,sha,target):
     repo=p["repository"]
     owner=repo.split("/",1)[0]
     endpoint=f"repos/{repo}/pulls?state=open&head={quote(owner+':'+target,safe='')}&base={quote(p['branch'],safe='')}"
-    existing=handoff.gh_json("api",endpoint)
+    if p["schema"]==2:
+        pr=topic_pr(p,target,sha)
+        existing=[pr] if pr else []
+    else:
+        existing=handoff.gh_json("api",endpoint)
     need(isinstance(existing,list) and len(existing)<=1,"ambiguous publication PR")
     if existing:
         result=existing[0]
@@ -252,6 +296,7 @@ def publish(root,pid):
              "approved remote base moved; preserve committed candidate and reconcile")
         if p["schema"]==2:
             need(remote_head(root,p["branch"])==base,"base advanced during preparation")
+            topic_pr(p,target,remote_head(root,target),base)
         git(root,"push","origin",observed["head"]+":refs/heads/"+target,timeout=120)
         if p["schema"]==2:
             need(remote_head(root,target)==observed["head"]==head(root),"topic readback mismatch")

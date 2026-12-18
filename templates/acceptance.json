@@ -4,7 +4,7 @@
   "gates": "REMOTE",
   "qa": "",
   "ci": "",
-  "ci_runs": [],
+  "ci_runs": {},
   "review_ref": "",
   "verify_ref": "",
   "owner_acceptance": null,
@@ -15,5 +15,5 @@
   "base": "",
   "tree": "",
   "pr": null,
-  "integration_receipt": ""
+  "integration_receipt": {}
 }

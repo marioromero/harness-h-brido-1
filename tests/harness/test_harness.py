@@ -83,7 +83,7 @@ class Fixture(unittest.TestCase):
         group={"id":"F-001","title":"First group","stage":"FRONTEND" if ui!="none" else "BACKEND",
                "requirements":["R-001"],"depends_on":[],"visual_required":ui!="none","status":"APPROVED"}
         groups=[group]
-        commands=[self.gate(covers=("test","contract") if ui!="none" else ("test",))]
+        commands=[self.gate(covers=("test","contract","backend") if ui!="none" else ("test","backend"))]
         if ui!="none":
             groups.append(dict(group,id="B-001",stage="BACKEND",depends_on=["F-001"],visual_required=False,status="PLANNED"))
             groups.append(dict(group,id="I-001",stage="INTEGRATION",depends_on=["B-001"],visual_required=True,status="PLANNED"))

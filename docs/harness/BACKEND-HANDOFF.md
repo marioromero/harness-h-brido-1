@@ -17,3 +17,12 @@ Use a short heading per workflow and record the source, status, expected behavio
 Before dispatching a BACKEND packet, ARCH looks for the file named for that group, resolves any question that materially affects the task, and incorporates relevant approved observations into scope or acceptance. Mark the file `Status: APPROVED` when ARCH has reviewed it and confirmed any rules promoted into the packet. Pending entries remain questions and cannot authorize implementation. Add the reviewed file to the packet's existing `architecture_refs` when it has relevant observations. The claim already exposes that reference, and the implementer reads only that group's notes and applicable requirements. Link real-response checks to the corresponding integration work using its own acceptance criteria.
 
 Approved requirements and decisions govern what is implemented. These notes carry discoveries forward alongside domain, data and security contracts. If a note differs from an approved rule, reconcile it before using it. Absence of notes leaves normal dispatch available.
+
+## Example of consolidation
+
+A FRONTEND RESULT reports “R-012, reserve the last place, conflict after another user confirms, preserve the draft.” A correction mentions a double click. ARCH compares the actual guarantees. The pending-button behavior stays in UI. If both reports describe the same contested allocation, maintain one entry in B-012.md keyed by requirement, operation and rule. Add the new source to that entry.
+
+> **Ready** · R-012 · Reserve the last place · F-012 and F-012-C01
+> Given two eligible attempts for one place, exactly one allocation persists. Verify the losing response and re-read the stored count. I-012 checks the conflict message and draft with the real adapter.
+
+Only promote this example when approved by the project. A question such as whether the losing user joins a waiting list stays **Pending decision** and outside acceptance. Link the actual case and exact successful run before marking the rule **Covered**. For the first backend operation follow [QUALITY.md](QUALITY.md).

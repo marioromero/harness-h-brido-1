@@ -64,7 +64,7 @@ def route(root, actor="ARCH", since=None, retained=()):
             need(q.get("id")==pid,"active packet identity mismatch")
             always.append(path)
             if actor=="OC" and p["schema"]==2 and q.get("risk_floor",3)<2 and not q.get("risks"):
-                return dict(result,read_now=always,live_handoff="Check directed HH1 once per batch",head=head(root))
+                return dict(result,read_now=always+architecture_refs(root,q),live_handoff="Check directed HH1 once per batch",head=head(root))
             result["requirements"]=q.get("requirements",[])
             docs.extend(architecture_refs(root,q))
             result["group"]=q.get("group_id",pid)

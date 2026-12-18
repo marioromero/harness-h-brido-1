@@ -165,6 +165,11 @@ def live(root,actor,claim=False,*,restore_work=False):
         task=result["message"]
         from .proof import restore_correction_budget
         restore_correction_budget(root,task["id"],comments)
+        if profile(root)["schema"]==2:
+            from .publication import recover
+            observed=recover(root,task["id"],task,include_step=False)
+            if observed["status"]=="PUBLISHED":
+                return observed
         path=".harness/.run/"+task["id"]+"/handoff.json"
         record={"issue":state["issue"],"sequence":task["i"],"comment_id":task["comment_id"],
                 "base":task["base"],"packet":task["id"]}

@@ -107,6 +107,10 @@ def applicable(gates,p,phase,selected=(),*,ci=False):
     for stage in allowed:
         required.update(p.get("required_categories",{}).get(stage,[]))
     coverage = {x for g in plan if g["mandatory"] for x in g["covers"]}
+    if "backend" in required:
+        need(any(g["mandatory"] and g["ci"] and g["full_suite"] and
+                 {"test","backend"}<=set(g["covers"]) for g in plan),
+             "backend coverage requires a mandatory server test suite in CI")
     need(required<=coverage,"required coverage missing: "+", ".join(sorted(required-coverage)))
     need(any(g["mandatory"] and "test" in g["covers"] and g["full_suite"] for g in plan),
          "complete applicable test suite required")
