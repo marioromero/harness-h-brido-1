@@ -4,6 +4,7 @@
 - Cada recibo de perfil 2 se contrasta con los identificadores de requisitos y dependencias. Las bajas requieren una decisión registrada.
 - El primer flujo de servidor incluye una operación completa, efecto verificable y evidencia de descubrimiento de pruebas. Para migrar un proyecto con servidor, añadir backend a required_categories.BACKEND y a covers de la suite de servidor como indica [QUALITY.md](docs/harness/QUALITY.md).
 - [BACKEND-HANDOFF.md](docs/harness/BACKEND-HANDOFF.md) muestra cómo consolidar hallazgos en el relevo existente y conservar el resumen al reintentar CI en la misma copia.
+- Dirección UX/UI por ARCH y especificaciones conceptuales por vista: para paquetes que definen o reorganizan pantallas se documenta `docs/project/architecture/views/<view-id>.md` desde [templates/view-spec.md](templates/view-spec.md) sin código fuente, se separa la aceptación en tres niveles (técnica/CI, revisión de diseño de ARCH con evidencia vinculada al SHA candidato y aceptación visual del propietario) y se mantiene una dirección estable de vista previa en [FRONTEND-EXECUTION.md](docs/harness/FRONTEND-EXECUTION.md) y [OPERATIONS-RELAY.md](docs/harness/OPERATIONS-RELAY.md).
 
 Se mantienen el esquema 2, HH1, los roles y el control manual de sesiones. La actualización se integra entre despachos para conservar la base exacta de las tareas en curso.
 

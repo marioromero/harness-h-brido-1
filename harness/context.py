@@ -56,6 +56,8 @@ def route(root, actor="ARCH", since=None, retained=()):
         docs.append("docs/project/ARCHITECTURE.md")
         if actor=="ARCH":
             docs.append("docs/harness/HANDOFF.md")
+            if p["ui"]!="none" and s.get("phase") in ("FRONTEND","INTEGRATION"):
+                docs.append("docs/harness/FRONTEND-EXECUTION.md")
         pid=s.get("active_packet")
         if pid:
             need(ID.fullmatch(pid),"invalid active packet")

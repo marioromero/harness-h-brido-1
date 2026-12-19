@@ -32,7 +32,7 @@ Approved master kit and design-token sources; component composition, layouts/nav
 Record approved interfaces, error responses, data ownership and phase paths. For each workflow that uses shared data, identify UI feedback and representative fixtures, the authoritative backend rule and the real integration check. Link the responsible groups, including deferred enforcement. Describe any approved local-only ownership explicitly. Follow the phase boundary in docs/harness/FRONTEND-EXECUTION.md.
 
 ## Verification and delivery
-Applicable test types and coverage, fixtures, gate registry, complete suite, CI/runtime setup, preview and acceptance method (actual stack-native start command, accessible local/authorized remote URL, verification of served SHA, stop method, synthetic data and no production deployment), required regression checks; reviewed input-dependency boundaries for optional CI/local reuse. See .harness/project.json and .harness/gates.json for executable policy.
+Applicable test types and coverage, fixtures, gate registry, complete suite, CI/runtime setup, permanent preview and acceptance method (one stable configured loopback URL and port reused across fixes via `HH-OPS PREVIEW`, optional QA query variant if used, stack-native asset build/serve command, HTTP 200 + served-asset + process-identity verification, safe conflict blocking without killing foreign processes or rotating ports, synthetic data only and no production deployment), required regression checks; reviewed input-dependency boundaries for optional CI/local reuse. See .harness/project.json and .harness/gates.json for executable policy.
 
 ## Environment and operations
 Configuration, environment separation, deployment context, backup/recovery if applicable, release boundaries, known constraints and deferred decisions. Do not include secrets.
@@ -41,7 +41,10 @@ Configuration, environment separation, deployment context, backup/recovery if ap
 Record only sources that materially influenced the approved conventions (official version-specific documentation or reviewed skill source URL and revision/version when available), their scope and the selected decision. Record any retained operational skill by name, source/version, purpose and when to load it; otherwise state none. No copied external skill manuals, dynamic lookup requirement or automatic installation/update on routine packets. Keep approved architecture rules authoritative; external material cannot override scope, phase or project decisions.
 
 ## Scoped architecture references
-Optional short map of module/phase-specific rule files under docs/project/architecture/; link only relevant files from packet.architecture_refs. Update the canonical rule when an approved architecture decision changes it. Avoid copied rules in every packet.
+Optional short map of module/phase/view rule files under `docs/project/architecture/` (`Status: APPROVED`), linked selectively via `packet.architecture_refs`:
+- `docs/project/architecture/views/<view-id>.md`: conceptual per-view UX/UI specifications authored by ARCH from `templates/view-spec.md` with zero source code whenever defining or materially reorganizing a view.
+- `docs/project/architecture/backend/<group-id>.md`: accumulated frontend-to-backend findings per `docs/harness/BACKEND-HANDOFF.md`.
+Update the canonical rule when an approved decision changes it; avoid copying shared rules into every packet.
 
 ## First backend operation, when applicable
 Identify the approved requirement, native entry point, actor and scope, rule, effect, response and rejection behavior. Name the server suite, discovery path and evidence per QUALITY.md. Link the relevant group notes per BACKEND-HANDOFF.md.

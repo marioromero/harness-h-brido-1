@@ -15,7 +15,7 @@ At session start: AGENTS.md and the relevant role contract. At each OK verify ex
 | No repository/tools yet, or only a ZIP | START-HERE.md and BOOTSTRAP.md (optional step 0) |
 | Initial project setup | ONBOARDING.md; SETUP.md when local work needed |
 | UI / Figma onboarding | DESIGN-TRIAGE.md, DESIGN-AND-FRONT-FIRST.md |
-| Active UI packet | FRONTEND-EXECUTION.md, relevant design component entry |
+| Plan, implement or review a UI view | FRONTEND-EXECUTION.md, templates/view-spec.md (when authoring/updating a view spec), referenced docs/project/architecture/views/<view-id>.md, and relevant design component entries |
 | Capture a frontend finding for backend | BACKEND-HANDOFF.md |
 | Plan or execute a backend group | The matching docs/project/architecture/backend/<group-id>.md if relevant, linked by architecture_refs on the active BACKEND packet |
 | OpenCode task | Claimed scope for literal edits. For wider tasks use EXECUTION.md and only relevant contracts |
@@ -24,4 +24,4 @@ At session start: AGENTS.md and the relevant role contract. At each OK verify ex
 | Context reset | CONTEXT.md |
 | Core changes only | harness/ implementation and tests/ |
 
-Project documents: docs/project/ (approved product, domain, architecture, UX and operations); .harness/requirements.json (stable IDs); .harness/roadmap.json (ordered group IDs only); .harness/groups/<ID>.json (one group state); .harness/decisions/<ID>.json (individual decisions); .harness/state.json (single active pointer); .harness/gates.json (reviewed adapter registry); .harness/readiness.json (observed onboarding evidence); .harness/design.json (component index); .harness/packets/ (approved immutable task contracts); docs/work/evidence/ (final published proofs). Open only needed requirement IDs, components, packet and decisions. Do not routinely read the entire gate runner or all historical evidence.
+Project documents: docs/project/ (approved product, domain, architecture, UX and operations, plus scoped rules under docs/project/architecture/views/<view-id>.md and docs/project/architecture/backend/<group-id>.md); .harness/requirements.json (stable IDs); .harness/roadmap.json (ordered group IDs only); .harness/groups/<ID>.json (one group state); .harness/decisions/<ID>.json (individual decisions); .harness/state.json (single active pointer); .harness/gates.json (reviewed adapter registry); .harness/readiness.json (observed onboarding evidence); .harness/design.json (component index); .harness/packets/ (approved immutable task contracts); docs/work/evidence/ (final published proofs). Open only needed requirement IDs, components, packet and decisions. Do not routinely read the entire gate runner or all historical evidence.
