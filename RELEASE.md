@@ -1,4 +1,6 @@
-# Harness Híbrido 2.5.1
+# Harness Híbrido 2.5.2
+
+- 2.5.2: ARCH define pestañas por categorías independientes de una entidad, carga diferida y equivalencia visual y funcional entre módulos; OC implementa solo las decisiones aprobadas. No cambia flujos, datos ni paquetes históricos.
 
 - 2.5.1: dirección UX exclusiva de ARCH, contexto técnico separado para OC, clasificación explícita de paquetes UI nuevos y validación de especificación para cambios de diseño. Migrar perfiles existentes entre despachos; no reescribir paquetes históricos.
 - Un clon limpio comprueba el candidato remoto y su PR antes de ofrecer trabajo. Puede completar la entrega del mismo SHA sin repetir la implementación.

@@ -14,6 +14,8 @@ Implement approved view specifications and existing accepted layout for PRESERVE
 - Maintain accessible names, keyboard/focus behavior, contrast, responsive layout and affected themes. Implement specified loading, empty, error and recovery states. Preserve all permission, validation and audit contracts and applicable regression gates.
 - Use the specified visible text; do not add filler or expose unauthorized actions. Preserve mandatory safety/legal/privacy text. Report missing material design instructions rather than inventing them.
 
+- For specified entity tabs, reuse the approved control/navigation pattern and mount/request only the specified active panel data; test activation, deferred requests, permission boundaries, stale-response guards, draft/state retention and loading/error recovery. Preserve equivalent shared patterns across affected screens; report divergence to ARCH rather than redesigning.
+
 ## Findings and visual evidence
 While building a workflow, notice any new server response, data rule or unresolved decision the UI needs. Include relevant findings in the existing RESULT using [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md). Avoid repeating approved requirements or opening a separate task.
 

@@ -7,7 +7,7 @@ Status: DRAFT
 Exact goal, roles/visibility, entry points and contextual preselection. Link domain rules instead of copying them.
 
 ## 2. Process-based flow and decision hierarchy
-Ordered user decisions and dependencies; identify primary/secondary zones. Do not restate element inventory.
+Ordered user decisions and dependencies; identify primary/secondary zones. For entity category tabs, specify persistent context, exact ordered labels/component, default/roles, panel contents and when data loads (initial vs. on activation), return/draft behavior and responsive keyboard/navigation. Otherwise omit. Do not restate element inventory.
 
 ## 3. Ordered screen composition and element inventory
 One row per rendered element, in reading/tab order. Use exact labels and approved component IDs; no alternatives for OC to choose.
@@ -26,4 +26,4 @@ Specify any additional exact messages or mandatory disclosures; do not repeat la
 Specify view-specific loading/empty/error/conflict behavior, draft retention, local Save/Cancel, focus/keyboard, narrow layout and affected themes. Refer to shared rules for unchanged behavior.
 
 ## 7. Anti-degradation plan and visual acceptance criteria
-For existing views, name what is recomposed and what stays unchanged. List observable visual checks and capture scenarios using packet.visual_scenarios by reference, without duplicating them.
+For existing views, name what is recomposed and what stays unchanged. Reference the analogous accepted screen/shared pattern and any justified difference; check equivalent appearance and behavior. For tabs, check selection, deferred loading, permissions and state recovery. List observable visual checks and capture scenarios using packet.visual_scenarios by reference, without duplicating them.
