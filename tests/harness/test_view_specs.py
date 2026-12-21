@@ -31,6 +31,18 @@ class ViewSpecsTests(unittest.TestCase):
         ):
             self.assertIn(heading, text)
 
+    def test_entity_tabs_and_cross_screen_consistency_contract(self):
+        arch = (ROOT / "docs/harness/ARCH-UX.md").read_text(encoding="utf-8")
+        execution = (ROOT / "docs/harness/FRONTEND-EXECUTION.md").read_text(encoding="utf-8")
+        template = (ROOT / "templates/view-spec.md").read_text(encoding="utf-8")
+        self.assertIn("## Entity information architecture — category tabs", arch)
+        self.assertIn("**Product-wide consistency:**", arch)
+        self.assertIn("defer independent heavy/secondary queries", arch)
+        self.assertIn("approved control/navigation pattern", execution)
+        self.assertNotIn("## Entity information architecture", execution)
+        self.assertIn("initial vs. on activation", template)
+        self.assertIn("analogous accepted screen/shared pattern", template)
+
     def test_no_product_domain_leaks_in_base_generator(self):
         forbidden = re.compile(r"\blogsalud\b|\b8127\b|\bD-071\b|\bF-007\b|\bF-003-C10\b", re.I)
         for folder in ("docs/harness", "templates", ".opencode", "harness"):

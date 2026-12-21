@@ -12,6 +12,9 @@ Target roles, viewports (desktop/mobile), interaction density, keyboard/focus ru
 ## Process-based workflows, component selection policy and progressive disclosure
 Real-world task hierarchy, antecedent dependencies, project-adapted component selection rules (predictive autocompletes for growing catalogs, small-set controls, switches vs. categorical choices, proportional modals/popovers, collapsible details) and progressive disclosure of rare or role-restricted operations.
 
+## Entity navigation and product-wide consistency
+Record the canonical shared patterns and relevant exceptions. Apply `docs/harness/ARCH-UX.md` to independent entity categories, deferred panel loading and equivalent appearance/behavior across modules; resolve exact design in per-view specs.
+
 ## Microcopy economy and work-preservation rules
 Permitted functional headings/labels/actionable errors/disclosures, omitted redundant copy, section-local Save/Cancel placement, unsaved-changes warnings and draft preservation across validation or conflict errors.
 
