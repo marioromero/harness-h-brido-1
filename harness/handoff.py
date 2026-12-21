@@ -129,7 +129,7 @@ def live_comments(root):
 def claim_work(q):
     """Route a validated first claim without copying file bodies or gate definitions."""
     from .remote import floor
-    keys=("title","allowed_paths","risk_floor","risks","acceptance","replacements","review_required")
+    keys=("title","allowed_paths","risk_floor","risks","acceptance","replacements","review_required","ui_scope")
     work={k:q[k] for k in keys if k in q}
     level=floor(q)
     if level:

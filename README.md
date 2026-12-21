@@ -1,4 +1,4 @@
-# Harness Híbrido 2.1.0
+# Harness Híbrido 2.5.1
 
 Adjunta el ZIP al chat arquitecto y escribe **OK**. [Inicio](START-HERE.md) explica cómo partir incluso sin repositorio. No inicialices el maestro como aplicación.
 
@@ -6,7 +6,7 @@ Adjunta el ZIP al chat arquitecto y escribe **OK**. [Inicio](START-HERE.md) expl
 | --- | --- |
 | Crear un proyecto o retomar uno | [Inicio](START-HERE.md) |
 | Entender el trabajo de OpenCode | [Ejecución](docs/harness/EXECUTION.md) |
-| Especificar vistas y dirección UX/UI | [Ejecución Frontend](docs/harness/FRONTEND-EXECUTION.md) y [Plantilla de vista](templates/view-spec.md) |
+| Especificar vistas y dirección UX/UI | [Diseño ARCH](docs/harness/ARCH-UX.md), [Ejecución OC](docs/harness/FRONTEND-EXECUTION.md) y [Plantilla de vista](templates/view-spec.md) |
 | Preparar modelos, CI y datos | [Onboarding](docs/harness/ONBOARDING.md) y [Adaptadores](docs/harness/ADAPTERS.md) |
 | Revisar cambios, pruebas o migración | [Informe 2.1](RELEASE.md) |
 | Diagnosticar | [Comandos](docs/harness/CLI.md) |

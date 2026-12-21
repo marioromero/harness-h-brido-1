@@ -280,6 +280,7 @@ def profile(root):
          not p["branch"].startswith("-") and re.fullmatch(r"[A-Za-z0-9._/-]+",p["branch"]),
          "invalid branch")
     need(p.get("ui") in ("none","web","native") and type(p.get("database")) is bool, "project platform incomplete")
+    need(p.get("ux_direction") in (None,"ARCH"),"unknown UX direction policy")
     need(str(p.get("opencode_major")) in supported_opencode(root), "unsupported OpenCode configuration; review an adapter for the installed major")
     need(p.get("publication") in ("AUTO_GIT","PR"), "publication policy must be AUTO_GIT or PR; OWNER_GATE was never implemented")
     need(p.get("python_command",["python"]) in (["python"],["python3"],["py","-3"]),"choose actual Python invocation during onboarding")

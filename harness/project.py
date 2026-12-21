@@ -345,6 +345,33 @@ def architecture_refs(root,q):
     return refs
 
 
+def ui_scope(p,q,refs):
+    """Validate the architect's explicit scope, not infer UX semantics from paths."""
+    if p.get("schema")!=2:
+        return  # schema-1 contracts remain unchanged
+    relevant=p.get("ui")!="none" and q.get("stage") in ("FRONTEND","INTEGRATION")
+    scope=q.get("ui_scope")
+    if not relevant:
+        need(scope in (None,"NONE"),"non-UI packet cannot declare UI design")
+        return
+    if scope is None and p.get("ux_direction")!="ARCH":
+        return  # legacy profiles and historical packets
+    need(scope in ("DESIGN","PRESERVE","NONE"),"declare ui_scope before dispatch")
+    if scope=="NONE":
+        need(q["stage"]=="INTEGRATION" and not any(q.get(x) for x in
+             ("visual_scenarios","components","new_components","design_changes")),
+             "ui_scope NONE is only for nonvisual integration")
+    if scope=="DESIGN":
+        need(any(ref.startswith("docs/project/architecture/views/") for ref in refs),
+             "UI DESIGN requires an approved view specification")
+        need(string_criteria(q.get("visual_scenarios")), "UI DESIGN requires visual scenarios")
+        need(type(q.get("risk_floor")) is int and q["risk_floor"]>=2,
+             "UI DESIGN requires risk floor >= 2")
+    elif scope=="PRESERVE":
+        need(not q.get("new_components"),
+             "new controls require UI DESIGN")
+
+
 def packet(root, pid, *, execution=True, allow_inactive=False):
     need(ID.fullmatch(pid),"invalid packet ID")
     state = state_check(root)
@@ -356,7 +383,8 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     p, req, groups, gates = readiness(root,design_paths)
     check_progress(state,groups)
     need(q.get("id")==pid and q.get("status")=="APPROVED" and q.get("approval_basis"), "packet not APPROVED")
-    architecture_refs(root,q)
+    refs=architecture_refs(root,q)
+    ui_scope(p,q,refs)
     group = groups.get(q.get("group_id",pid))
     need(group and q.get("stage")==group["stage"] and group["status"] in (("APPROVED",) if execution else ("APPROVED","PUBLISHED","VISUAL_PENDING","BLOCKED")), "packet/roadmap mismatch")
     need(state.get("status") in (("ACTIVE","PUBLISHED","BLOCKED","VISUAL_PENDING") if allow_inactive and not execution else ("ACTIVE",)) and state.get("active_packet")==pid and state.get("phase")==q["stage"] and type(state.get("issue")) is int and state["issue"]>0, "packet is not active")

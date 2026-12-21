@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .common import *
-from .project import receipt_ok, architecture_refs
+from .project import receipt_ok, architecture_refs, ui_scope
 from .records import read_record
 
 ONBOARDING_DOCS = {
@@ -57,7 +57,7 @@ def route(root, actor="ARCH", since=None, retained=()):
         if actor=="ARCH":
             docs.append("docs/harness/HANDOFF.md")
             if p["ui"]!="none" and s.get("phase") in ("FRONTEND","INTEGRATION"):
-                docs.append("docs/harness/FRONTEND-EXECUTION.md")
+                docs.append("docs/harness/ARCH-UX.md")
         pid=s.get("active_packet")
         if pid:
             need(ID.fullmatch(pid),"invalid active packet")
@@ -65,16 +65,18 @@ def route(root, actor="ARCH", since=None, retained=()):
             q=read(root,path)
             need(q.get("id")==pid,"active packet identity mismatch")
             always.append(path)
+            refs=architecture_refs(root,q)
+            ui_scope(p,q,refs)
             if actor=="OC" and p["schema"]==2 and q.get("risk_floor",3)<2 and not q.get("risks"):
-                return dict(result,read_now=always+architecture_refs(root,q),live_handoff="Check directed HH1 once per batch",head=head(root))
+                return dict(result,read_now=always+refs,live_handoff="Check directed HH1 once per batch",head=head(root))
             result["requirements"]=q.get("requirements",[])
-            docs.extend(architecture_refs(root,q))
+            docs.extend(refs)
             result["group"]=q.get("group_id",pid)
             result["depends_on"]=q.get("depends_on",[])
             result["selected_gate_ids"]=q.get("gate_ids",[])
             result["stage"]=q.get("stage")
             if q.get("stage")=="FRONTEND" or q.get("visual_scenarios"):
-                docs.append("docs/harness/FRONTEND-EXECUTION.md")
+                docs.append("docs/harness/ARCH-UX.md" if actor=="ARCH" else "docs/harness/FRONTEND-EXECUTION.md")
                 result["components"]=q.get("components",[])
                 result["design_changes"]=q.get("design_changes",[])
                 result["new_components"]=q.get("new_components",[])
