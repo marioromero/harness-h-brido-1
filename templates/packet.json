@@ -3,6 +3,7 @@
   "title": "",
   "status": "DRAFT",
   "stage": "FRONTEND",
+  "ui_scope": "DESIGN",
   "approval_basis": "",
   "requirements": [],
   "depends_on": [],

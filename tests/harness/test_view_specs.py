@@ -64,6 +64,7 @@ class ViewSpecsTests(unittest.TestCase):
                 "id": "F-001",
                 "title": "Define booking view",
                 "stage": "FRONTEND",
+                "ui_scope": "DESIGN",
                 "allowed_paths": ["app/"],
                 "risk_floor": 2,
                 "risks": [],
@@ -79,7 +80,22 @@ class ViewSpecsTests(unittest.TestCase):
             view_file.write_text(approved_text, encoding="utf-8")
             self.assertEqual(p.architecture_refs(root, q_view), [view_rel])
 
+            profile=c.read(root,".harness/project.json")
+            p.ui_scope(profile,q_view,[view_rel])
+            with self.assertRaisesRegex(c.Block,"approved view"):
+                p.ui_scope(profile,q_view,[])
+            with self.assertRaisesRegex(c.Block,"declare ui_scope"):
+                p.ui_scope(profile,{k:v for k,v in q_view.items() if k!="ui_scope"},[])
+            with self.assertRaisesRegex(c.Block,"risk floor"):
+                p.ui_scope(profile,dict(q_view,risk_floor=0),[view_rel])
+            with self.assertRaisesRegex(c.Block,"visual scenarios"):
+                p.ui_scope(profile,dict(q_view,visual_scenarios=[]),[view_rel])
+            with self.assertRaisesRegex(c.Block,"nonvisual integration"):
+                p.ui_scope(profile,dict(q_view,ui_scope="NONE"),[])
+            p.ui_scope(profile,dict(q_view,ui_scope="PRESERVE"),[])
+            p.ui_scope(dict(profile,ux_direction=None),{k:v for k,v in q_view.items() if k!="ui_scope"},[])
             work = handoff.claim_work(q_view)
+            self.assertEqual(work["ui_scope"],"DESIGN")
             self.assertEqual(work["architecture_refs"], [view_rel])
 
             # Minor literal fixes remain lightweight and do not require view specs.
@@ -87,13 +103,14 @@ class ViewSpecsTests(unittest.TestCase):
                 q_view,
                 id="F-001-C01",
                 risk_floor=0,
+                ui_scope="PRESERVE",
                 architecture_refs=[],
                 replacements=[{"path": "app/view.ts", "old": "Typo", "new": "Fixed"}],
             )
             self.assertEqual(p.architecture_refs(root, q_literal), [])
             self.assertNotIn("architecture_refs", handoff.claim_work(q_literal))
 
-            # Context routing includes FRONTEND-EXECUTION.md for ARCH in READY UI phase
+            # Context routing includes ARCH-UX.md for ARCH in READY UI phase
             # and routes the approved view spec to both ARCH and OC when active.
             c.write(
                 root,
@@ -111,7 +128,7 @@ class ViewSpecsTests(unittest.TestCase):
             )
             with mock.patch.object(ctx, "head", return_value="a" * 40):
                 arch_ready = ctx.route(root, "ARCH")
-                self.assertIn("docs/harness/FRONTEND-EXECUTION.md", arch_ready["read_now"])
+                self.assertIn("docs/harness/ARCH-UX.md", arch_ready["read_now"])
 
                 c.write(root, ".harness/packets/F-001.json", q_view)
                 c.write(
@@ -131,7 +148,18 @@ class ViewSpecsTests(unittest.TestCase):
                 for actor in ("ARCH", "OC"):
                     active_route = ctx.route(root, actor)
                     self.assertIn(view_rel, active_route["read_now"])
-                    self.assertIn("docs/harness/FRONTEND-EXECUTION.md", active_route["read_now"])
+                    self.assertIn("docs/harness/ARCH-UX.md" if actor=="ARCH" else "docs/harness/FRONTEND-EXECUTION.md", active_route["read_now"])
+                    self.assertNotIn("docs/harness/FRONTEND-EXECUTION.md" if actor=="ARCH" else "docs/harness/ARCH-UX.md", active_route["read_now"])
+                # A literal correction still bypasses both long role-specific UI documents.
+                q_literal["id"]="F-001"
+                c.write(root,".harness/packets/F-001.json",q_literal)
+                quick=ctx.route(root,"OC")
+                self.assertNotIn("docs/harness/ARCH-UX.md",quick["read_now"])
+                self.assertNotIn("docs/harness/FRONTEND-EXECUTION.md",quick["read_now"])
+                # The same claim cannot use the lightweight route for a structural redesign.
+                c.write(root,".harness/packets/F-001.json",dict(q_literal,ui_scope="DESIGN"))
+                with self.assertRaisesRegex(c.Block,"approved view"):
+                    ctx.route(root,"OC")
 
 
 if __name__ == "__main__":

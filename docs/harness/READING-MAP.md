@@ -15,7 +15,8 @@ At session start: AGENTS.md and the relevant role contract. At each OK verify ex
 | No repository/tools yet, or only a ZIP | START-HERE.md and BOOTSTRAP.md (optional step 0) |
 | Initial project setup | ONBOARDING.md; SETUP.md when local work needed |
 | UI / Figma onboarding | DESIGN-TRIAGE.md, DESIGN-AND-FRONT-FIRST.md |
-| Plan, implement or review a UI view | FRONTEND-EXECUTION.md, templates/view-spec.md (when authoring/updating a view spec), referenced docs/project/architecture/views/<view-id>.md, and relevant design component entries |
+| ARCH: plan or review UI | ARCH-UX.md, templates/view-spec.md (only when authoring), referenced view spec and relevant component entries |
+| OC: implement or technically review UI | FRONTEND-EXECUTION.md, referenced approved view spec and relevant component entries; never load ARCH-UX.md for normal work |
 | Capture a frontend finding for backend | BACKEND-HANDOFF.md |
 | Plan or execute a backend group | The matching docs/project/architecture/backend/<group-id>.md if relevant, linked by architecture_refs on the active BACKEND packet |
 | OpenCode task | Claimed scope for literal edits. For wider tasks use EXECUTION.md and only relevant contracts |

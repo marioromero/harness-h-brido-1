@@ -107,7 +107,7 @@ class Fixture(unittest.TestCase):
         packet={"id":"F-001","title":"Synthetic","status":"APPROVED","stage":group["stage"],"approval_basis":"fixture",
                 "requirements":["R-001"],"depends_on":[],"allowed_paths":["app/","tests/"],"acceptance":["workflow"],
                 "gate_ids":[],"file_checks":[],"visual_scenarios":["complete workflow"] if ui!="none" else [],
-                "publication":"AUTO_GIT"}
+                "publication":"AUTO_GIT","ui_scope":"PRESERVE" if ui!="none" else "NONE"}
         self.put("packets/F-001",packet)
         self.write_text(".github/workflows/project-ci.yml","name: fixture\n")
         self.write_text("app/tests/test_example.py","import unittest\nclass TestExample(unittest.TestCase):\n    def test_real(self): self.assertEqual(2+2,4)\n")
