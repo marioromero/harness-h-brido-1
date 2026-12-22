@@ -11,6 +11,9 @@ def deliver(root,pid,body,timeout=600):
     need(state.get("active_packet")==pid and latest and latest["id"]==pid,"delivery packet mismatch")
     if latest["kind"]=="RESULT" and latest["src"]=="OC":
         return {"status":"ALREADY_POSTED","comment_id":latest["comment_id"],"head":latest["head"]}
+    blocked=handoff.relay_exhaustion(root,pid,state,comments)
+    if blocked is not None:
+        return blocked
     if body is not None:
         need(body.strip() and len(body)<=10000 and redact(body)==body
              and not any(x.startswith("HH1|") for x in body.splitlines()),"invalid delivery summary")
@@ -34,6 +37,11 @@ def deliver(root,pid,body,timeout=600):
         count=(proof.record_failure(root,pid,observed["head"],"CI")
                if any(row.get("product_gate_failed") for row in checked.get("workflows",[]))
                else len(proof.correction_snapshot(root,pid)["failures"]))
+        if count>=3:
+            blocked=handoff.relay_exhaustion(root,pid,state,comments,
+                detail="CI did not succeed for published head "+observed["head"]+".")
+            if blocked is not None:
+                return dict(blocked,publication=observed,ci=checked)
         return {"status":"CI_FAILED","publication":observed,"ci":checked,"technical_failures":count}
     result=handoff.post(root,pid,"RESULT",body,observed=observed,checked=checked)
     return dict(result,publication=observed,ci=checked)

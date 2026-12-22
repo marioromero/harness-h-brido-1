@@ -11,7 +11,7 @@ from .common import *
 from . import project, gates, proof, impact, design, context, ci, publication, setup, delivery
 from .records import records, RETIRED
 from .doctor import doctor,sync
-from .handoff import live, post
+from .handoff import live, post, recover_for_oc
 
 
 def emit(value):
@@ -298,7 +298,7 @@ def main(argv=None,root=None):
         elif action=="prune":
             emit(proof.prune_published(root,args.packet))
         elif action=="recover":
-            emit(publication.recover(root,args.packet))
+            emit(recover_for_oc(root,args.packet))
         elif action=="stage-publication":
             emit(proof.stage_publication(root,args.packet))
         elif action=="prepare-publication":
