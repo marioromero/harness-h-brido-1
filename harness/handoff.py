@@ -146,6 +146,52 @@ def claim_work(q):
     return work
 
 
+def relay_exhaustion(root,pid,state,comments,*,detail=""):
+    """OC-only recovery: exhausted budget is a relay, not a local stop."""
+    from . import proof, publication
+    latest=latest_record(comments)
+    if state.get("status")!="ACTIVE" or state.get("active_packet")!=pid or not latest or latest["id"]!=pid:
+        return None
+    if latest["src"]=="OC" and latest["kind"]=="BLOCK":
+        return {"status":"BLOCK_ALREADY_POSTED","comment_id":latest["comment_id"],
+                "sequence":latest["i"],"next_actor":"ARCH"}
+    if latest["src"]!="ARCH" or latest["dst"]!="OC" or latest["kind"] not in ("TASK","CORRECTION") or latest["i"]==state.get("last_consumed"):
+        return None
+    sha=head(root)
+    # Never send an old epoch's budget on a dispatch whose base is not local.
+    if sha!=latest["base"] and not publication.ancestor(root,latest["base"],sha):
+        return None
+    validate_lineage(root,comments,pid)
+    budget=proof.restore_correction_budget(root,pid,comments)
+    count=len(budget["failures"])
+    if count<3:
+        return None
+    p=profile(root)
+    publication.origin_check(root,p)
+    need(publication.current_branch(root) in {p["branch"],publication.branch_name(p,pid,root)},
+         "unexpected branch; preserve work and reconcile")
+    body=("Technical correction budget exhausted (%d/3, epoch %d). "
+          "ARCH reconciliation required. Preserve the local worktree and any published candidate; "
+          "no further implementation, verification or publication under this dispatch."%(count,budget["epoch"]))
+    if detail:
+        body+="\n"+detail
+    result=post(root,pid,"BLOCK",body,expected_task=latest)
+    return dict(result,status="BLOCK_POSTED" if result["status"]=="POSTED" else "BLOCK_ALREADY_POSTED",
+                next_actor="ARCH",technical_failures=count)
+
+
+def recover_for_oc(root,pid):
+    """Operational CLI recovery; check relay before dirty-work or delivery routing."""
+    state=read(root,".harness/state.json")
+    if state.get("status")=="ACTIVE" and state.get("active_packet")==pid:
+        state,comments=live_comments(root)
+        blocked=relay_exhaustion(root,pid,state,comments)
+        if blocked is not None:
+            return blocked
+    from .publication import recover
+    return recover(root,pid)
+
+
 def live(root,actor,claim=False,*,restore_work=False):
     need(not restore_work or (claim and actor=="OC"),"--restore-work requires an OC claim")
     state=read(root,".harness/state.json")
@@ -154,6 +200,10 @@ def live(root,actor,claim=False,*,restore_work=False):
     state,comments=live_comments(root)
     latest=latest_record(comments)
     validate_lineage(root,comments,state["active_packet"])
+    if actor=="OC" and claim:
+        blocked=relay_exhaustion(root,state["active_packet"],state,comments)
+        if blocked is not None:
+            return blocked
     if actor=="OC" and latest and latest["dst"]=="OC" and latest["id"]==state["active_packet"] and latest["base"]!=head(root):
         from .publication import recover
         observed=recover(root,latest["id"],latest)
@@ -163,8 +213,6 @@ def live(root,actor,claim=False,*,restore_work=False):
     if claim and result["status"]=="PENDING":
         need(actor=="OC","only OC claims implementation")
         task=result["message"]
-        from .proof import restore_correction_budget
-        restore_correction_budget(root,task["id"],comments)
         if profile(root)["schema"]==2:
             from .publication import recover
             observed=recover(root,task["id"],task,include_step=False)
@@ -230,7 +278,7 @@ def header(task,kind,head_sha=None):
     return line
 
 
-def post(root,pid,kind,body,*,observed=None,checked=None):
+def post(root,pid,kind,body,*,observed=None,checked=None,expected_task=None):
     """Reply once to the current task. Actual result evidence is checked first."""
     from . import publication, ci, proof
     p=profile(root)
@@ -238,6 +286,10 @@ def post(root,pid,kind,body,*,observed=None,checked=None):
     need(state.get("active_packet")==pid,"packet not active")
     task=latest_record(comments)
     need(task and task["id"]==pid,"live packet mismatch")
+    if expected_task is not None:
+        need(task["comment_id"]==expected_task["comment_id"] or
+             (task["src"]=="OC" and task["kind"]==kind and task["re"]==expected_task["i"]
+              and task["base"]==expected_task["base"]),"dispatch changed before reply; reconcile")
     if task["src"]=="OC" and task["kind"]==kind:
         return {"status":"ALREADY_POSTED","comment_id":task["comment_id"],"sequence":task["i"]}
     need(state.get("status")=="ACTIVE","packet is not executable")
