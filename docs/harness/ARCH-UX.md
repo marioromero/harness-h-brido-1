@@ -34,9 +34,10 @@ ARCH selects controls according to data growth, cardinality, frequency and error
 | Select one entity from a potentially large or growing catalog | Predictive single autocomplete (integrated search + selection; async-ready adapter contract, never a raw unbounded `<select>` or redundant search + select + duplicate list) |
 | Select multiple entities from a growing catalog | Predictive multi-autocomplete with removable selected items/chips |
 | Choose among a few small, stable, known options | Standard select, radio group or segmented control suited to space and comparison need |
-| Compare mutually exclusive choices simultaneously (manageable set) | Radio buttons or segmented control |
-| Toggle a clear binary on/off feature or state | Switch (never use a switch for two independent categories requiring an explicit choice) |
+| Compare mutually exclusive choices simultaneously (manageable set) | Prefer a segmented control for two or a few short parallel choices when it improves clarity/density; radio group for longer labels, explanatory choices or wrapping/accessibility needs |
+| Toggle a clear binary on/off feature or state | Prefer switch; use stable label, explicit accessible on/off state; never use switch to imply an unmade decision |
 | Select independent options or confirm an explicit statement | Checkbox |
+| Explicit accept/reject decision with a distinct unanswered state (e.g. consent) | Compact segmented choice, initially neither selected; persisted result changes only on explicit confirmation. Do not represent unanswered as off/rejected or preselect acceptance. Use radio groups if the kit cannot provide equivalent accessible neutral-state selection or labels need more space. |
 | Run a derived contextual task without cluttering the main view | Modal (sized proportionally to content; never cram a complex form into a narrow default modal), popover or contextual menu by complexity |
 | Navigate independent information categories of one entity | Entity information tabs (see category tabs policy; scoped on-demand panels) |
 | Inspect secondary details or advanced metadata | Collapsible disclosure section (never hide information essential for a safe primary decision) |
