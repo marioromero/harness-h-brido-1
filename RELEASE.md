@@ -1,4 +1,6 @@
-# Harness Híbrido 2.5.2
+# Harness Híbrido 2.5.3
+
+- 2.5.3: ARCH diseña por tareas reales, distingue destinos de vistas alternativas, delimita colección/detalle y propiedad de información, exige lenguaje del rubro, estados y conteos reales, retroalimentación y sincronización entre vistas, y revisión visual de tareas completas. No cambia contratos ejecutables, fases, alcance funcional ni recibos históricos.
 
 - 2.5.2: ARCH define pestañas por categorías independientes de una entidad, carga diferida y equivalencia visual y funcional entre módulos; OC implementa solo las decisiones aprobadas. No cambia flujos, datos ni paquetes históricos.
 
