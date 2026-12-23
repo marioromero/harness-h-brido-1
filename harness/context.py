@@ -68,7 +68,7 @@ def route(root, actor="ARCH", since=None, retained=()):
             refs=architecture_refs(root,q)
             ui_scope(p,q,refs)
             if actor=="OC" and p["schema"]==2 and q.get("risk_floor",3)<2 and not q.get("risks"):
-                return dict(result,read_now=always+refs,live_handoff="Check directed HH1 once per batch",head=head(root))
+                return dict(result,read_now=always+refs,live_handoff="Check live directed HH1 once per batch; state next_actor is a checkpoint only",head=head(root))
             result["requirements"]=q.get("requirements",[])
             docs.extend(refs)
             result["group"]=q.get("group_id",pid)
@@ -80,7 +80,7 @@ def route(root, actor="ARCH", since=None, retained=()):
                 result["components"]=q.get("components",[])
                 result["design_changes"]=q.get("design_changes",[])
                 result["new_components"]=q.get("new_components",[])
-        result["live_handoff"]="Check live HH1 issue and latest directed message before any execution."
+        result["live_handoff"]="ACTIVE: next_actor is a committed checkpoint only. Read the complete current HH1 chain; a matching newer RESULT/BLOCK routes ARCH regardless of checkpoint. If lookup fails report the error, not waiting."
     docs=list(dict.fromkeys(docs))
     changed=set(docs)
     try:

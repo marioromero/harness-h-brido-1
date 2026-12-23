@@ -22,4 +22,4 @@ Permitted functional headings/labels/actionable errors/disclosures, omitted redu
 Approved `.harness/design.json` master kit, token sources and index of conceptual view specifications under `docs/project/architecture/views/<view-id>.md` (linked via `packet.architecture_refs` for view-defining or layout-changing packets).
 
 ## Candidate visual evidence, ARCH UX review and owner acceptance strategy
-Three-level acceptance separation: technical/CI gates, ARCH Level-2 UX design review (including candidate-bound visual capture scenarios across viewports, themes and states) and Owner Level-3 interactive acceptance on the configured permanent preview URL.
+Three-level acceptance separation: technical/CI gates, ARCH Level-2 UX design review (against approved source/design, targeted rendered checks only as needed; no routine screenshots or image bytes in logs) and Owner Level-3 interactive acceptance on the configured permanent preview URL.
