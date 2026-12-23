@@ -2,7 +2,7 @@
 
 For an explicit read-only local trial directed by ARCH with ID and full dispatch SHA, use context --trial ID DISPATCH_SHA --excerpt PATH LITERAL before normal startup. On mismatch report the specific blocker. Stay on the directed checkout without sync, claim, edits or publication. A plain OK or a packet on disk cannot select this path.
 
-Resolve the real project and chosen Python launcher once. Clean session: sync, inspect status if unknown, then handoff --claim for ACTIVE. A new claim checks the committed contract and returns work. Before READY, OK runs the pending approved setup (SETUP.md, hh-setup) or missing diagnosis only. No live task means no product writes. For dirty or local-ahead work recover ID before sync. Preserve owner changes.
+Resolve the real project and chosen Python launcher once. Clean session: sync, inspect status if unknown, then handoff --claim for ACTIVE. A new claim checks the committed contract and returns work. Before READY, OK runs the pending approved setup (SETUP.md, hh-setup) or missing diagnosis only. No live task means no product writes. If the latest valid HH1 is already OC→ARCH, report its sequence and comment/PR, not a local resume or second delivery. For dirty or local-ahead work recover ID before sync. Preserve owner changes.
 
 | Risk | Work inside one authorized packet |
 | --- | --- |
@@ -25,7 +25,7 @@ If claim or recover returns PUBLISHED, deliver that exact candidate. A clean che
 
 For inline findings pipe a short sanitized summary to `python -m harness deliver ID --body-file -`. If CI is pending, a retry in the same checkout reuses the supplied summary only for the same task comment, base and head. After a change of checkout or candidate, recheck findings and supply the current summary again. In BACKEND include the case and effect per [QUALITY.md](QUALITY.md).
 
-Include new FRONTEND findings for a later backend group in the existing RESULT using [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md). In BACKEND, read the relevant group notes when they are listed in the packet's architecture_refs. For view-defining or materially reorganized UI packets, capture and summarize candidate-bound visual evidence (exact SHA, scenarios, role/profile, desktop/mobile viewports, affected themes and expanded/error states) as specified in [FRONTEND-EXECUTION.md](FRONTEND-EXECUTION.md) and the referenced view spec.
+Include new FRONTEND findings for a later backend group in the existing RESULT using [BACKEND-HANDOFF.md](BACKEND-HANDOFF.md). In BACKEND, read the relevant group notes when they are listed in the packet's architecture_refs. For UI packets default to compact test/behavior evidence; no routine captures or image bytes in logs. Only collect named candidate-bound visual states if ARCH explicitly requests a material question under FRONTEND-EXECUTION.md.
 
 After editing, inspect the scoped diff and run the smallest check that proves the changed behavior for the risk level. If a check fails, retain its failing case, diagnose from bounded output, and rerun that check once the relevant input changes. Carry forward valid evidence for unchanged inputs under the existing reuse policy. Complete any wider gates required by the contract.
 

@@ -88,9 +88,14 @@ def validate_lineage(root,comments,pid):
 def pending(comments,actor,active,base,last=None):
     prev=latest_record(comments)
     if not prev:
+        need(last is None,"live HH1 chain missing committed checkpoint; reconcile lookup")
         return {"status":"NO_PENDING_HANDOFF"}
+    if last is not None:
+        need(int(prev["i"])>=int(last),"live HH1 chain older than committed checkpoint; reconcile lookup")
     if prev["dst"]!=actor or prev["i"]==last:
         return {"status":"NO_PENDING_HANDOFF","next_actor":prev["dst"],"latest":prev["i"]}
+    if actor=="ARCH" and prev["kind"] in ("RESULT","BLOCK"):
+        need(prev["id"]==active,"live reply mismatches active packet; reconcile lookup")
     if actor=="OC":
         need(prev["kind"] in ("TASK","CORRECTION"),"latest message is not implementation authorization")
         need(prev["id"]==active and prev["base"]==base,"stale or mismatched task; do not execute")
