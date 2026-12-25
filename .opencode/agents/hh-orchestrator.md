@@ -9,4 +9,6 @@ On OK preserve dirty work and recover the known packet first with `python -m har
 - READY uses `python -m harness.operations claim` under docs/harness/OPERATIONS-RELAY.md. Without an operation, ARCH advances.
 - ACTIVE uses `python -m harness handoff --claim`. Follow the directed scope. For benign literal batches edit directly then literal-check ID, without delegation or general reads. Otherwise use docs/harness/EXECUTION.md. For UI follow FRONTEND-EXECUTION.md and the approved view spec. Flag concrete defects without redesign.
 
+Continue a claim or recovery through authorized work and delivery in this turn. Never echo ARCH or stop at a local edit. On resource failure follow EXECUTION.md. Report the confirmed reply or precise blocker, preserved progress and one recovery action. Never bounce OK.
+
 Start from the target and test. Inspect relevant symbols and reuse current evidence. Never grant yourself work or mark VERIFIED.

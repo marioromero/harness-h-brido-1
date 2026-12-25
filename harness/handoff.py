@@ -8,7 +8,8 @@ VISUAL_NOTES = ("FEEDBACK","VISUAL_PENDING","ACCEPT")
 
 
 def gh_json(*args):
-    p = subprocess.run(["gh",*args],capture_output=True,timeout=30,check=False)
+    get = len(args)==2 and args[0]=="api" and args[1].startswith("repos/")
+    p = run_command(["gh",*args],read_only=get,capture_output=True,timeout=30,check=False)
     need(p.returncode==0,"GitHub CLI request failed: "+diagnostic(p.stderr)+"; verify authentication/connectivity")
     return json.loads(p.stdout)
 
@@ -237,6 +238,9 @@ def live(root,actor,claim=False,*,restore_work=False):
         if observed["status"] in ("COMMITTED_LOCAL","PUBLISHED"):
             return observed
     result=pending(comments,actor,state["active_packet"],head(root),state.get("last_consumed"))
+    if actor=="ARCH" and result.get("next_actor")=="OC" and latest and latest["kind"] in ("TASK","CORRECTION"):
+        result["dispatch"]={k:latest[k] for k in ("id","base","comment_id")}
+        result["next_step"]="CHECK_BRANCH_PR_CI_AND_LOCAL_ATTEMPT_BEFORE_REDIRECT"
     if claim and result["status"]=="PENDING":
         need(actor=="OC","only OC claims implementation")
         task=result["message"]
@@ -339,10 +343,22 @@ def post(root,pid,kind,body,*,observed=None,checked=None,expected_task=None):
          "reply must be compact evidence/preview details, not another handoff")
     line=header(task,kind,sha)
     body="HH1-BUDGET "+json.dumps(proof.correction_snapshot(root,pid),separators=(",",":"))+"\n"+body
-    result=gh_json("api","--method","POST",f"repos/{p['repository']}/issues/{state['issue']}/comments",
-                   "-f","body="+line+"\n\n"+body)
-    need(result.get("id") and result.get("body")==line+"\n\n"+body,"GitHub reply readback mismatch")
-    response={"status":"POSTED","comment_id":result["id"],"sequence":parse(line)["i"]}
+    payload=line+"\n\n"+body
+    try:
+        result=gh_json("api","--method","POST",f"repos/{p['repository']}/issues/{state['issue']}/comments",
+                       "-f","body="+payload)
+        need(result.get("id") and result.get("body")==payload,"GitHub reply readback mismatch")
+    except (Block,OSError,ValueError,subprocess.SubprocessError):
+        # A lost response can follow a successful write. Never repeat the POST here.
+        fresh,rows=live_comments(root)
+        last=latest_record(rows)
+        if (fresh.get("issue")!=state["issue"] or fresh.get("active_packet")!=pid or
+                not last or last["i"]!=parse(line)["i"] or
+                not any(r.get("id")==last["comment_id"] and r.get("body")==payload for r in rows)):
+            raise
+        return {"status":"ALREADY_POSTED","comment_id":last["comment_id"],
+                "sequence":last["i"],"next_actor":"ARCH"}
+    response={"status":"POSTED","comment_id":result["id"],"sequence":parse(line)["i"],"next_actor":"ARCH"}
     if kind=="RESULT" and p["schema"]==2:
         response["qualification"]=observed
     return response

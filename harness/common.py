@@ -81,8 +81,35 @@ def supported_opencode(root):
     return versions
 
 
+class ResourceLimit(Block):
+    """A local process limit cannot establish product failure or remote state."""
+
+
+def run_command(command, *, read_only=False, **kwargs):
+    import errno
+    import time
+
+    for delay in (1, 3, None):
+        try:
+            proc = subprocess.run(command, **kwargs)
+        except OSError as exc:
+            if exc.errno != errno.EAGAIN:
+                raise
+        else:
+            if not proc.returncode or not re.search(
+                rb"\bEAGAIN\b|pthread_create|resource temporarily unavailable|failed to create new OS thread",
+                proc.stderr or b"", re.I
+            ):
+                return proc
+        if not read_only or delay is None:
+            raise ResourceLimit("RESOURCE_LIMIT: preserve work, check live relay and remote effects, then recover before resuming")
+        time.sleep(delay)
+
+
 def git(root: Path, *args, timeout=30):
-    p = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=timeout)
+    safe = args[0] in {"rev-parse","status","ls-remote","ls-files","cat-file","merge-base","rev-list"}
+    p = run_command(["git", "-C", str(root), *args], read_only=safe,
+                    capture_output=True, timeout=timeout)
     need(p.returncode == 0, "Git command failed: " + args[0] + (" — " + diagnostic(p.stderr) if p.stderr else ""))
     return p.stdout
 
@@ -92,7 +119,7 @@ def development_root(root):
     """Honor the local checkout binding shared by linked worktrees."""
     if root is None or not (root / ".git").exists():
         return  # origin validation remains mandatory for repository writes
-    result=subprocess.run(["git","-C",str(root),"config","--local","--get-all","harness.devRoot"],
+    result=run_command(["git","-C",str(root),"config","--local","--get-all","harness.devRoot"],read_only=True,
                           capture_output=True,timeout=15)
     if result.returncode==1 and not result.stdout:
         return  # pre-existing installations without a binding

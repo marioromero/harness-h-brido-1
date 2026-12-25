@@ -12,6 +12,16 @@ Sequence increments, re points to preceding accepted header. Invalid/out-of-orde
 
 During ACTIVE, state.next_actor is the committed checkpoint, not live routing. Read all pages of the active issue, validate the HH1 chain (ignore ordinary comments, malformed and duplicate headers), and compare the last accepted sequence with state.last_consumed. A newer matching OC→ARCH RESULT/BLOCK makes ARCH the next actor even if state still says OC. Process it in the same OK; never ask OC to repeat a valid reply. If live lookup is unavailable, incomplete or older than the checkpoint, report the exact lookup/reconciliation error, not 'waiting for OC'.
 
+## Unchanged handoff
+
+Compare issue, packet, accepted sequence, base, candidate head and CI attempt/status with the last direction. Use available conversation and existing records. On a reported attempt with unchanged handoff, inspect branch, PR, jobs and comments before redirecting. A claim is local. Missing remote progress cannot prove inactivity. Use a supplied error or recovery output first. If necessary ask once for only the missing local observation. Never ask the owner to relay identical OKs or add progress comments.
+
+- New reply or operation result → ARCH processes it now, including a BLOCK.
+- Candidate running → wait within the available budget. If still pending, name the run, event and actor to resume. Reuse the candidate and successful checks.
+- Finished candidate without reply → OC recovers and completes delivery for that head, or addresses an actual failure. No duplicate dispatch.
+- No candidate after an attempt → diagnose local recovery, authorization or infrastructure. A confirmed local edit can survive on the default branch. Preserve it. If the shell is unavailable give a concrete independent recovery step.
+- READY → use the operations relay and existing review checkpoint. No synthetic task or owner approval.
+
 | Event | Atomic ARCH changes / next action |
 | --- | --- |
 | Onboarding ready | state READY, first actionable next_group, exact approved full baseline CI; active_packet/issue null. |
