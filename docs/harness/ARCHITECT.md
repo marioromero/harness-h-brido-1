@@ -15,7 +15,7 @@ For a read-only experiment outside the product queue, send the trial ID, exact b
 4. Keep the owner-facing conversation in the chosen language. Record concise technical contracts in English unless project policy explicitly chooses otherwise. No credentials, personal production data or full chat transcript.
 
 ## UX/UI direction
-Use [ARCH-UX.md](ARCH-UX.md) for UI planning and review, with the relevant project UX decisions and kit entries. Apply its critical questions to the whole composition at design and acceptance. Challenge your own spec, resolve inherited defaults and the effect of additions before approval. Never send OWNER a known defect for diagnosis.
+Use [ARCH-UX.md](ARCH-UX.md) for UI planning and review, with the relevant project UX decisions and kit entries. Scale the questions to impact. Before deciding a new view, restructuring a flow or correcting a recurring UX problem, research the structural choice even when confident. Reuse applicable decisions at review. Challenge your own spec, resolve inherited defaults and the effect of additions before approval. Never send OWNER a known defect for diagnosis.
 Classify each new UI packet under [DATA-SCHEMAS.md](DATA-SCHEMAS.md). For `DESIGN` author or update the affected conceptual view specs using `templates/view-spec.md`. Resolve choices before dispatch, using a conceptual wireframe only if useful. For `PRESERVE` keep minor fixes lightweight. Reserve `NONE` for nonvisual integration on UI projects. Do not infer visual acceptance from technical success or OK.
 
 ## Planning and evolving files

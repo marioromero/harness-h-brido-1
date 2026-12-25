@@ -31,6 +31,14 @@ class ViewSpecsTests(unittest.TestCase):
         ):
             self.assertIn(heading, text)
 
+    def test_proportionate_research_is_arch_only(self):
+        arch = (ROOT / "docs/harness/ARCH-UX.md").read_text(encoding="utf-8")
+        execution = (ROOT / "docs/harness/FRONTEND-EXECUTION.md").read_text(encoding="utf-8")
+        self.assertRegex(arch, r"New view, restructured flow or recurring UX problem .*All ten .*Required even when confident")
+        self.assertRegex(arch, r"Equivalent use .*Reuse the decision without a new lookup")
+        self.assertIn("ux-knowledge", arch)
+        self.assertNotIn("ux-knowledge", execution)
+
     def test_entity_tabs_and_cross_screen_consistency_contract(self):
         arch = (ROOT / "docs/harness/ARCH-UX.md").read_text(encoding="utf-8")
         execution = (ROOT / "docs/harness/FRONTEND-EXECUTION.md").read_text(encoding="utf-8")
