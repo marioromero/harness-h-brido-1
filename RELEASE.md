@@ -1,4 +1,8 @@
-# Harness Híbrido 2.6.0
+# Harness Híbrido 2.6.1
+
+ARCH ajusta la revisión al impacto del cambio. Antes de decidir una vista nueva, reorganizar un flujo o corregir un problema recurrente, contrasta las alternativas con fuentes externas. Para cambios menores aplica las preguntas pertinentes y reutiliza decisiones aprobadas en contextos equivalentes. Se conservan los controles de aceptación y el alcance de OC.
+
+## Versión 2.6.0
 
 ARCH cuestiona la composición completa al diseñar y revisar. [ARCH-UX.md](docs/harness/ARCH-UX.md) concentra las diez preguntas y la elección entre contenido visible, secciones, operaciones bajo demanda y pestañas. La [plantilla de vista](templates/view-spec.md) registra solo decisiones. OC informa defectos incluso cuando la implementación coincide con la especificación.
 

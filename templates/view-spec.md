@@ -1,7 +1,7 @@
 # View specification - <View Title>
 Status: DRAFT
 
-<!-- ARCH uses ARCH-UX.md before approval. Keep only resolved, relevant decisions in product language. No source code, extra questionnaire or duplicate of shared rules. Link unchanged decisions. -->
+<!-- ARCH uses ARCH-UX.md before approval. Keep only resolved, relevant decisions in product language. No source code, extra questionnaire or duplicate of shared rules. Link unchanged decisions. Cite shared research once in frontend architecture and keep only local rationale and relevant sources here. -->
 
 ## 1. Purpose, actors and entry context
 Task and observable outcome, permitted roles, entry and return, known context. Identify the canonical home for related work and relevant exclusions.

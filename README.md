@@ -1,4 +1,4 @@
-# Harness Híbrido 2.6.0
+# Harness Híbrido 2.6.1
 
 Adjunta el ZIP al chat arquitecto y escribe **OK**. [Inicio](START-HERE.md) explica cómo partir incluso sin repositorio. No inicialices el maestro como aplicación.
 

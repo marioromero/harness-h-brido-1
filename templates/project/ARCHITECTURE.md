@@ -11,6 +11,7 @@ Explain N/A when a concern does not apply. -->
 Approved languages, frameworks, exact versions, packages/lockfiles, local and CI environment, dependency policy, actual run/build/test commands.
 
 ## Architecture and responsibilities
+For shared UI patterns, keep the approved behavior, rationale, scope of reuse and relevant source link here or in the existing frontend rules. Link this decision from equivalent views.
 Chosen architectural pattern and rationale; concrete module/folder boundaries, responsibility of each layer, allowed dependency directions, extension points and rules for shared code. Specify where new features belong and how modules communicate; avoid unnecessary abstractions.
 
 ## Code and implementation conventions
