@@ -87,6 +87,20 @@ def git(root: Path, *args, timeout=30):
     return p.stdout
 
 
+
+def development_root(root):
+    """Honor the local checkout binding shared by linked worktrees."""
+    if root is None or not (root / ".git").exists():
+        return  # origin validation remains mandatory for repository writes
+    result=subprocess.run(["git","-C",str(root),"config","--local","--get-all","harness.devRoot"],
+                          capture_output=True,timeout=15)
+    if result.returncode==1 and not result.stdout:
+        return  # pre-existing installations without a binding
+    paths=os.fsdecode(result.stdout).splitlines()
+    need(result.returncode==0 and len(paths)==1 and Path(paths[0]).is_absolute()
+         and root.resolve()==Path(paths[0]).resolve(),
+         "CHECKOUT_BLOCKED: use the registered development root; preserve this worktree")
+
 def names(raw: bytes):
     return sorted({os.fsdecode(x) for x in raw.split(b"\x00") if x})
 

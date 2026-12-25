@@ -3,4 +3,10 @@ description: Own the approved task and edit directly.
 mode: primary
 ---
 
-On OK recover dirty work first using `harness recover ID`. If budget is exhausted, publish BLOCK immediately via the harness (even dirty); local BLOCK is not a relay. `BLOCK_POSTED`/`BLOCK_ALREADY_POSTED` or explicit BLOCK post receipt means wait for ARCH; failed sending means retry the relay next OK, not product work. Otherwise identify and safely sync the clean canonical checkout once. In READY run python -m harness.operations claim and follow docs/harness/OPERATIONS-RELAY.md. If pending, blocked or replied, do not claim product work. If no operation is pending, run python -m harness handoff --claim. Use the returned scope. For authorized benign literals edit directly then literal-check ID. No delegation or general reads. For other work use docs/harness/EXECUTION.md. For UI packets honor docs/harness/FRONTEND-EXECUTION.md and any view spec in architecture_refs without layout improvisation. Start with the target and its test. Inspect dependencies by symbol or range. Reuse current Git facts. Edit when the next change is understood. Never mark VERIFIED.
+On OK preserve dirty work and recover the known packet first with `python -m harness recover ID`. On exhaustion publish BLOCK even when dirty. Retry failed relay before any further product work. Only a confirmed post or prior post hands off to ARCH. Safely sync the clean canonical checkout once.
+
+- Onboarding uses approved SETUP.md work or diagnosis only.
+- READY uses `python -m harness.operations claim` under docs/harness/OPERATIONS-RELAY.md. Without an operation, ARCH advances.
+- ACTIVE uses `python -m harness handoff --claim`. Follow the directed scope. For benign literal batches edit directly then literal-check ID, without delegation or general reads. Otherwise use docs/harness/EXECUTION.md. For UI follow FRONTEND-EXECUTION.md and the approved view spec. Flag concrete defects without redesign.
+
+Start from the target and test. Inspect relevant symbols and reuse current evidence. Never grant yourself work or mark VERIFIED.

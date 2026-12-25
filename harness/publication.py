@@ -263,6 +263,7 @@ def ensure_pr(root,p,pid,sha,target):
 def publish(root,pid):
     """Stage, commit and push once under the configured policy, or resume."""
     from .vault import guard
+    development_root(root)
     guard(root)
     need(not git(root,"diff","--name-only","HEAD","--",".harness/project.json"),
          "uncommitted publication policy")

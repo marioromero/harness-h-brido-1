@@ -1,25 +1,13 @@
 # User experience
 Status: DRAFT
 
-<!-- ARCH fills with project-specific UX/UI rules during onboarding.
-Keep shared product rules here; author per-view conceptual blueprints
-without source code under docs/project/architecture/views/<view-id>.md
-from templates/view-spec.md when defining or reorganizing views. -->
+<!-- ARCH records project decisions and justified exceptions only. For a headless project record why UI is inapplicable. -->
 
-## Applicable UI, devices, themes and accessibility
-Target roles, viewports (desktop/mobile), interaction density, keyboard/focus rules, contrast and light/dark theme parity.
+## People, tasks and access
+Roles, devices, accessibility needs, themes, language, shared context and cross-view behavior. Reference the authoritative requirements and permissions.
 
-## Process-based workflows, component selection policy and progressive disclosure
-Real-world task hierarchy, antecedent dependencies, project-adapted component selection rules (predictive autocompletes for growing catalogs, small-set controls, switches vs. categorical choices, proportional modals/popovers, collapsible details) and progressive disclosure of rare or role-restricted operations.
+## Shared patterns and exceptions
+Identify approved component IDs in .harness/design.json, variants, terminology, focus, feedback, recovery and draft behavior for recurring needs. Define any project-specific constraints on visibility or loading. Gallery defaults are examples. Resolve their suitability in context using `docs/harness/ARCH-UX.md`.
 
-## Entity navigation and product-wide consistency
-Record the canonical shared patterns and relevant exceptions. Apply `docs/harness/ARCH-UX.md` to independent entity categories, deferred panel loading and equivalent appearance/behavior across modules; resolve exact design in per-view specs.
-
-## Microcopy economy and work-preservation rules
-Permitted functional headings/labels/actionable errors/disclosures, omitted redundant copy, section-local Save/Cancel placement, unsaved-changes warnings and draft preservation across validation or conflict errors.
-
-## Master kit reference and conceptual per-view specs
-Approved `.harness/design.json` master kit, token sources and index of conceptual view specifications under `docs/project/architecture/views/<view-id>.md` (linked via `packet.architecture_refs` for view-defining or layout-changing packets).
-
-## Candidate visual evidence, ARCH UX review and owner acceptance strategy
-Three-level acceptance separation: technical/CI gates, ARCH Level-2 UX design review (against approved source/design, targeted rendered checks only as needed; no routine screenshots or image bytes in logs) and Owner Level-3 interactive acceptance on the configured permanent preview URL.
+## Individual views and acceptance
+When a view needs design, use the [view template](../../templates/view-spec.md) under docs/project/architecture/views/ and link from packet.architecture_refs. Keep exact composition and deviations there. Reference project-specific preview settings in OPERATIONS.md and the existing acceptance contract in `docs/harness/HANDOFF.md`.

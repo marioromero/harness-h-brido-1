@@ -1,4 +1,12 @@
-# Harness Híbrido 2.5.3
+# Harness Híbrido 2.6.0
+
+ARCH cuestiona la composición completa al diseñar y revisar. [ARCH-UX.md](docs/harness/ARCH-UX.md) concentra las diez preguntas y la elección entre contenido visible, secciones, operaciones bajo demanda y pestañas. La [plantilla de vista](templates/view-spec.md) registra solo decisiones. OC informa defectos incluso cuando la implementación coincide con la especificación.
+
+El perfil 2 conserva las fases y los tres niveles de aceptación. Los nuevos recibos visuales registran el dictamen de ARCH en `arch_ux` y la decisión del propietario en `owner_acceptance` para el mismo candidato. La vista previa puede quedar como última acción pendiente sin habilitar desarrollo. Se corrigen la ruta de lectura por alcance, la vinculación de mensajes visuales y la identificación de intentos de CI. Consulta [contratos](docs/harness/DATA-SCHEMAS.md) y [transiciones](docs/harness/HANDOFF.md).
+
+Para aplicar la versión entre despachos, sigue la [actualización no destructiva](docs/harness/BOOTSTRAP.md#updating-an-existing-project). Conserva las pruebas, las decisiones y los recibos históricos. No inicialices de nuevo un proyecto existente. Las notas anteriores describen sus respectivas versiones.
+
+## Historial de 2.5
 
 - 2.5.3: ARCH diseña por tareas reales, distingue destinos de vistas alternativas, delimita colección/detalle y propiedad de información, exige lenguaje del rubro, estados y conteos reales, retroalimentación y sincronización entre vistas, y revisión visual de tareas completas. No cambia contratos ejecutables, fases, alcance funcional ni recibos históricos.
 
@@ -20,8 +28,6 @@ Base revisada `c21bf4fd068e59a7279625e604988eabc91a6985`. El archivo original se
 ## Diagnóstico
 
 La versión 1.2 obligaba a delegar la edición y a obtener verificación local y revisión antes de publicar incluso un candidato aislado. Sus optimizaciones aprovechaban algunos resultados anteriores, pero una modificación legítima cambiaba la huella. Un paquete nuevo podía disparar coordinación y pruebas antes de conocer el resultado de CI. Acortar instrucciones sin cambiar permisos, publicación y verificación habría mantenido ese costo.
-
-La decisión D-060 del proyecto de referencia describe un piloto local autorizado. C08 incluyó trabajo anterior en 15 archivos. Sus 6,609 s de edición y 224,688 s de controles ilustran etapas distintas. No constituyen una comparación controlada con esta entrega. No se atribuyen resultados al piloto.
 
 ## Cambios y decisiones
 
@@ -51,7 +57,7 @@ Texto en UTF-8 medido en los archivos. AGENTS.md pasa de 2.517 a 509 bytes. Suma
 
 Una sesión nueva sincroniza y reclama una vez. Se puede entregar el lote con una sola invocación adicional de deliver. No se cuentan como una llamada única las operaciones internas de Git y GitHub. Aún existen apertura de paquete, autorización y espera de CI por candidato. El validador recorre los registros de grupos para comprobar integridad. Su costo local puede crecer con el plan aunque esos registros no entren en el contexto del modelo. La plantilla incluye más código de validación y pruebas.
 
-## Evidencia reproducible
+## Evidencia histórica de 2.0.0
 
 En Linux con Python 3.12.16, Git 2.56.1 y Node 24.24.0 se ejecutaron los siguientes controles en repositorios desechables.
 
@@ -74,7 +80,7 @@ El reloj mide código Python en proceso y Git local en un archivo diminuto. Excl
 | H–I | Archivos y Git reales, captura oculta simulada, interrupción, bloqueo, exposición forzada al índice, permisos y separación, tablas externas, modelos y fallback. | Sin conexión MCP, credenciales, compras ni cambio real de proveedor. |
 | J | Grupos verificados, aceptación exacta, rechazo, PMV, total y denominador revisado. | El propietario debe aprobar alcance y escenarios reales. |
 
-## Evaluación en el entorno del propietario
+## Evaluación opcional de 2.0.0
 
 Comparar OpenCode convencional, 1.2 y 2.0 con copias independientes del mismo archivo benigno, mismo modelo, versión, herramientas, texto y estado de sesión. Alternar orden, separar frío y preparado y repetir. Observar desde la recepción hasta primera edición y diferencia comprobada. En otra serie medir coordinación, controles, revisión, PR, CI, integración y aceptación. Registrar las omisiones. Si un flujo termina localmente solo comparar esa parte.
 
@@ -88,6 +94,6 @@ Opcionalmente iniciar `python -m harness audit warm` o `audit cold` y marcar fir
 4. Mantener el perfil 1 y su versión operativa mientras se prepara el cambio. Para activar el perfil 2, completar ADAPTERS.md, revalidar la instalación, los actores, las pruebas por fase y las reglas de integración. Las evidencias 1.2 permanecen históricas. Si no puede reconstruirse un recibo 2 auténtico, revalidar la unidad y obtener las aceptaciones necesarias antes de contarla. No traducir mecánicamente aprobaciones. Conservar el vínculo con el registro original.
 5. Comparar progreso, barreras de fase y pruebas antes y después. Probar una entrega sintética sin despliegue. Verificar el alcance de la migración y ejecutar la CI completa. Ante diferencias sin resolver mantener la versión anterior. No hay migración automática ni se intervino una aplicación real.
 
-## Riesgos pendientes por proyecto
+## Límites operativos
 
-Los límites del servidor y la autoridad de integración debe estar acreditada. El código no configura protecciones de rama, no confirma el saldo de Actions ni fusiona por su cuenta. Las referencias de aprobación y de MCP requieren comprobar el hecho externo. La recomendación de modelo no efectúa gasto ni cambia la sesión. El archivo de credenciales es texto plano con permisos restringidos. Para código no confiable se requiere aislamiento fuera del proceso. El control de tablas es una precondición del adaptador y necesita permisos efectivos del servidor. No habilita operaciones productivas. Las fuentes, permisos y pruebas específicas de cada stack deben validarse en onboarding.
+El proyecto debe acreditar los límites del servidor y la autoridad de integración. El código no configura protecciones de rama, no confirma el saldo de Actions ni fusiona por su cuenta. Las referencias de aprobación y de MCP requieren comprobar el hecho externo. La recomendación de modelo no efectúa gasto ni cambia la sesión. El archivo de credenciales es texto plano con permisos restringidos. Para código no confiable se requiere aislamiento fuera del proceso. El control de tablas es una precondición del adaptador y necesita permisos efectivos del servidor. No habilita operaciones productivas. Las fuentes, permisos y pruebas específicas de cada stack deben validarse en onboarding.

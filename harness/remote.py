@@ -182,4 +182,4 @@ def integration(root,pid,pr,base,sha):
                 qa=proof["qa"],review_ref=proof["review_ref"],risk=proof["risk"],ci="SUCCESS",
                 gates="REMOTE",verify_ref=f"https://github.com/{p['repository']}/pull/{pr}/checks",
                 ci_runs={w["workflow"]:dict(w,sha=sha) for w in checked["workflows"]},
-                integration_receipt=final,owner_acceptance=None)
+                integration_receipt=final,arch_ux=None,owner_acceptance=None)

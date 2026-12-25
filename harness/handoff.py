@@ -4,6 +4,8 @@ from __future__ import annotations
 import subprocess
 from .common import *
 
+VISUAL_NOTES = ("FEEDBACK","VISUAL_PENDING","ACCEPT")
+
 
 def gh_json(*args):
     p = subprocess.run(["gh",*args],capture_output=True,timeout=30,check=False)
@@ -23,7 +25,7 @@ def parse(body):
     need(re.fullmatch(r"\d{3,6}",fields.get("i","")) and
          fields.get("src") in ("ARCH","OC","OWNER") and fields.get("dst") in ("ARCH","OC","OWNER")
          and fields["src"]!=fields["dst"] and
-         fields.get("kind") in ("TASK","CORRECTION","RESULT","BLOCK","FEEDBACK","VISUAL_PENDING","ACCEPT","CLOSE")
+         fields.get("kind") in ("TASK","CORRECTION","RESULT","BLOCK",*VISUAL_NOTES,"CLOSE")
          and ID.fullmatch(fields.get("id","")) and SHA.fullmatch(fields.get("base",""))
          and fields.get("ref")==".harness/packets/"+fields["id"]+".json",
          "invalid HH1 identity or routing")
@@ -31,11 +33,15 @@ def parse(body):
         need((fields["src"],fields["dst"])==("ARCH","OC"),"invalid implementation routing")
     if fields["kind"]=="RESULT":
         need((fields["src"],fields["dst"])==("OC","ARCH") and SHA.fullmatch(fields.get("head","")),"invalid result routing")
+    if fields["kind"] in VISUAL_NOTES:
+        need(fields["dst"]=="ARCH" and (fields["kind"]!="ACCEPT" or fields["src"]=="OWNER"),
+             "visual feedback must route to ARCH; only OWNER can accept")
     return fields
 
 
 def accepted_records(comments):
     prev=None
+    reply=None
     for comment in comments:
         try:
             rec=parse(comment.get("body",""))
@@ -55,6 +61,13 @@ def accepted_records(comments):
                      "reply does not match pending task")
             elif rec["kind"] in ("RESULT","BLOCK"):
                 raise Block("reply has no pending task")
+            if rec["kind"] in VISUAL_NOTES:
+                need(reply and rec["id"]==reply["id"] and rec["base"]==reply["base"]
+                     and ("head" not in rec or rec["head"]==reply.get("head"))
+                     and (rec["kind"]=="FEEDBACK" or reply["kind"]=="RESULT"),
+                     "visual note does not match the current reply")
+            else:
+                reply=rec if rec["kind"] in ("RESULT","BLOCK") else None
             prev=rec
             yield rec,comment
         except Block as exc:
@@ -86,7 +99,10 @@ def validate_lineage(root,comments,pid):
 
 
 def pending(comments,actor,active,base,last=None):
-    prev=latest_record(comments)
+    prev=reply=None
+    for prev,_ in accepted_records(comments):
+        if prev["kind"] in ("RESULT","BLOCK"):
+            reply=prev
     if not prev:
         need(last is None,"live HH1 chain missing committed checkpoint; reconcile lookup")
         return {"status":"NO_PENDING_HANDOFF"}
@@ -94,7 +110,10 @@ def pending(comments,actor,active,base,last=None):
         need(int(prev["i"])>=int(last),"live HH1 chain older than committed checkpoint; reconcile lookup")
     if prev["dst"]!=actor or prev["i"]==last:
         return {"status":"NO_PENDING_HANDOFF","next_actor":prev["dst"],"latest":prev["i"]}
-    if actor=="ARCH" and prev["kind"] in ("RESULT","BLOCK"):
+    # Optional owner feedback cannot hide a still-unconsumed technical reply.
+    if actor=="ARCH" and prev["kind"] in VISUAL_NOTES and (last is None or int(reply["i"])>int(last)):
+        prev=reply
+    if actor=="ARCH" and prev["kind"] in ("RESULT","BLOCK",*VISUAL_NOTES):
         need(prev["id"]==active,"live reply mismatches active packet; reconcile lookup")
     if actor=="OC":
         need(prev["kind"] in ("TASK","CORRECTION"),"latest message is not implementation authorization")
@@ -121,7 +140,8 @@ def live_comments(root):
                         record=parse(item["body"])
                     except Block:
                         continue
-                    need(item["user"]["login"].lower() in {x.lower() for x in p["actors"][record["src"]]},
+                    login=(item.get("user") or {}).get("login")
+                    need(isinstance(login,str) and login.lower() in {x.lower() for x in p["actors"].get(record["src"],[])},
                          "unexpected HH1 author")
         comments.extend(batch)
         if len(batch)<100:
@@ -198,6 +218,8 @@ def recover_for_oc(root,pid):
 
 
 def live(root,actor,claim=False,*,restore_work=False):
+    if claim:
+        development_root(root)
     need(not restore_work or (claim and actor=="OC"),"--restore-work requires an OC claim")
     state=read(root,".harness/state.json")
     if state.get("status")!="ACTIVE":
@@ -248,7 +270,7 @@ def live(root,actor,claim=False,*,restore_work=False):
 
 def dispatch_header(pid,base,previous=None):
     need(ID.fullmatch(pid) and SHA.fullmatch(base),"invalid dispatch identity")
-    need(previous is None or (previous["dst"]=="ARCH" and previous["kind"] in ("RESULT","BLOCK","FEEDBACK","ACCEPT","VISUAL_PENDING")),
+    need(previous is None or (previous["dst"]=="ARCH" and previous["kind"] in ("RESULT","BLOCK",*VISUAL_NOTES)),
          "previous directed task must be resolved before dispatch")
     seq=str(int(previous["i"])+1).zfill(3) if previous else "001"
     re_id=previous["i"] if previous else "-"

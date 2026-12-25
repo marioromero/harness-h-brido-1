@@ -174,11 +174,30 @@ def file_check(root,g):
     return all(matches) if op=="contains" else not any(matches)
 
 
-def terminate_tree(proc):
+def windows_job(proc):
+    """Keep a handle to this gate's descendants even where taskkill cannot enumerate them."""
+    import ctypes as ct
+    from ctypes import wintypes as wt
+    kernel=ct.WinDLL("kernel32",use_last_error=True)
+    kernel.CreateJobObjectW.restype=wt.HANDLE
+    handle=getattr(proc,"_handle",None)
+    if handle is None:
+        return None
+    job=kernel.CreateJobObjectW(None,None)
+    if job:
+        job=wt.HANDLE(job)
+        if kernel.AssignProcessToJobObject(job,wt.HANDLE(handle)):
+            return kernel,job
+        kernel.CloseHandle(job)  # Parent policy may disallow nested jobs.
+    return None
+
+
+def terminate_tree(proc,job=None):
     if os.name=="nt":
-        subprocess.run(["taskkill","/PID",str(proc.pid),"/T","/F"],
-                       stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
-                       timeout=20,check=False)
+        if not job or not job[0].TerminateJobObject(job[1],124):
+            subprocess.run(["taskkill","/PID",str(proc.pid),"/T","/F"],
+                           stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                           timeout=20,check=False)
     else:
         try:
             os.killpg(proc.pid,signal.SIGKILL)
@@ -209,15 +228,19 @@ def run_command(root,g):
                                   start_new_session=os.name!="nt",
                                   creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name=="nt" else 0)
             timed_out=False
+            job=windows_job(proc) if os.name=="nt" else None
             try:
                 code=proc.wait(timeout=g["timeout_s"])
             except subprocess.TimeoutExpired:
                 timed_out=True
-                terminate_tree(proc)
+                terminate_tree(proc,job)
                 code=124
             except KeyboardInterrupt:
-                terminate_tree(proc)
+                terminate_tree(proc,job)
                 raise
+            finally:
+                if job:
+                    job[0].CloseHandle(job[1])
             tail=""
             if code:
                 parts=[]

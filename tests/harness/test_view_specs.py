@@ -53,6 +53,42 @@ class ViewSpecsTests(unittest.TestCase):
                         f"project-specific leak found in {path.relative_to(ROOT)}",
                     )
 
+    @mock.patch.object(ctx, "head", return_value="a"*40)
+    @mock.patch("harness.vault.prepare")
+    def test_routes_respect_platform_and_actual_scope(self, _vault, _head):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(ROOT / "templates", root / "templates")
+            p.init(root, name="Test", repository="example/fixture", branch="main",
+                   ui="none", database=False, opencode_major=2)
+            readiness = c.read(root, ".harness/readiness.json")
+            for key in ("repository","specification","architecture"):
+                readiness["checks"][key]=dict(status="PASS",actor="ARCH",observed_at="today",evidence=key)
+            c.write(root, ".harness/readiness.json", readiness)
+            hint = ctx.route(root)
+            self.assertEqual(hint["first_incomplete"],"design")
+            self.assertNotIn("docs/harness/DESIGN-TRIAGE.md",hint["read_now"])
+            profile = c.read(root, ".harness/project.json")
+            c.write(root, ".harness/project.json", dict(profile,ui="native"))
+            self.assertIn("docs/harness/DESIGN-TRIAGE.md",ctx.route(root)["read_now"])
+            c.write(root, ".harness/state.json", dict(status="ACTIVE",phase="INTEGRATION",active_packet="I-001"))
+            path=".harness/packets/I-001.json"
+            q=dict(id="I-001",stage="INTEGRATION",risk_floor=1,risks=[],ui_scope="NONE")
+            c.write(root,path,q)
+            for actor in ("ARCH","OC"):
+                route=ctx.route(root,actor)["read_now"]
+                self.assertTrue(set(route).isdisjoint({"docs/project/UX.md","docs/harness/ARCH-UX.md",
+                                                      "docs/harness/FRONTEND-EXECUTION.md"}))
+            with self.assertRaisesRegex(c.Block,"nonvisual integration"):
+                p.ui_scope(profile | {"ui":"native"},q,["docs/project/architecture/views/detail.md"])
+            c.write(root,path,dict(q,ui_scope="PRESERVE",components=["picker"]))
+            arch,oc = (ctx.route(root,actor) for actor in ("ARCH","OC"))
+            self.assertIn("docs/project/UX.md",arch["read_now"])
+            self.assertIn("docs/harness/ARCH-UX.md",arch["read_now"])
+            self.assertIn("docs/harness/FRONTEND-EXECUTION.md",oc["read_now"])
+            self.assertNotIn("docs/harness/ARCH-UX.md",oc["read_now"])
+            self.assertEqual(oc["components"],["picker"])
+
     def test_architecture_refs_validates_nested_view_specs_and_claim_routes_them(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch("harness.vault.prepare"):
             root = Path(tmp)

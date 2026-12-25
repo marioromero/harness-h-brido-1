@@ -104,6 +104,7 @@ def doctor(root):
 def sync(root,carry=False):
     p=profile(root)
     from .publication import origin_check, current_branch
+    development_root(root)
     origin_check(root,p)
     branch=current_branch(root)
     need(branch==p["branch"] or ((p["publication"]=="PR" or branch.startswith("hh/setup-")) and re.fullmatch(r"hh/[a-z0-9][a-z0-9-]{2,63}",branch)),
@@ -118,9 +119,18 @@ def sync(root,carry=False):
         merged=subprocess.run(["git","-C",str(root),"merge-base","--is-ancestor",before,remote],capture_output=True,timeout=30,check=False)
         if merged.returncode==0:
             need(not dirty,"SYNC_BLOCKED: merged topic has local changes")
-            git(root,"switch",p["branch"])
+            from .publication import ancestor
+            local=git(root,"rev-parse","--verify","refs/heads/"+p["branch"]).decode().strip()
+            need(ancestor(root,local,remote),"SYNC_BLOCKED: default branch ahead/diverged")
+            git(root,"switch","--no-guess","--no-overwrite-ignore",p["branch"])
             before=head(root)
         else:
+            if p["schema"]==2 and not branch.startswith("hh/setup-"):
+                state=json.loads(git(root,"show",remote+":.harness/state.json"))
+                pid=state.get("active_packet")
+                need(state.get("status")=="ACTIVE" and ID.fullmatch(pid or "")
+                     and branch=="hh/"+pid.lower(),
+                     "SYNC_BLOCKED: unmerged topic is not the active packet; preserve and reconcile with ARCH")
             # Corrections for an unmerged PR are committed by ARCH on its topic.
             git(root,"fetch","--no-tags","origin","refs/heads/"+branch,timeout=120)
             remote=git(root,"rev-parse","FETCH_HEAD").decode().strip()
@@ -134,7 +144,7 @@ def sync(root,carry=False):
             carry_forward(root,before,remote)
         git(root,"merge","--ff-only",remote,timeout=60)
     need(head(root)==remote,"SYNC_BLOCKED: exact SHA mismatch")
-    return {"status":"SYNC_OK","before":before,"head":remote,"carried":dirty and before!=remote}
+    return {"status":"SYNC_OK","branch":current_branch(root),"before":before,"head":remote,"carried":dirty and before!=remote}
 
 
 def carry_forward(root,before,remote):

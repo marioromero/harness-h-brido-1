@@ -193,9 +193,12 @@ def main(argv=None,root=None):
             groups=project.roadmap(root,profile(root),project.requirements(root))
             emit(policy.progress(root,groups))
         elif action=="candidate-check":
-            if (root/".harness/project.json").exists() and profile(root)["schema"]==2 and os.getenv("GITHUB_EVENT_NAME")=="pull_request":
+            p=profile(root) if (root/".harness/project.json").exists() else None
+            if p and p["schema"]==2 and p["ui"]!="none":
+                ci.check_visual_updates(root,os.getenv("HH_BEFORE",""))
+            if p and p["schema"]==2 and os.getenv("GITHUB_EVENT_NAME")=="pull_request":
                 pid=project.state_check(root).get("active_packet")
-                if pid and os.environ["GITHUB_HEAD_REF"]==publication.branch_name(profile(root),pid,root):
+                if pid and os.environ["GITHUB_HEAD_REF"]==publication.branch_name(p,pid,root):
                     emit(publication.committed_evidence(root,pid,head(root),os.environ["HH_BEFORE"]))
                 elif os.environ["GITHUB_HEAD_REF"].startswith("hh/") and not os.environ["GITHUB_HEAD_REF"].startswith("hh/setup-"):
                     raise Block("no matching candidate")

@@ -73,18 +73,38 @@ def accepted_scope(root,row,q):
             scope_decision(root,old,kind)
 
 
+def visual_contract(row,q):
+    """Enforce the same declared obligation at dispatch and on the immutable packet."""
+    if q.get("ui_scope")=="DESIGN":
+        need(row.get("visual_required") is True,"UI DESIGN requires owner visual acceptance")
+
+
+def arch_review(e):
+    """Validate a reference to ARCH's judgment, never infer it from technical QA."""
+    a=e.get("arch_ux")
+    need(isinstance(a,dict) and a.get("actor")=="ARCH" and a.get("decision")=="APPROVED"
+         and a.get("sha")==e["published_sha"] and isinstance(a.get("receipt"),str)
+         and a["receipt"].strip(),"missing or stale ARCH UX review")
+
+
 def receipt(root,row,e):
     pid=e["packet_id"]
     need(ID.fullmatch(pid) and all(SHA.fullmatch(e[k]) for k in ("published_sha","base","integrated_sha","tree"))
          and e["ci"]=="SUCCESS" and e["gates"]=="REMOTE" and e["verify_ref"]
          and type(e["pr"]) is int and e["pr"]>0 and e["integration_receipt"],"remote receipt missing")
-    integrated=e["integration_receipt"]
+    runs=e["ci_runs"]
     p=read(root,".harness/project.json")
     workflows=set(p["ci"]["workflows"])
+    need(isinstance(runs,dict) and workflows==runs.keys()
+         and all(r["sha"]==e["published_sha"] and r["basis"]=="EXECUTED" and r["status"]=="SUCCESS"
+                 and type(r["run_id"]) is int and r["run_id"]>0 for r in runs.values()),"invalid run proof")
+    integrated=e["integration_receipt"]
+    reused="MERGE_REUSED:"+str(runs["project-ci.yml"]["run_id"])
     need(integrated["sha"]==e["integrated_sha"] and integrated["status"]=="SUCCESS"
          and integrated["event"]=="push" and integrated["branch"]==p["branch"]
+         and len(integrated["workflows"])==len(workflows)
          and {w["workflow"] for w in integrated["workflows"] if w["status"]=="SUCCESS" and w["run_id"]
-              and (w["basis"]=="EXECUTED" or w["basis"].startswith("MERGE_REUSED:"))}==workflows,
+              and (w["basis"]=="EXECUTED" or (w["workflow"]=="project-ci.yml" and w["basis"]==reused))}==workflows,
          "post-merge receipt mismatch")
     raw=safe_file(root,".harness/packets/"+pid+".json").read_bytes()
     need(e["packet_blob"]==hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\x00"+raw).hexdigest(),
@@ -93,12 +113,12 @@ def receipt(root,row,e):
     from .remote import floor
     need(q["id"]==pid and q.get("group_id",pid)==row["id"] and q["stage"]==row["stage"]
          and type(e["risk"]) is int and floor(q)<=e["risk"]<=3,"invalid receipt risk or packet")
+    visual_contract(row,q)
+    # Historical receipts predate this field. CI also checks new receipts for omission.
+    if row["visual_required"] and "arch_ux" in e:
+        arch_review(e)
     accepted_scope(root,row,q)
     need(e["qa"]=="NOT_REQUIRED" or (e["qa"]=="APPROVED" and e["review_ref"]),"invalid review record")
-    runs=e["ci_runs"]
-    need(isinstance(runs,dict) and workflows==runs.keys()
-         and all(r["sha"]==e["published_sha"] and r["basis"]=="EXECUTED" and r["status"]=="SUCCESS"
-                 and type(r["run_id"]) is int and r["run_id"]>0 for r in runs.values()),"invalid run proof")
     a=e.get("owner_acceptance")
     need(a is None or (a["decision"]=="ACCEPTED" and a["sha"]==e["published_sha"] and a["actor"]=="OWNER" and a["receipt"]),"rejection or stale receipt")
 

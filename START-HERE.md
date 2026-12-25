@@ -10,8 +10,8 @@ En ambos chats, OK significa avanzar lo autorizado hasta necesitar una acción e
 
 ## Durante el desarrollo
 
-- Pide una corrección o varias relacionadas juntas. Una palabra se comprueba localmente con el cambio exacto. Para un flujo nuevo se revisan sus requisitos y pruebas. Los cambios críticos requieren revisión independiente.
-- Para pantallas nuevas o reorganizaciones visuales, el arquitecto diseña conceptualmente cada vista (jerarquía de flujo, naturaleza y orden de cada elemento, divulgación progresiva y textos permitidos) sin código fuente en contratos aprobados para OpenCode.
-- Con la tarea preparada, escribe **OK en OpenCode**. GitHub prueba el candidato aislado. Si la ejecución sigue pendiente, se retoma desde el mismo candidato. El arquitecto verifica el código, la CI y la calidad UX/UI antes de indicarte cuándo probar la dirección estable de vista previa.
+- Pide una corrección o varias relacionadas juntas. Una palabra se comprueba localmente con el cambio exacto. Para un flujo nuevo se revisan sus requisitos y pruebas. ARCH verifica los cambios críticos y sus pruebas. La revisión técnica adicional depende del perfil y del proyecto.
+- Para pantallas nuevas o cambios de diseño, el arquitecto define la composición en una especificación de vista. OpenCode implementa lo aprobado y advierte defectos concretos.
+- Con la tarea preparada, escribe **OK en OpenCode**. GitHub prueba el candidato aislado. Si la ejecución sigue pendiente, se retoma desde el mismo candidato. El arquitecto verifica el código y la CI, cuestiona su propio diseño y revisa el flujo completo. Si necesita una vista previa autorizada para cerrar una duda, lo hace antes de pedirte la aceptación.
 - Si necesitas credenciales, introduce cada valor solo en la consola privada indicada. Nunca lo pegues en el chat.
 - Al cerrar una característica verás avance al PMV y al plan completo, junto con lo pendiente de aceptación. La publicación en producción se decide por separado.
