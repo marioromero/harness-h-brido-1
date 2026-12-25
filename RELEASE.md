@@ -1,4 +1,8 @@
-# Harness Híbrido 2.6.1
+# Harness Híbrido 2.6.2
+
+Cada respuesta que resuelve una decisión permite continuar el trabajo autorizado. ARCH retoma la revisión pendiente y comprueba cualquier relevo repetido. OC conserva el trabajo interrumpido y distingue errores de recursos de fallos del producto. Se reintentan solo lecturas seguras de Git y GitHub ante falta transitoria de recursos. Se mantiene HH1 sin nuevos mensajes de progreso.
+
+## Versión 2.6.1
 
 ARCH ajusta la revisión al impacto del cambio. Antes de decidir una vista nueva, reorganizar un flujo o corregir un problema recurrente, contrasta las alternativas con fuentes externas. Para cambios menores aplica las preguntas pertinentes y reutiliza decisiones aprobadas en contextos equivalentes. Se conservan los controles de aceptación y el alcance de OC.
 

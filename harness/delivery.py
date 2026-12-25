@@ -10,7 +10,8 @@ def deliver(root,pid,body,timeout=600):
     latest=handoff.latest_record(comments)
     need(state.get("active_packet")==pid and latest and latest["id"]==pid,"delivery packet mismatch")
     if latest["kind"]=="RESULT" and latest["src"]=="OC":
-        return {"status":"ALREADY_POSTED","comment_id":latest["comment_id"],"head":latest["head"]}
+        return {"status":"ALREADY_POSTED","comment_id":latest["comment_id"],"head":latest["head"],
+                "next_actor":"ARCH","sequence":latest["i"]}
     blocked=handoff.relay_exhaustion(root,pid,state,comments)
     if blocked is not None:
         return blocked
@@ -32,7 +33,7 @@ def deliver(root,pid,body,timeout=600):
         write(root,path,record)
     body=body or "See exact PR diff and run references."
     if checked["status"]=="PENDING":
-        return {"status":"CI_PENDING","publication":observed,"ci":checked}
+        return {"status":"CI_PENDING","next_actor":"OC","next_step":"RESUME_DELIVERY_AFTER_CI_CHANGE","publication":observed,"ci":checked}
     if checked["status"]!="SUCCESS":
         count=(proof.record_failure(root,pid,observed["head"],"CI")
                if any(row.get("product_gate_failed") for row in checked.get("workflows",[]))
@@ -42,6 +43,6 @@ def deliver(root,pid,body,timeout=600):
                 detail="CI did not succeed for published head "+observed["head"]+".")
             if blocked is not None:
                 return dict(blocked,publication=observed,ci=checked)
-        return {"status":"CI_FAILED","publication":observed,"ci":checked,"technical_failures":count}
+        return {"status":"CI_FAILED","next_actor":"OC","next_step":"DIAGNOSE_FAILED_JOB","publication":observed,"ci":checked,"technical_failures":count}
     result=handoff.post(root,pid,"RESULT",body,observed=observed,checked=checked)
     return dict(result,publication=observed,ci=checked)

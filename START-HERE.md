@@ -1,5 +1,7 @@
 # Empieza con OK
 
+Cuando el propietario responde una pregunta pendiente, registra lo resuelto y continúa en ese turno con la siguiente acción autorizada. Respeta solicitudes de pausa o solo consulta. Indica quién debe hacer qué y qué resultado permitirá avanzar. Pide OK en OpenCode solo con una instrucción vigente comprobada. Si ya se intentó, diagnostica antes de repetir.
+
 Adjunta el ZIP y escribe **OK** en el chat arquitecto. Si ya tienes un proyecto, abre su carpeta o conecta su repositorio. Si el chat no reconoce el archivo, descomprímelo y comparte START-HERE.md y AGENTS.md. No compartas credenciales.
 
 ## Para el arquitecto

@@ -93,7 +93,13 @@ def route(root, actor="ARCH", since=None, retained=()):
             docs.extend(("docs/harness/ARCH-UX.md","docs/project/UX.md"))
         elif ui and pid:
             docs.append("docs/harness/FRONTEND-EXECUTION.md")
-        result["live_handoff"]="ACTIVE: next_actor is a committed checkpoint only. Read the complete current HH1 chain; a matching newer RESULT/BLOCK routes ARCH regardless of checkpoint. If lookup fails report the error, not waiting."
+        if s.get("status")=="READY":
+            result["live_handoff"]="READY: reconcile operations first. Resume authorized review before new work."
+            checkpoint=s.get("checkpoint") or {}
+            if actor=="ARCH" and checkpoint.get("kind")=="VISUAL_PENDING":
+                result["review_pending"]={k:checkpoint[k] for k in ("packet","issue","evidence_ref","integrated_sha") if k in checkpoint}
+        elif s.get("status")=="ACTIVE":
+            result["live_handoff"]="ACTIVE: next_actor is a committed checkpoint only. Read the complete current HH1 chain; a matching newer RESULT/BLOCK routes ARCH regardless of checkpoint. If lookup fails report the error, not waiting."
     docs=list(dict.fromkeys(docs))
     changed=set(docs)
     try:
