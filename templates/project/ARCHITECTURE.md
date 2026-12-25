@@ -32,7 +32,7 @@ Approved master kit and design-token sources; component composition, layouts/nav
 Record approved interfaces, error responses, data ownership and phase paths. For each workflow that uses shared data, identify UI feedback and representative fixtures, the authoritative backend rule and the real integration check. Link the responsible groups, including deferred enforcement. Describe any approved local-only ownership explicitly. Follow the phase boundary in docs/harness/FRONTEND-EXECUTION.md.
 
 ## Verification and delivery
-Applicable test types and coverage, fixtures, gate registry, complete suite, CI/runtime setup, permanent preview and acceptance method (one stable configured loopback URL and port reused across fixes via `HH-OPS PREVIEW`, optional QA query variant if used, stack-native asset build/serve command, HTTP 200 + served-asset + process-identity verification, safe conflict blocking without killing foreign processes or rotating ports, synthetic data only and no production deployment), required regression checks; reviewed input-dependency boundaries for optional CI/local reuse. See .harness/project.json and .harness/gates.json for executable policy.
+Applicable test types and coverage, fixtures, gate registry, complete suite, CI/runtime setup, acceptance method and reference to the permanent preview settings in OPERATIONS.md, required regression checks; reviewed input-dependency boundaries for optional CI/local reuse. See .harness/project.json and .harness/gates.json for executable policy.
 
 ## Environment and operations
 Configuration, environment separation, deployment context, backup/recovery if applicable, release boundaries, known constraints and deferred decisions. Do not include secrets.

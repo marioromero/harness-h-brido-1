@@ -48,6 +48,20 @@ CONTROL_PATHS=(".harness/state.json",".harness/requirements.json",".harness/road
                ".harness/decisions/",".harness/packets/","docs/work/","docs/project/")
 
 
+def check_visual_updates(root,before):
+    """Check only newly recorded visual approvals. Keep unchanged history readable."""
+    from .policy import arch_review
+    if not before or before=="0"*40:
+        return  # No comparison on initial import / manual run.
+    need(SHA.fullmatch(before),"invalid acceptance comparison base")
+    paths=names(git(root,"diff","--name-only","--no-renames","--diff-filter=AM","-z",
+                    before,"HEAD","--",":(glob)docs/work/evidence/*/ACCEPTANCE.json"))
+    for path in paths:
+        e=json.loads(safe_file(root,path).read_text(encoding="utf-8-sig"))
+        if (e.get("owner_acceptance") or {}).get("decision")=="ACCEPTED":
+            arch_review(e)
+
+
 def control_policy(p):
     """Only reviewed project-specific independence, never a universal docs skip."""
     policy=p.get("ci",{}).get("control",{})
@@ -268,10 +282,13 @@ def check(root,sha,branch=None,event="push",allow_control=False):
             failed=True
             if workflow=="project-ci.yml" and row["status"]=="FAILURE":
                 try:
-                    failed_jobs=gh_json("api",f"repos/{p['repository']}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100").get("jobs",[])
-                    row["product_gate_failed"]=any(step.get("name")=="Execute full project gate plan" and step.get("conclusion")=="failure"
-                                                   for job in failed_jobs for step in job.get("steps",[]))
-                except (Block,OSError,ValueError,TypeError,subprocess.SubprocessError):
+                    # A different attempt or an infrastructure failure must not consume the correction budget.
+                    jobs=[j for j in observed_jobs(p,run,sha) if j.get("name")=="Full project gates"]
+                    steps=[s.get("conclusion") for j in jobs for s in j.get("steps",[])
+                           if s.get("name")=="Execute full project gate plan"]
+                    row["product_gate_failed"]=(len(jobs)==1 and jobs[0].get("conclusion")=="failure"
+                                                and steps==["failure"])
+                except (Block,OSError,ValueError,TypeError,KeyError,AttributeError,subprocess.SubprocessError):
                     row["product_gate_failed"]=False
         else:
             jobs=observed_jobs(p,run,sha)

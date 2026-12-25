@@ -18,6 +18,27 @@ DB=dict(engine="fixture",server="test-mcp",connection_receipt="sandbox",permissi
         owned=["test.posts"],external=["legacy.posts"])
 
 
+class CorrectionBudget(unittest.TestCase):
+    def test_only_unambiguous_product_failure_on_exact_attempt_counts(self):
+        sha="a"*40
+        p=dict(schema=2,repository="example/project",ci=dict(workflows=["project-ci.yml"]))
+        run=dict(id=17,run_attempt=2,head_sha=sha,head_branch="hh/f-001",event="pull_request",
+                 head_repository=dict(full_name=p["repository"]),status="completed",conclusion="failure",
+                 path=".github/workflows/project-ci.yml")
+        step=dict(name="Execute full project gate plan",conclusion="failure")
+        job=dict(name="Full project gates",run_id=17,run_attempt=2,head_sha=sha,conclusion="failure",steps=[step])
+        for jobs,counts in (([job],True),([dict(job,run_attempt=1)],False),([dict(job,head_sha="b"*40)],False),
+                            ([dict(job,run_id=18)],False),([dict(job,name="Other job")],False),
+                            ([dict(job,steps=[dict(step,conclusion="skipped")])],False),
+                            ([job,job],False),([dict(job,steps=[step,step])],False)):
+            with self.subTest(jobs=jobs), mock.patch.object(ci,"profile",return_value=p), \
+                 mock.patch.object(ci,"gh_json",side_effect=[dict(workflow_runs=[run]),dict(jobs=jobs)]) as api:
+                result=ci.check(None,sha,run["head_branch"],run["event"])
+                self.assertIn("/runs/17/attempts/2/jobs?",api.call_args.args[-1])
+                self.assertEqual(result["status"],"FAILURE")
+                self.assertIs(result["workflows"][0]["product_gate_failed"],counts)
+
+
 class Adaptive(unittest.TestCase):
     setUp=old.Fixture.setUp
     git=old.Fixture.git
@@ -208,9 +229,9 @@ class Adaptive(unittest.TestCase):
 
     def test_design_copy_guidance(self):
         self.ready(True)
-        for language, omission, safeguard in (
-            ("es-CL", "Omite subtítulos", "nombres accesibles"),
-            ("en", "Omit redundant subtitles", "accessible names"),
+        for language, omission, safeguard, settings in (
+            ("es-CL", "Omite subtítulos", "nombres accesibles", "configurar los estados iniciales"),
+            ("en", "Omit redundant subtitles", "accessible names", "configurable initial states"),
         ):
             with self.subTest(language=language), mock.patch.object(
                 design, "profile", return_value=dict(design.profile(self.root), owner_language=language)
@@ -218,6 +239,7 @@ class Adaptive(unittest.TestCase):
                 prompt = design.prompt(self.root)
                 self.assertIn(omission, prompt)
                 self.assertIn(safeguard, prompt)
+                self.assertIn(settings, prompt)
 
     def test_ui_db_export(self):
         self.ready(True)

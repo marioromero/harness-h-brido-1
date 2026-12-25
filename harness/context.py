@@ -50,14 +50,17 @@ def route(root, actor="ARCH", since=None, retained=()):
         missing=[x for x in CHECKS if not receipt_ok(checks.get(x))]
         result["first_incomplete"]=missing[0] if missing else None
         result["completed_checks"]=len(CHECKS)-len(missing)
-        docs.extend("docs/harness/"+name for name in ONBOARDING_DOCS.get(result["first_incomplete"],("ONBOARDING.md",)))
+        step=result["first_incomplete"]
+        guidance=ONBOARDING_DOCS.get(step,("ONBOARDING.md",))
+        if step=="design" and p["ui"]=="none":
+            guidance=("ONBOARDING.md",)  # still record the headless N/A
+        docs.extend("docs/harness/"+name for name in guidance)
         always.append(".harness/readiness.json")
     else:
         docs.append("docs/project/ARCHITECTURE.md")
         if actor=="ARCH":
             docs.append("docs/harness/HANDOFF.md")
-            if p["ui"]!="none" and s.get("phase") in ("FRONTEND","INTEGRATION"):
-                docs.append("docs/harness/ARCH-UX.md")
+        ui=p["ui"]!="none" and s.get("phase") in ("FRONTEND","INTEGRATION")
         pid=s.get("active_packet")
         if pid:
             need(ID.fullmatch(pid),"invalid active packet")
@@ -67,7 +70,8 @@ def route(root, actor="ARCH", since=None, retained=()):
             always.append(path)
             refs=architecture_refs(root,q)
             ui_scope(p,q,refs)
-            if actor=="OC" and p["schema"]==2 and q.get("risk_floor",3)<2 and not q.get("risks"):
+            if (actor=="OC" and p["schema"]==2 and q.get("risk_floor")==0
+                    and q.get("replacements") and not q.get("risks")):
                 return dict(result,read_now=always+refs,live_handoff="Check live directed HH1 once per batch; state next_actor is a checkpoint only",head=head(root))
             result["requirements"]=q.get("requirements",[])
             docs.extend(refs)
@@ -75,11 +79,20 @@ def route(root, actor="ARCH", since=None, retained=()):
             result["depends_on"]=q.get("depends_on",[])
             result["selected_gate_ids"]=q.get("gate_ids",[])
             result["stage"]=q.get("stage")
-            if q.get("stage")=="FRONTEND" or q.get("visual_scenarios"):
-                docs.append("docs/harness/ARCH-UX.md" if actor=="ARCH" else "docs/harness/FRONTEND-EXECUTION.md")
+            if p["schema"]==2 and q.get("ui_scope") is not None:
+                ui=q["ui_scope"] in ("DESIGN","PRESERVE")
+                result["ui_scope"]=q["ui_scope"]
+            else:
+                # Keep legacy routing when the packet predates explicit UI scope.
+                ui=(ui and actor=="ARCH") or q.get("stage")=="FRONTEND" or bool(q.get("visual_scenarios"))
+            if ui:
                 result["components"]=q.get("components",[])
                 result["design_changes"]=q.get("design_changes",[])
                 result["new_components"]=q.get("new_components",[])
+        if ui and actor=="ARCH":
+            docs.extend(("docs/harness/ARCH-UX.md","docs/project/UX.md"))
+        elif ui and pid:
+            docs.append("docs/harness/FRONTEND-EXECUTION.md")
         result["live_handoff"]="ACTIVE: next_actor is a committed checkpoint only. Read the complete current HH1 chain; a matching newer RESULT/BLOCK routes ARCH regardless of checkpoint. If lookup fails report the error, not waiting."
     docs=list(dict.fromkeys(docs))
     changed=set(docs)

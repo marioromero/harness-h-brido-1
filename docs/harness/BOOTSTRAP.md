@@ -25,3 +25,13 @@ The owner need not keep repeating decisions. Keep a concise draft of known proje
 "Recibí el harness. Aún no necesitamos programar nada. Primero preparemos tu entorno. ¿Usas Windows, macOS o Linux, y ya tienes una cuenta de GitHub?"
 
 For experienced users with a working repo, skip this document after confirming identity. For a novice, teach one missing prerequisite at a time, not a wall of commands.
+
+## Updating an existing project
+
+For an authorized base update, ARCH compares the installed master revision, the new master and local adaptations in an isolated clean checkout between dispatches. Defer while a packet, operation, pending acceptance or unpublished work depends on the old base. Never rerun `init` or unpack over the project.
+
+Apply the reviewed master diff to shared instructions, role adapters, templates, core and tests together. Reconcile divergent files individually and retain local decisions. If the prior revision is unknown, compare explicitly before applying each change. Keep project contracts, approved views, packets, state, evidence, runtime settings and product files intact. Templates guide future edits. For an older schema-2 UI profile, adopt `ux_direction: ARCH` as a reviewed profile edit per DATA-SCHEMAS.md before the next UI dispatch. No historical backfill.
+
+Check the resulting diff, core tests and `python -m harness validate` against the project before integration. Verify changed guidance reaches each relevant role via `context --actor` on the new revision. Resume at the existing checkpoint.
+
+During Git setup record and bind the permanent [development checkout](CHECKOUT.md).

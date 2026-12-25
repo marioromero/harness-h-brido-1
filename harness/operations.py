@@ -64,6 +64,8 @@ def inspect(root):
     if not (p["schema"] == 2 and s.get("status") == "READY" and s.get("next_actor") == "ARCH"
             and s.get("active_packet") is None and s.get("issue") is None):
         return {"status": "NO_PENDING_OPERATION"}, None, None
+    from .common import development_root
+    development_root(root)
     check_origin(root, p)
     need(not changed_names(root), "use clean canonical checkout; preserve local work")
     repo = p["repository"]

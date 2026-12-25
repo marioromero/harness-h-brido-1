@@ -320,7 +320,12 @@ def validate(root):
         remaining=[g for g in groups.values() if g["status"] not in RETIRED|{"VERIFIED"}]
         need(remaining and state.get("next_group") is not None,"READY needs the next actionable group pointer")
         nxt=groups.get(state["next_group"])
-        need(nxt and nxt["status"] in ("PLANNED","APPROVED") and nxt["stage"]==state["phase"] and
+        # An authorized preview can be the last action in a phase. This pointer
+        # grants no product work: packet() still requires ACTIVE and APPROVED.
+        preview=(nxt and p["schema"]==2 and state.get("next_actor")=="ARCH"
+                 and nxt["stage"] in ("FRONTEND","INTEGRATION")
+                 and nxt["status"]=="VISUAL_PENDING" and nxt["visual_required"])
+        need(nxt and (nxt["status"] in ("PLANNED","APPROVED") or preview) and nxt["stage"]==state["phase"] and
              all(groups[d]["status"]=="VERIFIED" for d in nxt["depends_on"]), "next group not actionable in current phase")
     elif state.get("next_group") is not None:
         need(state["next_group"] in groups and groups[state["next_group"]]["status"] not in RETIRED|{"VERIFIED"},"next group is retired, verified or unknown")
@@ -358,7 +363,8 @@ def ui_scope(p,q,refs):
         return  # legacy profiles and historical packets
     need(scope in ("DESIGN","PRESERVE","NONE"),"declare ui_scope before dispatch")
     if scope=="NONE":
-        need(q["stage"]=="INTEGRATION" and not any(q.get(x) for x in
+        need(q["stage"]=="INTEGRATION" and not any(ref.startswith("docs/project/architecture/views/") for ref in refs)
+             and not any(q.get(x) for x in
              ("visual_scenarios","components","new_components","design_changes")),
              "ui_scope NONE is only for nonvisual integration")
     if scope=="DESIGN":
@@ -406,6 +412,9 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
                      (r["status"] in RETIRED and (r.get("evidence_ref") or r.get("evidence")))]
     q=dict(q,regression_phase=max([q["stage"],*verified_phases],key=PHASES.index))
     need(q.get("publication")==p["publication"], "publication policy mismatch")
+    if p["schema"]==2:
+        from .policy import visual_contract
+        visual_contract(group,q)
     if group["visual_required"]:
         need(string_criteria(q.get("visual_scenarios")), "complete visual scenarios missing")
     need(not design_paths or group["visual_required"],"master kit change requires visual acceptance")

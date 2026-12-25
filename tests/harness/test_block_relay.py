@@ -17,6 +17,7 @@ class ExhaustedRelay(unittest.TestCase):
         self.comments=[TASK.copy()]
         self.budget={"group":PID,"epoch":0,"failures":["one","two","three"]}
         patches=[
+            patch.object(handoff,"development_root"),
             patch.object(handoff,"live_comments",return_value=(STATE,self.comments)),
             patch.object(handoff,"read",return_value=STATE),
             patch.object(handoff,"head",return_value=HEAD),

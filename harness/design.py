@@ -134,7 +134,7 @@ Dependencias autorizadas (no añadas otras):
 Componentes y estados reutilizables:
 {controls}
 
-Usa títulos, agrupación y etiquetas claras para indicar el alcance y la acción. Omite subtítulos y ayudas que repitan lo evidente. Si quitar una frase no cambia ninguna decisión ni acción, elimínala. Conserva nombres accesibles, avisos obligatorios, restricciones útiles, consecuencias y mensajes de error con solución. Muestra la ayuda opcional bajo demanda.
+Usa etiquetas claras. Omite subtítulos y ayudas redundantes. Conserva nombres accesibles, avisos obligatorios, restricciones, consecuencias y errores con solución. Ofrece ayuda opcional bajo demanda. Para los controles aprobados, muestra cómo configurar los estados iniciales y variantes pertinentes. Los ejemplos de la galería dejan esas decisiones abiertas para cada vista.
 
 Define tokens compartidos, variantes, props/importaciones o clases reutilizables según la tecnología indicada. Usa HTML semántico cuando corresponda, etiquetas, foco, teclado, contraste y responsive. No dupliques estilos por instancia ni añadas un framework de interfaz por defecto. Si Figma no puede producir directamente el stack objetivo, conserva la galería como referencia visual y exporta tokens/estilos/componentes portables para adaptación; no sustituyas silenciosamente la tecnología. No uses datos reales ni activos sin licencia.
 
@@ -169,7 +169,7 @@ Approved dependencies only:
 Reusable controls and states:
 {controls}
 
-Use headings, grouping and clear labels to show scope and action. Omit redundant subtitles and hints. If removing a sentence changes no decision or action, remove it. Keep accessible names, required disclosures, useful constraints, consequences and actionable errors. Reveal optional help on demand.
+Use clear labels. Omit redundant subtitles and hints. Keep accessible names, required disclosures, constraints, consequences and actionable errors. Reveal optional help on demand. Show configurable initial states and relevant variants for approved controls. Gallery examples leave those choices open for each view.
 
 Use shared semantic tokens and reusable variants, props/imports or classes as appropriate. Apply semantic HTML where relevant, labels, keyboard/focus behavior, accessible contrast and responsiveness. Do not introduce a framework or library by default. If the exporter cannot match the target stack, keep the gallery as a visual reference and export portable tokens/styles/components for adaptation; do not silently replace the selected stack. No real data or unlicensed assets.
 
