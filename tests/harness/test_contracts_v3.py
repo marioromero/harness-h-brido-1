@@ -99,7 +99,7 @@ class Agreements(unittest.TestCase):
         original = Path.read_bytes
         reads = []
         def count(path):
-            if path == self.root/REF:
+            if path.samefile(self.root / REF):
                 reads.append(path)
             return original(path)
         with patch.object(Path, "read_bytes", count):
