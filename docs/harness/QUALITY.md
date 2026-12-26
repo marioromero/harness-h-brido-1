@@ -16,6 +16,18 @@ CI modes: HANDOFF.md defines dispatch vs functional proof. CONTROL_ONLY validate
 
 See templates/project-ci.yml.example for setup hooks. Benchmarks compare identical test inventory/assertions on actual machine with synthetic data; use native parallel test runner only after measured equivalent coverage and compatible dependency locks. Do not bake any product language or framework into the generic core. Passive timings in local proof reports; no automatic extra agents, persistent metric collection or recurring benchmarks. Context metrics are separate from local wall time.
 
+## Test each guarantee where it is enforced
+
+For each requirement, ARCH checks packet criteria, selected tests and corrections against the same observable outcome and ownership split. Keep existing mandatory gates. Reuse stable contract examples and run the full applicable suites without rebuilding the same case matrix at each layer.
+
+| Layer | Example for a resource that becomes unavailable |
+| --- | --- |
+| FRONTEND | Return a controlled conflict. Check the visible explanation, retained selection, alternate choice, retry and success. Test the interface consumed by the view. |
+| BACKEND | Compete for one resource using independent writes. Verify one winner, the conflict response and one stored assignment. |
+| INTEGRATION | Exercise a real conflict through the production code path in isolation. Check the mapping, recovery and final state. |
+
+Once the real path has coverage, trace remaining consumers of the corresponding simulation. In authorized scope switch the runtime binding, retain useful test doubles and isolated demos, and remove only obsolete branches and assertions with equivalent coverage evidenced. Link the replacement case and result to the requirement in normal evidence. Preserve unaffected consumers and regression cases. Where the client owns the guarantee, keep its implementation and tests.
+
 ## Backend entry and evidence
 
 For a server-backed project, include `backend` in `required_categories.BACKEND` and in `covers` alongside `test` on the mandatory full CI suite that discovers the server tests. A combined suite can carry both UI and server coverage in one invocation. Keep existing phase categories and critical gates. Remove the template default for projects without a server. Existing profiles can retain an equivalent specific server category with demonstrated coverage.

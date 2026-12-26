@@ -3,9 +3,12 @@
 Use the Python invocation recorded in profile.python_command (examples use python). From project root:
 
 - python -m harness init --name "Project" --repo owner/project --branch main --ui web --database yes --opencode-major 2
+  Use `--database yes` for a server DB, `no` for none, or `local` for a UI with client-only storage. A new UI with server DB starts with deferred connection evidence per [ADAPTERS.md](ADAPTERS.md).
 - python -m harness status; doctor; ready; validate
+  Both status and ARCH context expose `continuation` as a local hint. In ACTIVE read live HH1. For a pending review reconcile operations and confirm the prior evidence on the exact revision. Null action and actor mean finished only in COMPLETE or RELEASED.
 - python -m harness context --actor ARCH (or OC) [--since SHA --retained PATH (repeatable)]
 - python -m harness context --requirement R-001 (also --group, --decision, --component)
+  For an active group with shared requirements, `context --group B-001` includes derived `contract_hashes` for the packet. Keep those paths in architecture_refs. Never copy the derived field back into the group.
 - python -m harness context --excerpt src/form.ts saveDraft --excerpt tests/form.spec.ts "keeps pending edits"
   Optional read-only lookup for tracked UTF-8 working files within an active packet (1 MiB each). Repeat up to 16 pairs. Matches are literal and case-sensitive, grouped by file in first-request order with duplicate anchors collapsed. Each count includes all matching lines. Only the first three locations per anchor contribute windows of five lines before and seven after. For additional hits more_lines lists positions 4 through 15 and last_line identifies the final position beyond that limit. Overlaps merge. Each file shares the 16,000-character source budget equally. Long lines end in ... after clipping. Check omitted_lines and match locations before inferring absence. Use targeted reads for missing context. Never request sensitive material.
 - python -m harness context --lines src/form.ts 41-47,90,105-109 --lines tests/form.spec.ts 211-229
@@ -17,12 +20,15 @@ Use the Python invocation recorded in profile.python_command (examples use pytho
 - python -m harness baseline-clean; sync [--carry]
 - python -m harness handoff --actor ARCH --emit ID (generate header)
 - python -m harness handoff --actor OC --claim
+- python -m harness handoff --actor ARCH --diagnose
+  For an unchanged profile-2 dispatch, inspect the live task, base, branch, PR and CI once. Use the canonical checkout at the dispatch base. This read-only observation cannot detect edits on another machine.
 - python -m harness preflight ID; plan ID [--gate G-ID]
 - python -m harness literal-check ID (claimed, unstaged) or bundle BASE (committed)
 - python -m harness integration-check ID PR_NUMBER BASE_SHA HEAD_SHA (ARCH after merge on clean merge commit, before recording acceptance)
 - python -m harness.operations reuse-preview PRIOR_ISSUE --request-file FILE --observation-file FILE (optional ARCH read-only check of known closed local preview with current observed content; see OPERATIONS-RELAY.md)
 - python -m harness progress
-- python -m harness credentials SQL.TEST [--edit] (private owner console only)
+- python -m harness credentials SQL.TEST [--ensure | --rotate FIELD | --edit]
+  Private OWNER terminal only. Omit flags to check presence. Fill missing entries with `--ensure`, renew one known field with `--rotate`, or review existing entries with `--edit`. Supply no values as arguments. A trusted adapter must still verify target and permissions per [ADAPTERS.md](ADAPTERS.md).
 - python -m harness db-check .harness/.run/observation.json
 - python -m harness model primary --available NAME [--available OTHER --failed NAME --reason QUOTA]
 - python -m harness audit warm (or cold), then audit EVENT at chosen milestones, then audit off

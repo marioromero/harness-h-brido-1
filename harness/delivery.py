@@ -24,21 +24,24 @@ def record_ci_failures(root,pid,observed,checked,previous):
         proof.record_failure(root,pid,identity,"CI")
 
 
+def check_summary(body):
+    need(isinstance(body,str) and body.strip() and len(body)<=10000 and redact(body)==body
+         and not any(x.startswith(("HH1|","HH1-BUDGET ")) for x in body.splitlines()),"invalid delivery summary")
+
+
 def deliver(root,pid,body,timeout=600):
     state,comments=handoff.live_comments(root)
     latest=handoff.latest_record(comments)
     need(state.get("active_packet")==pid and latest and latest["id"]==pid,"delivery packet mismatch")
     if latest["kind"]=="RESULT" and latest["src"]=="OC":
         return {"status":"ALREADY_POSTED","comment_id":latest["comment_id"],"head":latest["head"],
-                "next_actor":"ARCH","sequence":latest["i"]}
+                "next_actor":"ARCH","next_step":"REVIEW_LIVE_REPLY","sequence":latest["i"]}
     blocked=handoff.relay_exhaustion(root,pid,state,comments)
     if blocked is not None:
         return blocked
     if body is not None:
-        need(body.strip() and len(body)<=10000 and redact(body)==body
-             and not any(x.startswith(("HH1|","HH1-BUDGET ")) for x in body.splitlines()),"invalid delivery summary")
+        check_summary(body)
     observed=publication.publish(root,pid)
-    checked=ci.wait(root,observed["head"],observed["branch"],observed["ci_event"],timeout)
     remote=profile(root)["schema"]==2
     if remote:
         path=proof.local(pid,"remote.json")
@@ -46,6 +49,15 @@ def deliver(root,pid,body,timeout=600):
         identity=[latest["comment_id"],latest["base"],observed["head"]]
         if body is None and isinstance(previous,dict) and previous.get("summary_for")==identity:
             body=previous.get("summary")
+            if body is not None:
+                check_summary(body)
+        elif body:
+            # Preserve findings if the shell exits while waiting for CI. Keep
+            # the prior observation intact for legacy failure reconciliation.
+            checkpoint=dict(previous) if isinstance(previous,dict) else {}
+            checkpoint.update(summary_for=identity,summary=body)
+            write(root,path,checkpoint)
+    checked=ci.wait(root,observed["head"],observed["branch"],observed["ci_event"],timeout)
     if checked["status"] not in ("SUCCESS","PENDING"):
         # Persist the charge before replacing the previous observation.
         record_ci_failures(root,pid,observed,checked,previous if remote else None)

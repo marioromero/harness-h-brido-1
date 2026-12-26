@@ -106,20 +106,83 @@ def pending(comments,actor,active,base,last=None):
             reply=prev
     if not prev:
         need(last is None,"live HH1 chain missing committed checkpoint; reconcile lookup")
-        return {"status":"NO_PENDING_HANDOFF"}
+        return {"status":"NO_PENDING_HANDOFF","next_actor":"ARCH","next_step":"CHECK_DISPATCH_AND_POST_MISSING_TASK"}
     if last is not None:
         need(int(prev["i"])>=int(last),"live HH1 chain older than committed checkpoint; reconcile lookup")
-    if prev["dst"]!=actor or prev["i"]==last:
-        return {"status":"NO_PENDING_HANDOFF","next_actor":prev["dst"],"latest":prev["i"]}
+        if int(prev["i"])==int(last):
+            return {"status":"NO_PENDING_HANDOFF","next_actor":"ARCH","latest":prev["i"],
+                    "next_step":"RECONCILE_CONSUMED_RELAY_AND_ACTIVE_STATE"}
+    need(prev["id"]==active,"live reply mismatches active packet; reconcile lookup")
+    if prev["kind"]=="CLOSE":
+        return {"status":"NO_PENDING_HANDOFF","next_actor":"ARCH","latest":prev["i"],
+                "next_step":"RECONCILE_CLOSURE_AND_ACTIVE_STATE"}
+    if prev["dst"]!=actor:
+        step="CHECK_BRANCH_PR_CI_AND_LOCAL_ATTEMPT_BEFORE_REDIRECT" if prev["dst"]=="OC" else "REVIEW_LIVE_REPLY"
+        return {"status":"NO_PENDING_HANDOFF","next_actor":prev["dst"],"latest":prev["i"],
+                "comment_id":prev["comment_id"],"next_step":step}
     # Optional owner feedback cannot hide a still-unconsumed technical reply.
     if actor=="ARCH" and prev["kind"] in VISUAL_NOTES and (last is None or int(reply["i"])>int(last)):
         prev=reply
-    if actor=="ARCH" and prev["kind"] in ("RESULT","BLOCK",*VISUAL_NOTES):
-        need(prev["id"]==active,"live reply mismatches active packet; reconcile lookup")
     if actor=="OC":
         need(prev["kind"] in ("TASK","CORRECTION"),"latest message is not implementation authorization")
-        need(prev["id"]==active and prev["base"]==base,"stale or mismatched task; do not execute")
-    return {"status":"PENDING","message":prev}
+        need(prev["base"]==base,"stale or mismatched task; do not execute")
+    return {"status":"PENDING","message":prev,"next_actor":actor,
+            "next_step":"CLAIM" if actor=="OC" else "REVIEW_LIVE_REPLY"}
+
+
+def checkpoint_route(root,state):
+    """Local hint only. Never convert a checkpoint into authority or acceptance."""
+    status=state.get("status")
+    if status in ("COMPLETE","RELEASED"):
+        return dict(next_actor=None,next_step=None)
+    if status=="ACTIVE":
+        return dict(next_actor=None,next_step="CHECK_LIVE_HH1")
+    if status in ("ONBOARDING","BLOCKED_ONBOARDING"):
+        return dict(next_actor=state.get("next_actor") or "ARCH",next_step="RESUME_FIRST_INCOMPLETE_PREREQUISITE")
+    if status=="BLOCKED":
+        return dict(next_actor="ARCH",next_step="RECONCILE_BLOCK_AND_CORRECTION_BUDGET")
+    if status=="VISUAL_PENDING" and state.get("next_actor")=="OWNER":
+        return dict(next_actor="OWNER",next_step="REVIEW_EXACT_PREVIEW_AND_SCENARIOS")
+    route=dict(next_actor="ARCH",next_step="CHECK_OPERATIONS_THEN_NEXT_GROUP" if status=="READY"
+               else "CHECK_EVIDENCE_AND_RESUME_REVIEW")
+    cp=state.get("checkpoint")
+    if status!="READY" or not isinstance(cp,dict) or cp.get("kind")!="VISUAL_PENDING":
+        return route
+    # A partial review can be replayed after a decision unrelated to this flow.
+    # Legacy checkpoints and mismatches require evidence lookup, never a guessed pass.
+    route["next_step"]="CHECK_OPERATIONS_THEN_RECONCILE_REVIEW"
+    pid,sha=cp.get("packet"),cp.get("integrated_sha")
+    phase=state.get("phase")
+    if not (state.get("next_actor")=="ARCH" and not any(state.get(k) is not None for k in ("active_packet","issue"))
+            and phase in ("FRONTEND","INTEGRATION") and isinstance(pid,str) and ID.fullmatch(pid) and isinstance(sha,str)
+            and SHA.fullmatch(sha) and sha!="0"*40):
+        return route
+    from .records import read_record
+    try:
+        group=read_record(root,"group",state.get("next_group"))
+        if group.get("status")!="VISUAL_PENDING" or group.get("stage")!=phase or group.get("visual_required") is not True:
+            return route
+        path=".harness/packets/"+pid+".json"
+        safe_file(root,path)
+        q=read(root,path)
+    except (Block,OSError,ValueError,KeyError,TypeError,AttributeError):
+        # Missing or unreadable hints never authorize advancement.
+        return route
+    if not isinstance(q,dict) or q.get("stage")!=phase:
+        return route
+    scenarios=q.get("visual_scenarios")
+    if (q.get("id")!=pid or q.get("group_id",pid)!=state.get("next_group") or q.get("status")!="APPROVED"
+            or not isinstance(scenarios,list) or not scenarios or not all(isinstance(x,str) and x.strip() for x in scenarios)):
+        return route
+    prior=cp.get("reviewed")
+    refs=prior.get("scenarios") if isinstance(prior,dict) and prior.get("sha")==sha else None
+    if not isinstance(refs,dict):
+        refs={}
+    done=[s for s in scenarios if isinstance(refs.get(s),str) and refs[s].strip()]
+    route["resume_review"]=dict(packet=pid,integrated_sha=sha,reviewed=done,
+                                remaining=[s for s in scenarios if s not in done],evidence_ref=cp.get("evidence_ref"))
+    route["next_step"]="CHECK_OPERATIONS_THEN_RESUME_REVIEW"
+    return route
 
 
 def live_comments(root):
@@ -129,7 +192,8 @@ def live_comments(root):
     need(type(issue) is int and issue>0,"active issue missing")
     repo=p["repository"]
     obj=gh_json("api",f"repos/{repo}/issues/{issue}")
-    need(obj.get("state")=="open" and obj.get("title","").startswith("[HH1] "),"active HH1 issue is not open")
+    need(obj.get("state")=="open" and obj.get("title","").startswith("[HH1] ")
+         and obj.get("number",issue)==issue and not obj.get("pull_request"),"active HH1 issue is not open")
     comments=[]
     for page in range(1,21):
         batch=gh_json("api",f"repos/{repo}/issues/{issue}/comments?per_page=100&page={page}")
@@ -149,6 +213,10 @@ def live_comments(root):
             break
     else:
         raise Block("issue too large; architect reconcile at clean checkpoint")
+    if "comments" in obj:
+        need(type(obj["comments"]) is int and len(comments)==obj["comments"] and
+             len({row.get("id") for row in comments})==len(comments),
+             "incomplete or changing issue comments; reconcile before continuing")
     return state,comments
 
 
@@ -181,8 +249,9 @@ def relay_exhaustion(root,pid,state,comments,*,detail=""):
     need(int(latest["i"])>=int(state.get("last_consumed") or 0),"live HH1 chain older than committed checkpoint; reconcile lookup")
     if latest["src"]=="OC" and latest["kind"]=="BLOCK":
         return {"status":"BLOCK_ALREADY_POSTED","comment_id":latest["comment_id"],
-                "sequence":latest["i"],"next_actor":"ARCH"}
-    if latest["src"]!="ARCH" or latest["dst"]!="OC" or latest["kind"] not in ("TASK","CORRECTION") or latest["i"]==state.get("last_consumed"):
+                "sequence":latest["i"],"next_actor":"ARCH","next_step":"RECONCILE_BLOCK_AND_CORRECTION_BUDGET"}
+    if (latest["src"]!="ARCH" or latest["dst"]!="OC" or latest["kind"] not in ("TASK","CORRECTION")
+            or int(latest["i"])==int(state.get("last_consumed") or 0)):
         return None
     sha=head(root)
     # Never send an old epoch's budget on a dispatch whose base is not local.
@@ -205,28 +274,63 @@ def relay_exhaustion(root,pid,state,comments,*,detail=""):
         body+="\n"+detail
     result=post(root,pid,"BLOCK",body,expected_task=latest)
     return dict(result,status="BLOCK_POSTED" if result["status"]=="POSTED" else "BLOCK_ALREADY_POSTED",
-                next_actor="ARCH",technical_failures=count)
+                next_actor="ARCH",next_step="RECONCILE_BLOCK_AND_CORRECTION_BUDGET",technical_failures=count)
 
 
 def recover_for_oc(root,pid):
     """Operational CLI recovery; check relay before dirty-work or delivery routing."""
     state=read(root,".harness/state.json")
-    if state.get("status")=="ACTIVE" and state.get("active_packet")==pid:
-        state,comments=live_comments(root)
-        blocked=relay_exhaustion(root,pid,state,comments)
-        if blocked is not None:
-            return blocked
+    if state.get("status")!="ACTIVE":
+        return dict(status="NO_PENDING_HANDOFF",state=state.get("status"),**checkpoint_route(root,state))
+    need(state.get("active_packet")==pid,"recovery packet mismatch; preserve work and check current state")
+    state,comments=live_comments(root)
+    blocked=relay_exhaustion(root,pid,state,comments)
+    if blocked is not None:
+        return blocked
+    latest=latest_record(comments)
+    if (not latest or latest["kind"] not in ("TASK","CORRECTION")
+            or int(latest["i"])<=int(state.get("last_consumed") or 0)):
+        return pending(comments,"OC",pid,None,state.get("last_consumed"))
     from .publication import recover
-    return recover(root,pid)
+    return recover(root,pid,latest)
 
 
-def live(root,actor,claim=False,*,restore_work=False):
+def diagnose_dispatch(root,state,task):
+    """One read-only observation on an unchanged dispatch, never a claim or a poll."""
+    from . import publication, ci
+    p=profile(root)
+    need(p["schema"]==2,"diagnose requires profile 2; inspect the legacy publication policy manually")
+    check_origin(root,p)
+    base=task["base"]
+    need(head(root)==publication.remote_head(root,p["branch"])==base,
+         "dispatch base changed; ARCH reconcile before redirecting")
+    branch=publication.branch_name(p,task["id"],root)
+    sha=publication.remote_head(root,branch)
+    pr=publication.topic_pr(p,branch,sha,base)
+    snapshot=dict(issue=state["issue"],sequence=task["i"],branch=branch,head=sha,
+                  pr=pr["number"] if pr else None,ci=None)
+    if sha in (None,base):
+        need(pr is None,"empty publication PR; reconcile with ARCH")
+        return dict(diagnosis=snapshot,next_actor="ARCH",next_step="CHECK_LOCAL_ATTEMPT_OR_REQUEST_RECOVERY_OUTPUT")
+    step="RECOVER_AND_COMPLETE_PR"
+    if pr:
+        checked=ci.check(root,sha,branch,"pull_request")
+        snapshot["ci"]=checked
+        step={"PENDING":"RESUME_DELIVERY_AFTER_CI_CHANGE","SUCCESS":"RECOVER_AND_DELIVER_EXACT_HEAD",
+              "FAILURE":"RECOVER_AND_DIAGNOSE_FAILED_JOB"}[checked["status"]]
+    need(publication.remote_head(root,branch)==sha and publication.remote_head(root,p["branch"])==base,
+         "candidate or base changed during diagnosis; reconcile")
+    return dict(diagnosis=snapshot,next_actor="OC",next_step=step)
+
+
+def live(root,actor,claim=False,*,restore_work=False,diagnose=False):
+    need(not diagnose or (actor=="ARCH" and not claim),"--diagnose requires ARCH without a claim")
     if claim:
         development_root(root)
     need(not restore_work or (claim and actor=="OC"),"--restore-work requires an OC claim")
     state=read(root,".harness/state.json")
     if state.get("status")!="ACTIVE":
-        return {"status":"NO_PENDING_HANDOFF","state":state.get("status")}
+        return dict(status="NO_PENDING_HANDOFF",state=state.get("status"),**checkpoint_route(root,state))
     state,comments=live_comments(root)
     latest=latest_record(comments)
     validate_lineage(root,comments,state["active_packet"])
@@ -234,15 +338,19 @@ def live(root,actor,claim=False,*,restore_work=False):
         blocked=relay_exhaustion(root,state["active_packet"],state,comments)
         if blocked is not None:
             return blocked
-    if actor=="OC" and latest and latest["dst"]=="OC" and latest["id"]==state["active_packet"] and latest["base"]!=head(root):
+    sha=head(root)
+    last=state.get("last_consumed")
+    if (actor=="OC" and latest and latest["kind"] in ("TASK","CORRECTION")
+            and int(latest["i"])>int(last or 0) and latest["id"]==state["active_packet"] and latest["base"]!=sha):
         from .publication import recover
         observed=recover(root,latest["id"],latest)
-        if observed["status"] in ("COMMITTED_LOCAL","PUBLISHED"):
+        if observed["status"] in ("COMMITTED_LOCAL","PUBLISHED","SYNC_REQUIRED","RESUME_WORKTREE"):
             return observed
-    result=pending(comments,actor,state["active_packet"],head(root),state.get("last_consumed"))
+    result=pending(comments,actor,state["active_packet"],sha,last)
     if actor=="ARCH" and result.get("next_actor")=="OC" and latest and latest["kind"] in ("TASK","CORRECTION"):
         result["dispatch"]={k:latest[k] for k in ("id","base","comment_id")}
-        result["next_step"]="CHECK_BRANCH_PR_CI_AND_LOCAL_ATTEMPT_BEFORE_REDIRECT"
+        if diagnose:
+            result.update(diagnose_dispatch(root,state,latest))
     if claim and result["status"]=="PENDING":
         need(actor=="OC","only OC claims implementation")
         task=result["message"]
@@ -271,6 +379,7 @@ def live(root,actor,claim=False,*,restore_work=False):
                 plan_for_packet(root,p,q,gates)
                 result["work"]=claim_work(q)
             write(root,path,record)
+            result["next_step"]="IMPLEMENT_APPROVED_SCOPE"
     return result
 
 
@@ -291,7 +400,12 @@ def emit_task(root,pid):
     state,comments=live_comments(root)
     previous=latest_record(comments)
     validate_lineage(root,comments,pid)
+    last=state.get("last_consumed")
+    need(last is None or (previous and int(previous["i"])>=int(last)),
+         "missing committed checkpoint; check live issue before dispatch")
     if previous and previous["dst"]=="OC" and previous["id"]==pid and previous["base"]==head(root):
+        need(previous["kind"] in ("TASK","CORRECTION") and int(previous["i"])>int(last or 0),
+             "consumed dispatch or closed relay; reconcile before redirecting")
         return {"status":"ALREADY_DISPATCHED","sequence":previous["i"]}
     return {"status":"HEADER_READY","header":dispatch_header(pid,head(root),previous)}
 
@@ -323,8 +437,10 @@ def post(root,pid,kind,body,*,observed=None,checked=None,expected_task=None):
         need(task==expected_task or
              (task["src"]=="OC" and task["kind"]==kind and task["re"]==expected_task["i"]
               and task["base"]==expected_task["base"]),"dispatch changed before reply; reconcile")
+    following = "REVIEW_LIVE_REPLY" if kind=="RESULT" else "RECONCILE_BLOCK_AND_CORRECTION_BUDGET"
     if task["src"]=="OC" and task["kind"]==kind:
-        return {"status":"ALREADY_POSTED","comment_id":task["comment_id"],"sequence":task["i"]}
+        return {"status":"ALREADY_POSTED","comment_id":task["comment_id"],"sequence":task["i"],
+                "next_actor":"ARCH","next_step":following}
     need(state.get("status")=="ACTIVE","packet is not executable")
     need(int(task["i"])>int(state.get("last_consumed") or 0),"task already consumed or stale")
     # A manual BLOCK after a restart must include previous accepted replies.
@@ -372,8 +488,8 @@ def post(root,pid,kind,body,*,observed=None,checked=None,expected_task=None):
                 not any(r.get("id")==last["comment_id"] and r.get("body")==payload for r in rows)):
             raise
         return {"status":"ALREADY_POSTED","comment_id":last["comment_id"],
-                "sequence":last["i"],"next_actor":"ARCH"}
-    response={"status":"POSTED","comment_id":result["id"],"sequence":parse(line)["i"],"next_actor":"ARCH"}
+                "sequence":last["i"],"next_actor":"ARCH","next_step":following}
+    response={"status":"POSTED","comment_id":result["id"],"sequence":parse(line)["i"],"next_actor":"ARCH","next_step":following}
     if kind=="RESULT" and p["schema"]==2:
         response["qualification"]=observed
     return response

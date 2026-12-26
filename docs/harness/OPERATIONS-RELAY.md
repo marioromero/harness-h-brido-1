@@ -20,6 +20,8 @@ PREVIEW: follow the project's approved local preview procedure at the configured
 
 ARCH first checks the checkpoint and open operation. Resume pending work on that issue. For OPERATION_REPLIED, check the reported kind and comment, verify RESULT or reconcile BLOCK, then close before any new dispatch. Conflicting replies require reconciliation. After closure, check the known receipt for the same approved destination, base, target branch/SHA and inputs. Recheck only the missing facts. Rebuild only for actual drift or invalidated evidence. Continue review within the same OK.
 
+In eligible READY state the command returns `next_actor` and `next_step`. OC checks existing effects before completing a pending operation. A confirmed report routes ARCH to verify or reconcile it. Absence of an operation returns ARCH to the review checkpoint or authorized queue. A lookup failure leaves the operation unresolved. Restore that channel and inspect the same issue once before deciding whether a reply is missing.
+
 For a reusable loopback PREVIEW, OC may include one compact line in its normal RESULT, `HH-OPS-PREVIEW <JSON>`. Use exactly these keys with no duplicates.
 
 - `target_sha`, `url`, `listener`, `http_status` identify the exact target, approved HTTP loopback port/path, running process instance and integer status 200.

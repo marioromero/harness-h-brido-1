@@ -34,7 +34,9 @@ def status(root):
         stages=project.progress_counts({r["id"]:r for r in rows})
     first=missing[0] if missing else None
     onboarding_stage=7 if first is None else min(CHECKS.index(first)+1,6)
-    return {"project":p["name"],"repository":p["repository"],"state":s,"onboarding":{"completed":len(CHECKS)-len(missing),
+    from .handoff import checkpoint_route
+    return {"project":p["name"],"repository":p["repository"],"state":s,"continuation":checkpoint_route(root,s),
+            "onboarding":{"completed":len(CHECKS)-len(missing),
             "total":len(CHECKS),"missing":missing,"next":first,"stage":onboarding_stage,"stages_total":7},"progress_by_phase":stages,
             "verified_total":sum(r["verified"] for r in stages.values()),"groups_total":sum(r["total"] for r in stages.values()),"retired_groups":retired}
 
@@ -86,7 +88,8 @@ def main(argv=None,root=None):
         i.add_argument("--"+key,required=True)
     i.add_argument("--branch",default="main")
     i.add_argument("--ui",choices=("none","web","native"),required=True)
-    i.add_argument("--database",choices=("yes","no"),required=True)
+    i.add_argument("--database",choices=("yes","no","local"),required=True,
+                   help="server database (yes), no database (no), or client-only storage (local)")
     i.add_argument("--opencode-major",type=int,required=True)
     i.add_argument("--owner-language",default="es-CL")
     for cmd in ("status","doctor","ready","ci","impact","validate","design-prompt","baseline-clean","core-impact","product-mode"):
@@ -113,6 +116,7 @@ def main(argv=None,root=None):
     h=sub.add_parser("handoff")
     h.add_argument("--actor",choices=("ARCH","OC"),default="OC")
     h.add_argument("--claim",action="store_true")
+    h.add_argument("--diagnose",action="store_true",help="ARCH only: reconcile an unchanged dispatch without writes")
     h.add_argument("--restore-work",action="store_true",
                    help="restore the scoped work summary for an OC claim after context loss")
     h.add_argument("--emit",metavar="PACKET")
@@ -153,9 +157,12 @@ def main(argv=None,root=None):
     audit.add_argument("event")
     audit.add_argument("--observation", help="local normalized JSON for audit summarize")
     sub.add_parser("bundle").add_argument("base")
-    secret=sub.add_parser("credentials")
+    secret=sub.add_parser("credentials",description="Private owner terminal only. Never pass values as arguments.")
     secret.add_argument("service")
-    secret.add_argument("--edit",action="store_true")
+    mode=secret.add_mutually_exclusive_group()
+    mode.add_argument("--edit",action="store_true",help="Review all fields, Enter keeps current")
+    mode.add_argument("--ensure",action="store_true",help="Fill only missing fields outside production")
+    mode.add_argument("--rotate",metavar="FIELD",help="Replace one existing field by name")
     model=sub.add_parser("model")
     model.add_argument("role")
     model.add_argument("--available",action="append",required=True)
@@ -169,7 +176,8 @@ def main(argv=None,root=None):
         if action=="literal-check":
             emit(remote.literal_check(root,args.packet))
         elif action=="credentials":
-            emit(vault.wizard(root,args.service,args.edit))
+            vault.private_host()
+            emit(vault.wizard(root,args.service,args.edit,ensure=args.ensure,rotate=args.rotate))
         elif action=="audit":
             if args.event=="summarize":
                 from .observations import summarize
@@ -205,7 +213,8 @@ def main(argv=None,root=None):
                     raise Block("no matching candidate")
         elif action=="init":
             emit({"status":"SCAFFOLDED_DRAFT","files":project.init(root,name=args.name,repository=args.repo,
-                 branch=args.branch,ui=args.ui,database=args.database=="yes",opencode_major=args.opencode_major,owner_language=args.owner_language)})
+                 branch=args.branch,ui=args.ui,database=args.database!="no",local_database=args.database=="local",
+                 opencode_major=args.opencode_major,owner_language=args.owner_language)})
         elif action=="setup":
             if args.step=="check":
                 p,q=setup.plan(root)
@@ -259,7 +268,10 @@ def main(argv=None,root=None):
         elif action=="handoff":
             from .handoff import emit_task
             need(not (args.emit and args.restore_work),"--restore-work cannot be used with --emit")
-            emit(emit_task(root,args.emit) if args.emit else live(root,args.actor,args.claim,restore_work=args.restore_work))
+            need(not args.diagnose or (args.actor=="ARCH" and not (args.emit or args.claim or args.restore_work)),
+                 "--diagnose requires --actor ARCH without dispatch or claim")
+            emit(emit_task(root,args.emit) if args.emit else live(root,args.actor,args.claim,
+                 restore_work=args.restore_work,diagnose=args.diagnose))
         elif action=="product-mode":
             return ci.product_mode(root)
         elif action=="core-impact":

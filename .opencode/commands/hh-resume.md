@@ -3,4 +3,4 @@ description: Resume current state and exact task without replay
 agent: hh-orchestrator
 ---
 
-Use state, live HH1 and recover for the known active packet. Retain already-injected instructions. Continue at the incomplete step.
+Resume authorized work in this turn. Preserve local edits. For an interrupted ACTIVE task use `python -m harness recover ID` before sync. Check live HH1 and restore a lost claim summary with `handoff --claim --restore-work` only when needed. Resume delivery of the exact candidate after a CI change. A confirmed reply routes ARCH. In READY check the operations relay first. Respect explicit pauses. Report one concrete recovery action and its evidence only if blocked. End completed work without another OK.

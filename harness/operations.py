@@ -180,6 +180,11 @@ def reply_body(q, kind, summary):
     return REPLY + kind + " " + q["target_sha"] + "\n\n" + summary
 
 
+def receipt(status, issue, kind, comment_id):
+    return dict(status=status, issue=issue, kind=kind, comment_id=comment_id, next_actor="ARCH",
+                next_step="VERIFY_OPERATION_AND_RESUME" if kind=="RESULT" else "RECONCILE_OPERATION_BLOCK")
+
+
 def inspect(root, *, retry=None, reuse_profile=None):
     p = profile(root) if reuse_profile is None else reuse_profile
     s = read(root, ".harness/state.json")
@@ -196,7 +201,7 @@ def inspect(root, *, retry=None, reuse_profile=None):
               if not x.get("pull_request") and x.get("title", "").startswith(PREFIX)]
     need(len(issues) <= 1, "multiple operations; ARCH must reconcile")
     if not issues:
-        return {"status": "NO_PENDING_OPERATION"}, None, None
+        return dict(status="NO_PENDING_OPERATION", next_actor="ARCH", next_step="RESUME_REVIEW_OR_NEXT_GROUP"), None, None
     issue = issues[0]
     need(actor(p, issue, "ARCH"), "unexpected operation author")
     q = task(issue.get("body"))
@@ -206,10 +211,10 @@ def inspect(root, *, retry=None, reuse_profile=None):
     if existing:
         if retry:
             need(existing["body"] == reply_body(q, *retry), "different reply already posted; reconcile")
-        return {"status": "OPERATION_REPLIED", "issue": n, "kind": existing["body"].split()[1],
-                "comment_id": existing.get("id")}, None, None
+        return receipt("OPERATION_REPLIED", n, existing["body"].split()[1], existing.get("id")), None, None
     check_revisions(root, p, q)
-    return {"status": "OPERATION_PENDING", "issue": n, "operation": q}, p, q
+    return dict(status="OPERATION_PENDING", issue=n, operation=q, next_actor="OC",
+                next_step="CHECK_EXISTING_EFFECTS_THEN_COMPLETE_OPERATION"), p, q
 
 
 def reply(root, issue, kind, summary):
@@ -234,8 +239,8 @@ def reply(root, issue, kind, summary):
         existing = operation_reply(p, q, paged(endpoint))
         if not existing or not existing.get("id") or existing["body"] != body:
             raise Block("operation reply unconfirmed; check live comments before retry") from None
-        return {"status": "OPERATION_REPLIED", "issue": issue, "kind": kind, "comment_id": existing["id"]}
-    return {"status": "OPERATION_POSTED", "issue": issue, "comment_id": result["id"]}
+        return receipt("OPERATION_REPLIED", issue, kind, existing["id"])
+    return receipt("OPERATION_POSTED", issue, kind, result["id"])
 
 
 def main(argv=None):
