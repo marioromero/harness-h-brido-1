@@ -30,7 +30,7 @@ Mark genuinely inapplicable areas with a brief reason. Keep only actionable proj
 Approved master kit and design-token sources; component composition, layouts/navigation, state management, data adapters, responsive/accessibility conventions. Plain CSS or actual chosen styling stack; no invented framework requirements.
 
 ## Data, API and phase boundaries (if applicable)
-Record approved interfaces, error responses, data ownership and phase paths. For each workflow that uses shared data, identify UI feedback and representative fixtures, the authoritative backend rule and the real integration check. Link the responsible groups, including deferred enforcement. Describe any approved local-only ownership explicitly. Follow the phase boundary in docs/harness/FRONTEND-EXECUTION.md.
+Record approved interfaces, error responses, data ownership and phase paths. For cross-module decisions use one representative agreement per independent boundary under docs/project/architecture/contracts/<ID>.md as described in docs/harness/BACKEND-HANDOFF.md. Link the canonical source from each consuming requirement. For each workflow that uses shared data, identify UI feedback and representative fixtures, the authoritative backend rule and the real integration check. Link the responsible groups, including deferred enforcement. Describe any approved local-only ownership explicitly. Follow the phase boundary in docs/harness/FRONTEND-EXECUTION.md.
 
 ## Verification and delivery
 Applicable test types and coverage, fixtures, gate registry, complete suite, CI/runtime setup, acceptance method and reference to the permanent preview settings in OPERATIONS.md, required regression checks; reviewed input-dependency boundaries for optional CI/local reuse. See .harness/project.json and .harness/gates.json for executable policy.
@@ -48,4 +48,4 @@ Optional short map of module/phase/view rule files under `docs/project/architect
 Update the canonical rule when an approved decision changes it; avoid copying shared rules into every packet.
 
 ## First backend operation, when applicable
-Identify the approved requirement, native entry point, actor and scope, rule, effect, response and rejection behavior. Name the server suite, discovery path and evidence per QUALITY.md. Link the relevant group notes per BACKEND-HANDOFF.md.
+Identify the approved requirement, native entry point, actor and scope, rule, effect, response and rejection behavior. Start with only the shared decisions it needs. Name the server suite, discovery path and evidence per QUALITY.md. Verify an isolated target and minimum grants before the first authorized service operation. Link the relevant group notes per BACKEND-HANDOFF.md.

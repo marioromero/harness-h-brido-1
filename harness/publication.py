@@ -188,7 +188,7 @@ def published_from_base(root,p,pid,base,target,dirty):
          "publication moved during recovery; reconcile with ARCH")
     if pr:
         evidence["pr"]=pr["number"]
-    return dict(evidence,status="PUBLISHED",branch=target,next_step="DELIVER")
+    return dict(evidence,status="PUBLISHED",branch=target,next_actor="OC",next_step="DELIVER")
 
 
 def recover(root,pid,task=None,*,include_step=True):
@@ -221,33 +221,34 @@ def recover(root,pid,task=None,*,include_step=True):
             if published:
                 return published
         need(not dirty or claimed,"dirty worktree without matching task checkpoint; preserve and reconcile")
-        return {"status":"RESUME_WORKTREE" if claimed else "READY_TO_CLAIM","base":base,"branch":current,"dirty":dirty,
+        return {"status":"RESUME_WORKTREE" if claimed else "READY_TO_CLAIM","base":base,"branch":current,"dirty":dirty,"next_actor":"OC",
                 "next_step":(proof.resume_step(root,pid) if include_step else None) if claimed else "CLAIM"}
     parents=git(root,"show","-s","--format=%P",sha).decode().split()
     if parents!=[base] and not (p["schema"]==2 and current==target and ancestor(root,base,sha)):
         need(not dirty and not claimed and current==p["branch"],
              "local HEAD differs from claimed task; preserve and reconcile")
-        return {"status":"SYNC_REQUIRED","head":sha,"base":base}
+        return {"status":"SYNC_REQUIRED","head":sha,"base":base,"next_actor":"OC",
+                "next_step":"SAFE_SYNC_THEN_RECHECK_HANDOFF"}
     if dirty and p["schema"]==2 and current==target and claimed:
         committed_evidence(root,pid,sha,base)
         need(remote_head(root,target)==sha,"reconcile unpublished work before correction")
-        return {"status":"RESUME_WORKTREE","base":base,"branch":current,"dirty":True,"next_step":"CORRECT_OR_DELIVER"}
+        return {"status":"RESUME_WORKTREE","base":base,"branch":current,"dirty":True,"next_actor":"OC","next_step":"CORRECT_OR_DELIVER"}
     need(not dirty,"published candidate has local changes; preserve and reconcile")
     need(current==target,"reviewed publication is on the wrong branch")
     evidence=committed_evidence(root,pid,sha,base)
     remote=remote_head(root,target)
     if remote==sha:
-        return dict(evidence,status="PUBLISHED",branch=target,next_step="DELIVER")
+        return dict(evidence,status="PUBLISHED",branch=target,next_actor="OC",next_step="DELIVER")
     need(base_allowed(root,p,target,base) or (p["schema"]==2 and remote and ancestor(root,remote,sha)),"publication branch moved; never force push")
-    return dict(evidence,status="COMMITTED_LOCAL",branch=target,next_step="DELIVER")
+    return dict(evidence,status="COMMITTED_LOCAL",branch=target,next_actor="OC",next_step="DELIVER")
 
 
-def ensure_pr(root,p,pid,sha,target):
+def ensure_pr(root,p,pid,sha,target,*,base=None):
     repo=p["repository"]
     owner=repo.split("/",1)[0]
     endpoint=f"repos/{repo}/pulls?state=open&head={quote(owner+':'+target,safe='')}&base={quote(p['branch'],safe='')}"
     if p["schema"]==2:
-        pr=topic_pr(p,target,sha)
+        pr=topic_pr(p,target,sha,base)
         existing=[pr] if pr else []
     else:
         existing=handoff.gh_json("api",endpoint)
@@ -255,12 +256,22 @@ def ensure_pr(root,p,pid,sha,target):
     if existing:
         result=existing[0]
     else:
-        result=handoff.gh_json("api","--method","POST",f"repos/{repo}/pulls",
-                               "-f","title=HH "+pid,"-f","head="+target,"-f","base="+p["branch"],
-                               "-f","body=Isolated candidate "+sha+". Merge only after exact CI.")
-    need(result.get("number") and result.get("state")=="open" and
+        try:
+            result=handoff.gh_json("api","--method","POST",f"repos/{repo}/pulls",
+                                   "-f","title=HH "+pid,"-f","head="+target,"-f","base="+p["branch"],
+                                   "-f","body=Isolated candidate "+sha+". Merge only after exact CI.")
+        except (Block,OSError,ValueError,subprocess.SubprocessError):
+            # A timeout may follow a successful create. One lookup, no second POST.
+            if p["schema"]!=2:
+                raise
+            result=topic_pr(p,target,sha,base)
+            if result is None:
+                raise
+    need(isinstance(result,dict) and result.get("number") and result.get("state")=="open" and
          result.get("head",{}).get("sha")==sha and result.get("head",{}).get("ref")==target and
-         result.get("base",{}).get("ref")==p["branch"],"PR identity mismatch")
+         result.get("base",{}).get("ref")==p["branch"] and
+         (p["schema"]!=2 or (result["head"].get("repo",{}).get("full_name")==repo and
+                              (base is None or result["base"].get("sha")==base))),"PR identity mismatch")
     return result["number"]
 
 
@@ -301,7 +312,12 @@ def publish(root,pid):
         if p["schema"]==2:
             need(remote_head(root,p["branch"])==base,"base advanced during preparation")
             topic_pr(p,target,remote_head(root,target),base)
-        git(root,"push","origin",observed["head"]+":refs/heads/"+target,timeout=120)
+        try:
+            git(root,"push","origin",observed["head"]+":refs/heads/"+target,timeout=120)
+        except (Block,OSError,subprocess.SubprocessError):
+            # Reconcile the effect without replaying the write or changing branches.
+            if remote_head(root,target)!=observed["head"]:
+                raise
         if p["schema"]==2:
             need(remote_head(root,target)==observed["head"]==head(root),"topic readback mismatch")
             observed.update(status="PUBLISHED",next_step="DELIVER")
@@ -310,6 +326,6 @@ def publish(root,pid):
         status=observed["status"]
     need(status=="PUBLISHED","publication not ready: "+status)
     if p["publication"]=="PR":
-        observed["pr"]=ensure_pr(root,p,pid,observed["head"],target)
+        observed["pr"]=ensure_pr(root,p,pid,observed["head"],target,base=base)
     observed["ci_event"]="pull_request" if p["publication"]=="PR" else "push"
     return observed

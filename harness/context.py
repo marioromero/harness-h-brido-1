@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from .common import *
-from .project import receipt_ok, architecture_refs, ui_scope
-from .records import read_record
+from .project import receipt_ok, architecture_refs, ui_scope, contract_hashes
+from .records import read_record, RETIRED
 
 ONBOARDING_DOCS = {
     "repository": ("BOOTSTRAP.md", "ONBOARDING.md"),
@@ -44,6 +44,9 @@ def route(root, actor="ARCH", since=None, retained=()):
         result["context_limit"]=model["context_limit"]
     if "progress_by_phase" in s:
         result["progress_by_phase"]=s["progress_by_phase"]
+    if actor == "ARCH":
+        from .handoff import checkpoint_route
+        result["continuation"] = checkpoint_route(root, s)
     always=[".harness/state.json"]
     if s.get("phase")=="ONBOARDING":
         checks=read(root,".harness/readiness.json")["checks"]
@@ -60,6 +63,8 @@ def route(root, actor="ARCH", since=None, retained=()):
         docs.append("docs/project/ARCHITECTURE.md")
         if actor=="ARCH":
             docs.append("docs/harness/HANDOFF.md")
+            if s.get("phase")=="BACKEND" and s.get("status")=="READY":
+                docs.append("docs/harness/BACKEND-HANDOFF.md")
         ui=p["ui"]!="none" and s.get("phase") in ("FRONTEND","INTEGRATION")
         pid=s.get("active_packet")
         if pid:
@@ -96,7 +101,7 @@ def route(root, actor="ARCH", since=None, retained=()):
         if s.get("status")=="READY":
             result["live_handoff"]="READY: reconcile operations first. Resume authorized review before new work."
             checkpoint=s.get("checkpoint") or {}
-            if actor=="ARCH" and checkpoint.get("kind")=="VISUAL_PENDING":
+            if actor=="ARCH" and isinstance(checkpoint,dict) and checkpoint.get("kind")=="VISUAL_PENDING":
                 result["review_pending"]={k:checkpoint[k] for k in ("packet","issue","evidence_ref","integrated_sha") if k in checkpoint}
         elif s.get("status")=="ACTIVE":
             result["live_handoff"]="ACTIVE: next_actor is a committed checkpoint only. Read the complete current HH1 chain; a matching newer RESULT/BLOCK routes ARCH regardless of checkpoint. If lookup fails report the error, not waiting."
@@ -126,7 +131,13 @@ def lookup(root, kind, identifier):
     """Read the indexed JSON locally; return only the requested record."""
     need(isinstance(identifier,str) and 0<len(identifier)<=128,"invalid lookup ID")
     if kind in ("requirement","group","decision"):
-        return read_record(root,kind,identifier)
+        row = read_record(root,kind,identifier)
+        if kind == "group" and row.get("status") not in RETIRED:
+            if read(root,".harness/project.json")["schema"] == 2:
+                hashes = contract_hashes(root, (read_record(root,"requirement",rid) for rid in row["requirements"]))
+                if hashes:
+                    return dict(row, contract_hashes=hashes)
+        return row
     elif kind=="component":
         rows=read(root,".harness/design.json")["components"]
     else:

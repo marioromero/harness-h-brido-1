@@ -7,6 +7,12 @@ from contextlib import contextmanager
 from .common import *
 
 KEY = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
+PURPOSES = {"USER":"Account identifying the authorized service user",
+            "PASSWORD":"Authenticate the approved service account",
+            "PASS":"Authenticate the approved service account",
+            "TOKEN":"Authorize the service call with the assigned scope",
+            "HOST":"Identify the approved endpoint",
+            "PORT":"Select the approved service port"}
 
 
 def guard(root):
@@ -114,13 +120,18 @@ def valid(value):
 def load(path):
     private(path)
     data={}
-    for line in path.read_text(encoding="utf8").splitlines():
-        key,_,raw=line.partition("=")
-        need(KEY.fullmatch(key) and key not in data,"invalid credential key")
-        value=json.loads(raw)
-        valid(value)
-        data[key]=value
-    return data
+    try:
+        for line in path.read_text(encoding="utf8").splitlines():
+            key,_,raw=line.partition("=")
+            need(KEY.fullmatch(key) and key not in data,"invalid credential key")
+            value=json.loads(raw)
+            valid(value)
+            data[key]=value
+        return data
+    except (ValueError,RecursionError):
+        # Parsing errors can carry the raw document or bytes.
+        pass
+    raise Block("repair the private credential file locally")
 
 
 def save(path,data):
@@ -139,18 +150,24 @@ def save(path,data):
         tmp.unlink(missing_ok=True)
 
 
-def fields(root,service):
-    name,env=service.split(".")
-    need(re.fullmatch("[A-Z][A-Z0-9]{0,19}",name) and env in ("LOCAL","TEST","STAGING","PRODUCTION"),
+def _service(root,service):
+    need(isinstance(service,str) and
+         re.fullmatch(r"[A-Z][A-Z0-9]{0,19}\.(LOCAL|TEST|STAGING|PRODUCTION)",service),
          "invalid service or environment")
-    config=read(root,".harness/delivery.json")["services"][service]
-    if env=="PRODUCTION":
-        need(config.get("authorization"),"specific authorization required")
-    keys=config["fields"]
-    need(isinstance(keys,list) and keys and len(keys)==len(set(keys)),"invalid fields")
-    result={k:name+"_"+env+"_"+k for k in keys}
-    need(all(KEY.fullmatch(k) and KEY.fullmatch(v) for k,v in result.items()),"invalid credential field")
-    return result
+    config=read(root,".harness/delivery.json").get("services",{}).get(service)
+    need(isinstance(config,dict),"review the approved service in delivery.json")
+    if service.endswith(".PRODUCTION"):
+        need(config.get("authorization"),"specific production authorization required")
+    keys=config.get("fields")
+    need(isinstance(keys,list) and keys and all(isinstance(k,str) and KEY.fullmatch(k) for k in keys)
+         and len(keys)==len(set(keys)),"invalid credential fields")
+    result={k:service.replace(".","_")+"_"+k for k in keys}
+    need(all(KEY.fullmatch(v) for v in result.values()),"invalid credential field length")
+    return result,config
+
+
+def fields(root,service):
+    return _service(root,service)[0]
 
 
 def selected(root,service):
@@ -161,23 +178,88 @@ def selected(root,service):
         return {k:values[v] for k,v in keys.items()}
 
 
-def wizard(root,service,edit=False):
+def private_host():
+    need(not any(os.environ.get(k,"").lower() not in ("","0","false")
+                 for k in ("CI","GITHUB_ACTIONS")),"use isolated CI service configuration")
+
+
+def verified(root,service,probe,*,assist=False):
+    """Private adapter only. Bind the callback to the approved target and grants.
+
+    It must be read-only, bounded and silent. Never discover or run a probe
+    from project data. Return the checked values only to the calling adapter.
+    """
+    private_host()
+    need(isinstance(service,str) and not service.endswith(".PRODUCTION"),
+         "choose an approved non-production service")
     try:
-        keys=fields(root,service)
+        values=selected(root,service)
+    except KeyError:
+        if not assist:
+            raise Block("owner: run credentials "+service+" --ensure privately") from None
+        wizard(root,service,ensure=True)
+        values=selected(root,service)
+    try:
+        status=probe(values.copy())
+    except KeyboardInterrupt:
+        status="CANCELLED"
+    except Exception:
+        # A provider exception may include credentials, a URL or a response body.
+        status=None
+    if type(status) is str:
+        if status=="OK":
+            return values
+        if status=="CANCELLED":
+            raise Block("cancelled: resume the private verification when ready")
+        if status in ("INVALID","EXPIRED"):
+            raise Block(status+": owner: rotate only the rejected field in the private terminal")
+        if status=="INSUFFICIENT":
+            raise Block("INSUFFICIENT: ask the service administrator for the approved minimum grant on "+service)
+    raise Block("NOT_VERIFIED: retry the private read-only check when the service is available")
+
+
+def wizard(root,service,edit=False,*,ensure=False,rotate=None):
+    """Private input only. Keep --edit semantics and the original file format."""
+    try:
+        need(sum((edit,ensure,rotate is not None))<=1,"choose one credential mode")
+        keys,config=_service(root,service)
+        need(not ensure or not service.endswith(".PRODUCTION"),
+             "use the separately authorized production procedure")
+        need(rotate is None or rotate in keys,"choose an approved field name")
+        purposes=config.get("purposes",{})
+        need(isinstance(purposes,dict) and purposes.keys()<=keys.keys() and
+             all(isinstance(v,str) and v.strip() and v.isprintable() and len(v)<=200
+                 and redact(v)==v for v in purposes.values()),"review public field purposes")
         with locked(root) as path, warnings.catch_warnings():
             warnings.simplefilter("error",getpass.GetPassWarning)
             data=load(path)
+            need(rotate is None or keys[rotate] in data,"field missing: fill missing fields first")
             for label,key in keys.items():
-                print(label,"PRESENT" if key in data else "MISSING")
-                if not edit:
+                if rotate is not None and label!=rotate:
                     continue
-                need(sys.stdin.isatty() and sys.stderr.isatty(),"use private terminal")
-                value=getpass.getpass(label+" (Enter keeps current): ")
-                if value:
-                    valid(value)
-                    need(value==getpass.getpass("Confirm: "),"confirmation mismatch")
-                    data[key]=value
-                    save(path,data)
-            return {"connection":"NOT_CHECKED"}
-    except (Exception,KeyboardInterrupt):
-        raise Block("credential operation stopped; check private console, fields, permissions and lock") from None
+                print(label,"PRESENT" if key in data else "MISSING")
+                if not (edit or rotate or (ensure and key not in data)):
+                    continue
+                need(sys.stdin.isatty() and sys.stderr.isatty(),"use a private terminal")
+                purpose=purposes.get(label) or PURPOSES.get(label,"Required by the approved service adapter")
+                print(service,"-",purpose,file=sys.stderr)
+                hint="Enter keeps current" if edit else "Enter cancels"
+                value=getpass.getpass(label+" ("+hint+"): ")
+                if not value and edit:
+                    continue
+                if not value:
+                    raise KeyboardInterrupt
+                valid(value)
+                need(value==getpass.getpass("Confirm: "),"confirmation mismatch: retry privately")
+                data[key]=value
+                save(path,data)
+            missing=[label for label,key in keys.items() if key not in data]
+            return {"status":"MISSING" if missing else "CONFIGURED","missing":missing,
+                    "connection":"NOT_CHECKED","next_step":"FILL_MISSING" if missing else "VERIFY_TARGET_AND_GRANTS"}
+    except (KeyboardInterrupt,EOFError):
+        raise Block("cancelled: confirmed fields retained, resume privately") from None
+    except Block:
+        raise
+    except Exception:
+        pass
+    raise Block("credential operation stopped: inspect private configuration and lock locally")

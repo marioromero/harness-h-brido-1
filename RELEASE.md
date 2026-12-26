@@ -1,4 +1,12 @@
-# Harness Híbrido 2.6.3
+# Harness Híbrido 3.0.0
+
+## Versión 3.0.0
+
+- ARCH separa la interacción, la respuesta simulada y las obligaciones de cada fase. OpenCode conserva el alcance aprobado y comunica duplicaciones concretas. Se mantienen las tres aceptaciones y las pruebas obligatorias.
+- Los módulos pueden compartir un [contrato representativo](docs/harness/BACKEND-HANDOFF.md). El perfil 2 comprueba sus referencias y huellas en los paquetes activos y en la cobertura vigente. La primera operación de servidor prueba la regla en su autoridad real.
+- Los comandos de estado muestran cómo continuar una revisión. ARCH puede diagnosticar un relevo sin avance. La entrega conserva su resumen al interrumpirse la espera y reconcilia resultados inciertos de publicación.
+- La opción local reconoce la autoridad del cliente. Un proyecto visual puede aplazar la conexión de servidor hasta la primera necesidad justificada. El propietario completa solo campos ausentes en la consola privada. La conexión y los permisos se verifican por separado.
+- Se conservan el esquema 2, HH1 y las opciones de reutilización existentes. Revisa [cómo actualizar](docs/harness/BOOTSTRAP.md#updating-an-existing-project) antes de adoptar los cambios. Las secciones siguientes describen versiones anteriores.
 
 ## Versión 2.6.3 · segunda revisión
 

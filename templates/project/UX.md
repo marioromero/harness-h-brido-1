@@ -11,3 +11,5 @@ Identify approved component IDs in .harness/design.json, variants, terminology, 
 
 ## Individual views and acceptance
 When a view needs design, use the [view template](../../templates/view-spec.md) under docs/project/architecture/views/ and link from packet.architecture_refs. Keep exact composition and deviations there. Reference project-specific preview settings in OPERATIONS.md and the existing acceptance contract in `docs/harness/HANDOFF.md`.
+
+For new work and fixes, keep the interaction real. Use synthetic examples, in-memory navigation state or controlled responses as needed. Explain when a task requires continuity across reloads or sessions. Link authoritative guarantees and integration checks by requirement ID under `docs/harness/BACKEND-HANDOFF.md`. Preserve approved local and offline behavior.

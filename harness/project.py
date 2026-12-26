@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 from pathlib import Path
 
@@ -9,12 +10,14 @@ from .common import *
 from .records import records, scope_decision, group_evidence, RETIRED
 
 
-def init(root: Path, *, name, repository, branch, ui, database, opencode_major, owner_language="es-CL"):
+def init(root: Path, *, name, repository, branch, ui, database, opencode_major, owner_language="es-CL",
+         local_database=False):
     need(REPO.fullmatch(repository), "repository must be owner/name")
     need(repository.lower()!=(template_repository(root) or "").lower(),"copy template into a different project repository first")
     need(not (root/".harness/project.json").exists() or read(root,".harness/project.json").get("repository")==repository,"existing project identity differs")
     versions=supported_opencode(root)
     need(name.strip() and ui in ("none","web","native") and str(opencode_major) in versions, "invalid project parameters")
+    need(not local_database or database and ui != "none", "a client database requires a UI")
     template = root / "templates/project"
     from .vault import prepare
     outputs = {}
@@ -26,8 +29,13 @@ def init(root: Path, *, name, repository, branch, ui, database, opencode_major, 
             if path.name == "project.json":
                 data.update(name=name, repository=repository, branch=branch, ui=ui,
                             database=database, opencode_major=opencode_major, owner_language=owner_language)
+                if local_database:
+                    data["database_owner"] = "CLIENT"
+                    data["required_categories"]["BACKEND"] = []
             if path.name == "design.json" and ui == "none":
                 data.update(status="NOT_APPLICABLE", reason="Approved project is headless; confirm during onboarding.")
+            if path.name == "delivery.json" and database and ui != "none" and not local_database:
+                data["database"] = {"status": "DEFERRED"}
             outputs[".harness/" + path.name] = (json.dumps(data, ensure_ascii=False, indent=2)+"\n").encode()
     outputs["opencode.json"] = (root / "templates" / versions[str(opencode_major)]).read_bytes()
     for target in outputs:
@@ -60,12 +68,65 @@ def requirements(root):
     return result
 
 
-def roadmap(root, p, req):
+CONTRACTS = "docs/project/architecture/contracts/"
+
+
+def is_contract(ref):
+    if not isinstance(ref,str):
+        return False
+    normalized = posixpath.normpath(ref.strip().replace("\\","/")).lstrip("/")
+    return normalized.casefold().startswith(CONTRACTS) or ref.casefold().startswith(CONTRACTS)
+
+
+def contract_hashes(root, requirements, cache=None):
+    """Read each opted-in agreement once per planning/validation pass."""
+    cache = {} if cache is None else cache
+    result = {}
+    for row in requirements:
+        refs = row.get("spec_refs", [])
+        need(isinstance(refs, list), "expected a list of spec_refs on " + row["id"])
+        for ref in refs:
+            if not is_contract(ref):
+                continue
+            identifier = ref[len(CONTRACTS):-3]
+            need(ref.startswith(CONTRACTS) and ref.endswith(".md") and ID.fullmatch(identifier)
+                 and not re.fullmatch(r"CON|PRN|AUX|NUL|(?:COM|LPT)[1-9]", identifier),
+                 "use one portable canonical contract ID and path")
+            if ref not in cache:
+                path = safe_file(root, ref)
+                need(path.is_file(), "missing shared contract " + ref)
+                raw = path.read_bytes().replace(b"\r\n", b"\n")
+                lines = raw.decode("utf-8-sig").splitlines()
+                need([s.strip() for s in lines if s.strip().startswith("Status:")] == ["Status: APPROVED"]
+                     and any(s.strip() and not s.lstrip().startswith(("#", "Status:")) for s in lines),
+                     "approve a substantive shared contract before use: " + ref)
+                cache[ref] = hash_bytes(raw)
+            result[ref] = cache[ref]
+    return result
+
+
+def check_contracts(q, expected, *, historical=False, retired=()):
+    """The immutable packet binds the approved contract, including after acceptance."""
+    if historical and not expected and "contract_hashes" not in q:
+        return  # Legacy architecture references predate the shared binding.
+    refs = q.get("architecture_refs", [])
+    need(isinstance(refs, list) and all(isinstance(ref,str) for ref in refs), "invalid packet references")
+    links = {ref for ref in refs if is_contract(ref)}
+    hashes = q.get("contract_hashes", {})
+    need(isinstance(hashes,dict) and links == hashes.keys()
+         and links - set(retired) == expected.keys()
+         and all(hashes.get(k) == v for k,v in expected.items()),
+         "shared contract drift in " + q["id"] + " — compare context --group "
+         + q.get("group_id", q["id"]) + " and reopen affected work before dispatch")
+
+
+def roadmap(root, p, req, *, agreements=None):
     from .proof import validate_budget
     rows = records(root,"group")
     need(isinstance(rows,list) and rows, "roadmap is empty")
     groups = {}
     active_req={k:v for k,v in req.items() if v["status"]=="APPROVED"}
+    agreements = {} if agreements is None else agreements
     covered = set()
     ui_covered = set()
     backend_covered = set()
@@ -98,8 +159,10 @@ def roadmap(root, p, req):
             continue
         need(set(rs)<=active_req.keys(),"active group references retired requirement: "+rid)
         need(all(groups[d]["status"] not in RETIRED for d in deps),"active dependency was retired: "+rid)
+        expected = (contract_hashes(root, (req[k] for k in rs), agreements)
+                    if p["schema"] == 2 else None)
         if row["status"] == "VERIFIED":
-            verified_group(row,root)
+            verified_group(row,root,expected=expected,requirements_by_id=req)
         covered.update(rs)
         if stage == "FRONTEND":
             ui_covered.update(rs)
@@ -118,12 +181,19 @@ def roadmap(root, p, req):
     return groups
 
 
-def verified_group(row,root=None):
+def verified_group(row,root=None,*,expected=None,requirements_by_id=None):
     e = group_evidence(root,row)
     sha = e.get("published_sha","")
     if root is not None and read(root,".harness/project.json")["schema"]==2:
         from .policy import receipt
-        receipt(root,row,e)
+        accepted = receipt(root,row,e)
+        if expected is not None:
+            # receipt() has already checked the OWNER decision for every removed ID.
+            # Exclude only links unique to retired requirements. Current consumers win.
+            removed = set(accepted["requirements"]) - set(row["requirements"])
+            retired = {ref for rid in removed for ref in requirements_by_id[rid].get("spec_refs",[])
+                       if is_contract(ref) and ref not in expected}
+            check_contracts(accepted, expected, historical=True, retired=retired)
     else:
         need(SHA.fullmatch(sha) and e.get("gates")=="GATES_PASS" and e.get("qa") in ("APPROVED","APROBADO")
          and e.get("ci")=="SUCCESS" and e.get("ci_runs") and e.get("review_ref") and e.get("verify_ref"),
@@ -212,7 +282,7 @@ def receipt_ok(row):
     return isinstance(row,dict) and row.get("status")=="PASS" and row.get("actor") in ("ARCH","OC","OWNER","CI") and bool(row.get("evidence")) and bool(row.get("observed_at"))
 
 
-def readiness(root,design_paths=()):
+def readiness(root,design_paths=(),*,agreements=None):
     """Structural/evidence-reference checks. Human truth is independently observed."""
     from .gates import registry, applicable
     p = profile(root)
@@ -225,7 +295,7 @@ def readiness(root,design_paths=()):
         need(path.is_file() and re.search(r"(?m)^Status: APPROVED\s*$", path.read_text(encoding="utf-8-sig")),
              "project contract not approved: " + name)
     req = requirements(root)
-    groups = roadmap(root,p,req)
+    groups = roadmap(root,p,req,agreements=agreements)
     if p["schema"]==2:
         from .policy import onboarding
         onboarding(root,p,groups)
@@ -246,7 +316,8 @@ def readiness(root,design_paths=()):
         for item in forbidden:
             relative_path(item,prefix=True)
         applicable(gates,p,phase)
-    if p["ui"]!="none" and (p["database"] or any(r["status"]=="APPROVED" and r["backend"] for r in req.values())):
+    server_db = p["database"] and not (p["schema"] == 2 and p.get("database_owner") == "CLIENT")
+    if p["ui"]!="none" and (server_db or any(r["status"]=="APPROVED" and r["backend"] for r in req.values())):
         front=p["phase_paths"].get("FRONTEND",[])
         back=p["phase_paths"].get("BACKEND",[])
         excluded=p["phase_forbidden_paths"].get("FRONTEND",[])
@@ -339,7 +410,7 @@ def validate(root):
     return "PROJECT_CONTRACTS_VALID"
 
 
-def architecture_refs(root,q):
+def architecture_refs(root,q,*,approved=()):
     refs=q.get("architecture_refs",[])
     need(isinstance(refs,list) and all(isinstance(path,str) for path in refs)
          and len(set(refs))==len(refs),"invalid architecture references")
@@ -347,6 +418,8 @@ def architecture_refs(root,q):
         relative_path(path)
         need(path.startswith("docs/project/architecture/") and path.endswith(".md"),
              "architecture reference outside canonical rules directory")
+        if path in approved:
+            continue
         rule=safe_file(root,path)
         need(rule.is_file() and re.search(r"(?m)^Status: APPROVED\s*$",rule.read_text(encoding="utf-8-sig")),
              "referenced architecture rules not approved: "+path)
@@ -389,10 +462,11 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     need(not q.get("trial_only"), "local trial cannot become active product work")
     design_paths=q.get("design_changes",[])
     need(isinstance(design_paths,list) and all(isinstance(n,str) and any(path_matches(n,a) for a in q.get("allowed_paths",[])) for n in design_paths),"invalid packet design change scope")
-    p, req, groups, gates = readiness(root,design_paths)
+    agreements = {}
+    p, req, groups, gates = readiness(root,design_paths,agreements=agreements)
     check_progress(state,groups)
     need(q.get("id")==pid and q.get("status")=="APPROVED" and q.get("approval_basis"), "packet not APPROVED")
-    refs=architecture_refs(root,q)
+    refs=architecture_refs(root,q,approved=agreements)
     ui_scope(p,q,refs)
     group = groups.get(q.get("group_id",pid))
     need(group and q.get("stage")==group["stage"] and group["status"] in (("APPROVED",) if execution else ("APPROVED","PUBLISHED","VISUAL_PENDING","BLOCKED")), "packet/roadmap mismatch")
@@ -400,6 +474,8 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     budget=group.get("correction_budget",{"epoch":0,"failures":[]})
     need(budget["epoch"]==state.get("correction_epoch",0),"invalid group correction budget/epoch")
     need(q.get("requirements") and set(q["requirements"])==set(group["requirements"]) and string_criteria(q.get("acceptance")), "packet acceptance/requirements mismatch")
+    if p["schema"] == 2:
+        check_contracts(q, contract_hashes(root, (req[k] for k in group["requirements"]), agreements))
     need(set(q.get("depends_on",[]))==set(group["depends_on"]), "packet dependencies mismatch")
     for dep in group["depends_on"]:
         need(groups[dep]["status"]=="VERIFIED","dependency not VERIFIED: "+dep)

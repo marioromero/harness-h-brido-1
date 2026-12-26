@@ -19,6 +19,21 @@ Use the relevant questions internally at design and review, with depth set by th
 
 For `DESIGN`, resolve the answers in [the conceptual view spec](../../templates/view-spec.md) under the [packet contract](DATA-SCHEMAS.md). For `PRESERVE`, verify the existing design still fits. Escalate a material layout decision to `DESIGN` before dispatch. Preserve accepted behavior outside the authorized scope.
 
+## Scope the experience
+
+Before dispatch and at review, including corrections and regressions, walk the task with the future adapter in mind. What can the person do or observe? Which client behavior survives integration? Could one example or a controlled response prove it? Does each assertion protect that experience or a stable contract? Would a reload or second session change the acceptance decision? Resolve this internally.
+
+Write `acceptance` and `visual_scenarios` around observable outcomes. Scope the smallest supporting simulation in the existing packet. Check the actual diff, file checks and tests against the same boundary. Keep interaction, useful validation, accessibility, navigation, drafts and recovery real.
+
+| What the person needs | Starting point |
+| --- | --- |
+| Browse, filter or inspect a detail or past event | Deterministic synthetic examples outside the component |
+| Create, edit, cancel or see an update after navigation | In-memory state for that journey |
+| Experience pending, denial, failure, conflict, retry or success | Controlled responses through the interface the client will keep |
+| Resume after reload or coordinate sessions | Only when essential, specify why, which state, lifetime, isolation and removal or continued ownership |
+
+For a shared guarantee, link the requirement ID, criterion and responsible backend and integration groups using [the existing handoff](BACKEND-HANDOFF.md). A client may display a rejection without calculating who wins. When the client owns data locally or offline, implement and test the approved local guarantees there. Assign any later reconciliation to its actual authority.
+
 ## Proportionate UX research
 
 Choose by user impact before settling the design. The most demanding applicable row wins, even for a small diff. This guides ARCH within existing planning and review. Keep scope classification, scenarios and acceptance gates unchanged.
@@ -77,7 +92,7 @@ Keep all permitted categories reachable on narrow screens without clipping or ov
 
 Use the audience's language and concise action verbs. Keep necessary constraints, functional labels, actionable errors and required messages. Fix unclear labels before adding explanations. Remove filler, repeated subtitles, future promises, implementation notices and permanent success prose. Keep status and counts truthful at their actual granularity. Separate planned from actual outcomes, private from shared information and audit detail from task feedback.
 
-After a change, give timely feedback and refresh every affected representation from the authoritative state, including synthetic state in FRONTEND. Preserve input and prior outcomes on failure. Keep Save and Cancel near the relevant edits, warn before loss and avoid unexpected reordering. Check accessible names, contrast, text equivalents for color, logical keyboard operation, modal focus containment and return, responsive layouts, applicable themes and loading, empty, failure and recovery states.
+After a change, give timely feedback and refresh affected views from the accepted response or current journey state. Preserve input and prior outcomes on failure. Keep Save and Cancel near the relevant edits, warn before loss and avoid unexpected reordering. Check accessible names, contrast, text equivalents for color, logical keyboard operation, modal focus containment and return, responsive layouts, applicable themes and loading, empty, failure and recovery states.
 
 ## Acceptance of the affected flow
 

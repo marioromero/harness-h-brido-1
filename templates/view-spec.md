@@ -23,7 +23,7 @@ Only where applicable, resolve trigger, condition, permission, reveal, cancel an
 Only additional exact messages and indispensable disclosures. Omit repeated labels and filler.
 
 ## 6. States, work preservation, accessibility and responsive behavior
-Resolve loading, empty, error, conflict, feedback, cross-view updates, draft retention, local Save/Cancel, keyboard, narrow layouts and themes where behavior differs from shared rules.
+Resolve loading, empty, error, conflict, retry, feedback, cross-view updates, draft retention, local Save/Cancel, keyboard, narrow layouts and themes where behavior differs from shared rules. Explain which changes remain visible during navigation. Specify persistence across reloads or sessions only when the task depends on it.
 
 ## 7. Anti-degradation plan and visual acceptance criteria
-For existing views, identify what stays, moves, combines or disappears and why. Reference the analogous accepted screen/shared pattern and justified differences. Link packet.visual_scenarios once. Cover observable outcomes of the complete affected flow, including pre-existing controls, secondary paths, return, permissions and deferred loading as applicable. Scenarios do not mandate captures.
+For existing views, identify what stays, moves, combines or disappears and why. Reference the analogous accepted screen/shared pattern and justified differences. Link packet.visual_scenarios once. Cover observable outcomes of the complete affected flow, including pre-existing controls, secondary paths, return, permission feedback and deferred loading as applicable. Identify representative responses and what the person sees or can do next. Link shared guarantees by requirement ID. Scenarios do not mandate captures.
