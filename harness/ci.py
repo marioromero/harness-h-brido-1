@@ -6,7 +6,7 @@ import time
 from urllib.parse import quote
 from .common import *
 from .handoff import gh_json
-from .impact import full_jobs, decide
+from .impact import admin_diff, independent_paths, full_jobs, decide, exact_run, exact_jobs, finished_by
 import datetime as dt
 
 CORE_PREFIXES=("harness/","templates/","tests/harness/","docs/harness/",".opencode/",
@@ -48,26 +48,137 @@ CONTROL_PATHS=(".harness/state.json",".harness/requirements.json",".harness/road
                ".harness/decisions/",".harness/packets/","docs/work/","docs/project/")
 
 
+def check_receipt_update(root,gid,e,prior):
+    """One check for canonical files and the older inline roadmap layout."""
+    from .policy import arch_review, verify_visual_carry, merge_reuse_receipt
+    from .project import string_criteria
+    if e==prior:
+        return
+    identity=("base","published_sha","integrated_sha","tree","risk","ci_runs","integration_receipt")
+    unchanged=prior is not None and all(prior.get(k)==e.get(k) for k in identity)
+    merge_reuse_receipt(e,required=not unchanged)
+    arch=e.get("arch_ux") or {}
+    if (e.get("owner_acceptance") or {}).get("decision")!="ACCEPTED" and arch.get("decision")!="APPROVED":
+        return
+    if arch.get("scenario_evidence") is None:
+        arch_review(e)
+        return
+    pid=e.get("packet_id")
+    need(isinstance(pid,str) and ID.fullmatch(pid),"incremental visual evidence requires packet identity")
+    path=".harness/packets/"+pid+".json"
+    raw=safe_file(root,path).read_bytes()
+    q=json.loads(raw)
+    need(q.get("id")==pid and q.get("status")=="APPROVED" and q.get("group_id",pid)==gid
+         and e.get("group_id",gid)==gid and string_criteria(q.get("visual_scenarios")),
+         "incremental visual scope missing or inconsistent")
+    verify_visual_carry(root,e,q["visual_scenarios"],packet=q)
+
+
 def check_visual_updates(root,before):
-    """Check only newly recorded visual approvals. Keep unchanged history readable."""
-    from .policy import arch_review
+    """New ARCH approvals are checked even before OWNER is asked."""
     if not before or before=="0"*40:
-        return  # No comparison on initial import / manual run.
+        return
     need(SHA.fullmatch(before),"invalid acceptance comparison base")
     paths=names(git(root,"diff","--name-only","--no-renames","--diff-filter=AM","-z",
-                    before,"HEAD","--",":(glob)docs/work/evidence/*/ACCEPTANCE.json"))
+                    before,"HEAD","--",":(glob)docs/work/evidence/*/ACCEPTANCE.json",".harness/roadmap.json"))
+    # Moving an unchanged historical inline receipt must not manufacture a
+    # new approval or force a backfill, even on the first per-ID commit.
+    index=".harness/roadmap.json"
+    inline={}
+    if index in paths and len(paths)>1 and git(root,"ls-tree",before,"--",index):
+        old=json.loads(git(root,"show",before+":"+index))
+        if old.get("schema")==1:
+            inline={g["id"]:g["evidence"] for g in old["groups"]
+                    if g.get("status")=="VERIFIED" and g.get("evidence")}
     for path in paths:
+        if path==index:
+            continue
+        gid=Path(path).parent.name
         e=json.loads(safe_file(root,path).read_text(encoding="utf-8-sig"))
-        if (e.get("owner_acceptance") or {}).get("decision")=="ACCEPTED":
-            arch_review(e)
+        prior=None
+        if git(root,"ls-tree","-z",before,"--",":(literal)"+path):
+            prior=json.loads(git(root,"show",before+":"+path))
+        elif gid in inline:
+            prior={"group_id":gid,**inline[gid]}
+        check_receipt_update(root,gid,e,prior)
+
+
+def check_budget_updates(root,before):
+    """Compare changed group records, including index removals and inline migrations."""
+    from .proof import validate_budget, budget_exhausted
+    if not before or before=="0"*40:
+        return
+    need(SHA.fullmatch(before),"invalid budget comparison base")
+    changes=names(git(root,"diff","--name-only","--no-renames","-z",before,"HEAD","--",
+                      ".harness/roadmap.json",".harness/groups/"))
+    if not changes:
+        return
+
+    def index(ref):
+        path=".harness/roadmap.json"
+        if path in changes and not git(root,"ls-tree",ref,"--",path):
+            return {}
+        data=json.loads(git(root,"show",ref+":"+path))
+        rows=data["groups"]
+        need(data.get("schema") in (1,2) and isinstance(rows,list),"invalid budget index")
+        result={}
+        for row in rows:
+            gid=row.get("id") if isinstance(row,dict) else row
+            need(isinstance(gid,str) and ID.fullmatch(gid) and gid not in result and
+                 isinstance(row,dict if data["schema"]==1 else str),"invalid budget group identity")
+            result[gid]=row if isinstance(row,dict) else None
+        return result
+
+    def record(ref,groups,gid):
+        if gid not in groups:
+            return {}
+        if groups[gid] is not None:
+            return groups[gid]
+        row=json.loads(git(root,"show",ref+":.harness/groups/"+gid+".json"))
+        need(row.get("id")==gid,"budget group mismatch: "+gid)
+        return row
+
+    previous=index(before)
+    current=index("HEAD") if ".harness/roadmap.json" in changes else previous
+    default={"epoch":0,"failures":[]}
+    for gid in sorted(previous.keys()|current.keys()):
+        if (gid in previous and gid in current and previous[gid]==current[gid]
+                and ".harness/groups/"+gid+".json" not in changes):
+            continue
+        old,new=record(before,previous,gid),record("HEAD",current,gid)
+        if new.get("evidence") and current[gid] is not None:
+            check_receipt_update(root,gid,new["evidence"],old.get("evidence"))
+        a=validate_budget(old.get("correction_budget",default),group=gid)
+        b=validate_budget(new.get("correction_budget",default),group=gid)
+        if gid not in current:
+            need(not (a["failures"] or a["epoch"] or a.get("reconciliation")),
+                 "preserve group correction history: "+gid)
+            continue
+        if b["epoch"]!=a["epoch"]:
+            note=b.get("reconciliation")
+            documented=(isinstance(note,str) and note.strip() or isinstance(note,dict)
+                        and note.get("actor","ARCH")=="ARCH" and
+                        any(isinstance(note.get(k),str) and note[k].strip()
+                            for k in ("reason","cause","evidence","receipt","plan")))
+            need(b["epoch"]==a["epoch"]+1 and documented and note!=a.get("reconciliation"),
+                 "correction epoch change requires fresh ARCH reconciliation")
+            a=default
+        else:
+            need(set(a["failures"])<=set(b["failures"]) and a.get("reconciliation")==b.get("reconciliation")
+                 and all(b.get("resolved",{}).get(k)==v for k,v in a.get("resolved",{}).items()),
+                 "correction history changed within epoch: "+gid)
+        if budget_exhausted(dict(b,resolved=a.get("resolved",{}))):
+            need(a.get("resolved",{})==b.get("resolved",{}),
+                 "exhausted epoch requires explicit reconciliation before retry")
 
 
 def control_policy(p):
     """Only reviewed project-specific independence, never a universal docs skip."""
     policy=p.get("ci",{}).get("control",{})
     allow=policy.get("paths",[])
-    if (policy.get("enabled") is not True or not policy.get("reviewed_basis") or
-            not isinstance(allow,list) or not allow):
+    basis=policy.get("reviewed_basis")
+    if (policy.get("enabled") is not True or not isinstance(basis,str) or not basis.strip()
+            or not isinstance(allow,list) or not allow):
         return ()
     try:
         for path in allow:
@@ -110,57 +221,57 @@ def packet_checks_required(root,state,before="",event=""):
 
 
 def control_only(root,before,event):
-    if event not in ("push","pull_request") or not SHA.fullmatch(before) or before=="0"*40:
+    if event not in ("push","pull_request") or not isinstance(before,str) or not SHA.fullmatch(before) or before=="0"*40:
         return False
     try:
         p=profile(root)
-        if p["schema"]==2:
-            inputs=read(root,".harness/delivery.json")["build_inputs"]
-            if not inputs or any(path_matches(a,b) or path_matches(b,a) for a in inputs for b in control_policy(p)):
-                return False
         allow=control_policy(p)
-        if not allow:
+        if not allow or not independent_paths(root,p,allow):
             return False
-        git(root,"cat-file","-e",before+"^{commit}")
+        git(root,"merge-base","--is-ancestor",before,head(root))
         old=json.loads(git(root,"show",before+":.harness/state.json"))
         new=read(root,".harness/state.json")
         # Initial baseline and transition out of onboarding always run product.
         if "ONBOARDING" in (old["phase"],new["phase"]):
             return False
-        raw=git(root,"diff","--raw","-z","--no-renames",before,head(root),"--").split(b"\x00")
-        if raw.pop()!=b"" or not raw or len(raw)%2:
-            return False
-        for i in range(0,len(raw),2):
-            meta=raw[i].decode("ascii").split()
-            name=os.fsdecode(raw[i+1])
-            if len(meta)!=5 or meta[0] not in (":100644",":000000") or meta[1]!="100644" or meta[4] not in ("A","M"):
-                return False
-            if not any(path_matches(name,p) for p in allow):
-                return False
-            # Publication evidence is not an administrative transition.
-            if re.search(r"/(?:VERIFY|REVIEW|ORIGINAL-[0-9a-f]+)\.json$",name):
-                return False
-        return True
-    except (Block,OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError):
+        raw=git(root,"diff","--raw","-z","--no-renames",before,head(root),"--")
+        return admin_diff(raw,allow,control=True)
+    except (Block,OSError,ValueError,KeyError,TypeError,AttributeError,subprocess.SubprocessError):
         return False
 
 
-def merge_source(root,p,sha,event,ref):
-    if (p["publication"]!="PR" or p.get("ci",{}).get("reuse_pr_merge") is not True
-            or not p.get("ci",{}).get("pr_merge_reviewed_basis")):
-        return None
-    if event!="push" or ref!="refs/heads/"+p["branch"] or head(root)!=sha:
-        return None
+def merge_source(root,p,sha,event,ref,*,completed_before=None,before=None):
     try:
+        basis=p["ci"].get("pr_merge_reviewed_basis")
+        if (p["publication"]!="PR" or p["ci"].get("reuse_pr_merge") is not True
+                or not isinstance(basis,str) or not basis.strip()):
+            return None
+        if event!="push" or ref!="refs/heads/"+p["branch"] or head(root)!=sha:
+            return None
         parents=git(root,"show","-s","--format=%P",sha).decode().split()
-        if len(parents)!=2:
+        if len(parents)!=2 or (before is not None and before!=parents[0]):
             return None
         candidate=parents[1]
+        need(git(root,"merge-base",*parents).decode().strip()==parents[0],"stale base")
         if p.get("schema")==2:
             policy=p["ci"].get("equivalence",{})
             need(all(policy.get(k) is True for k in ("pinned_environment","locked","event_independent",
                  "branch_independent","sha_independent")),"unproven equivalence")
-            need(git(root,"merge-base",*parents).decode().strip()==parents[0],"stale base")
+            from .project import packet
+            from .remote import inspect
+            pid=read(root,".harness/state.json").get("active_packet")
+            need(isinstance(pid,str) and ID.fullmatch(pid),"no exact active product contract")
+            _,q,registry=packet(root,pid,execution=False,allow_inactive=True)
+            scope=inspect(root,p,q,registry,parents[0],candidate)
+            need(scope["risk"]<3,"critical change requires fresh full integration gates")
+            paths=policy.get("recheck_paths",[])
+            need(isinstance(paths,list) and paths,"review lock/toolchain/test configuration boundaries")
+            paths=paths+p.get("test_only_paths",[])
+            for path in paths:
+                relative_path(path,prefix=True)
+            delta=names(git(root,"diff","--no-renames","--name-only","-z",parents[0],candidate,"--"))
+            need(not any(path_matches(n,path) for n in delta for path in paths),
+                 "changed CI input requires fresh full integration gates")
         if git(root,"rev-parse",sha+"^{tree}")!=git(root,"rev-parse",candidate+"^{tree}"):
             return None
         repo=p["repository"]
@@ -168,30 +279,52 @@ def merge_source(root,p,sha,event,ref):
         matches=[x for x in prs if x.get("merged_at") and x.get("merge_commit_sha")==sha
                  and x.get("head",{}).get("sha")==candidate and x.get("base",{}).get("ref")==p["branch"]
                  and x.get("head",{}).get("repo",{}).get("full_name","").lower()==repo.lower()]
-        if len(matches)!=1:
+        if len(prs)>=100 or len(matches)!=1:
             return None
         topic=matches[0]["head"]["ref"]
+        if p.get("schema")==2:
+            from .publication import branch_name
+            need(matches[0].get("base",{}).get("sha")==parents[0],"unproven exact PR base")
+            need(topic==branch_name(p,pid,root),"wrong packet topic")
         endpoint=f"repos/{repo}/actions/workflows/project-ci.yml/runs?head_sha={candidate}&event=pull_request&branch={quote(topic,safe='')}&per_page=30"
         run=select_run(gh_json("api",endpoint).get("workflow_runs",[]),candidate,topic,"pull_request","project-ci.yml")
-        if run and p.get("schema")==2:
-            need(run.get("head_repository",{}).get("full_name")==p["repository"],"wrong CI repository")
         if not run or run.get("status")!="completed" or run.get("conclusion")!="success":
             return None
+        if p.get("schema")==2:
+            need(exact_run(run,repo),"wrong original attempt or repository")
+            need(finished_by(run,matches[0]["merged_at"]),"original attempt completed after merge")
+            linked=run["pull_requests"]
+            number=matches[0]["number"]
+            need(type(number) is int and number>0 and len(linked)==1
+                 and type(linked[0]["number"]) is int and linked[0]["number"]==number
+                 and linked[0]["base"]["sha"]==parents[0] and linked[0]["head"]["sha"]==candidate,
+                 "ambiguous PR run association")
+        if completed_before is not None:
+            need(finished_by(run,completed_before),"original attempt completed after integration began")
         jobs=observed_jobs(p,run,candidate)
         expected={"Full project gates":["Execute full project gate plan"]}
         extra=p["ci"].get("required_jobs",{}).get("project-ci.yml",{})
         if full_jobs(jobs,expected) and (not extra or full_jobs(jobs,extra)):
-            return {"run":run["id"],"sha":candidate,"tree":git(root,"rev-parse",sha+"^{tree}").decode().strip()}
+            return {"run":run["id"],"attempt":run.get("run_attempt"),"base":parents[0],
+                    "sha":candidate,"tree":git(root,"rev-parse",sha+"^{tree}").decode().strip()}
     except (Block,OSError,ValueError,KeyError,TypeError,AttributeError,subprocess.SubprocessError):
         pass
     return None
 
 
 def product_mode(root):
-    mode="CONTROL_ONLY" if control_only(root,os.environ.get("HH_BEFORE",""),os.environ.get("GITHUB_EVENT_NAME","")) else "FULL"
-    source=None
-    if mode=="FULL":
-        source=merge_source(root,profile(root),head(root),os.environ.get("GITHUB_EVENT_NAME",""),os.environ.get("GITHUB_REF",""))
+    before=os.environ.get("HH_BEFORE","")
+    event=os.environ.get("GITHUB_EVENT_NAME","")
+    ref=os.environ.get("GITHUB_REF","")
+    p=profile(root)
+    sha=head(root)
+    # Pull requests check out the head, whereas GITHUB_SHA denotes the synthetic merge.
+    exact=(os.environ.get("GITHUB_REPOSITORY","").lower()==p["repository"].lower()
+           and (event=="pull_request" or (event=="push" and os.environ.get("GITHUB_SHA")==sha
+                                         and ref=="refs/heads/"+p["branch"])))
+    mode="CONTROL_ONLY" if exact and control_only(root,before,event) else "FULL"
+    if exact and mode=="FULL":
+        source=merge_source(root,p,sha,event,ref,before=before)
         if source:
             mode="MERGE_REUSED"
             print("Original PR execution: "+json.dumps(source))
@@ -211,12 +344,12 @@ def select_run(runs,sha,branch,event,workflow):
     return max(exact,key=lambda r:(r.get("run_number",0),r.get("run_attempt",0),r.get("id",0))) if exact else None
 
 
-def job_proof(root,p,workflow,run,jobs,sha,branch,event):
+def job_proof(root,p,workflow,run,jobs,sha,branch,event,details=None):
     extra=p.get("ci",{}).get("required_jobs",{}).get(workflow,{})
     if extra and not full_jobs(jobs,extra):
         return None
     if workflow=="harness.yml":
-        if p.get("schema")==2 and event=="pull_request" and branch.startswith("hh/") and not branch.startswith("hh/setup-"):
+        if p.get("schema")==2 and (event=="push" or (event=="pull_request" and branch.startswith("hh/") and not branch.startswith("hh/setup-"))):
             if not full_jobs(jobs,{"Validate project contracts":["Validate candidate scope"]}):
                 return None
         return ("EXECUTED" if full_jobs(jobs,{"Validate project contracts":["Validate project contracts"]}) else None)
@@ -229,18 +362,25 @@ def job_proof(root,p,workflow,run,jobs,sha,branch,event):
         if full_jobs(jobs,{"Full project gates":["Classify product changes","Validate control transition"]}):
             return "CONTROL_ONLY"
         if full_jobs(jobs,{"Full project gates":["Classify product changes","Confirm equivalent PR tree"]}):
-            source=merge_source(root,p,sha,event,"refs/heads/"+branch)
+            started=run.get("run_started_at")
+            if p.get("schema")==2 and not started:
+                return None
+            source=merge_source(root,p,sha,event,"refs/heads/"+branch,completed_before=started)
             if source:
+                if details is not None:
+                    details["source"]=source
                 return "MERGE_REUSED:"+str(source["run"])
         # Only the reviewed opt-in impact path can explain a skipped product
         # gate; reconstruct the original fully executed parent proof.
         policy=p.get("ci",{}).get("impact",{})
         if policy.get("enabled") is True and event=="push" and head(root)==sha:
-            impact_step=full_jobs(jobs,{"Full project gates":["Administrative impact proof"]})
-            if impact_step:
+            impact_step=full_jobs(jobs,{"Full project gates":["Classify product changes","Administrative impact proof"]})
+            started=run.get("run_started_at")
+            if impact_step and (p.get("schema")!=2 or started):
                 parents=git(root,"show","-s","--format=%P",sha).decode().split()
                 if len(parents)==1:
-                    source,_=decide(root,p,sha,parents[0],event,"refs/heads/"+branch,dt.datetime.now(dt.timezone.utc))
+                    source,_=decide(root,p,sha,parents[0],event,"refs/heads/"+branch,
+                                    dt.datetime.now(dt.timezone.utc),completed_before=started,details=details)
                     if source:
                         return "REUSED_ADMIN_ONLY:"+str(source)
         return None
@@ -251,11 +391,10 @@ def job_proof(root,p,workflow,run,jobs,sha,branch,event):
 def observed_jobs(p,run,sha):
     endpoint=f"repos/{p['repository']}/actions/runs/{run['id']}"
     suffix=f"/attempts/{run['run_attempt']}/jobs?per_page=100" if p.get("schema")==2 else "/jobs?filter=latest&per_page=100"
-    jobs=gh_json("api",endpoint+suffix).get("jobs",[])
+    response=gh_json("api",endpoint+suffix)
     if p.get("schema")==2:
-        need(len(jobs)<100 and all(j.get("head_sha")==sha and j.get("run_id")==run["id"]
-             and j.get("run_attempt",run["run_attempt"])==run["run_attempt"] for j in jobs),"ambiguous CI job identity")
-    return jobs
+        need(exact_jobs(response,run,sha),"ambiguous CI job identity")
+    return response.get("jobs",[])
 
 
 def check(root,sha,branch=None,event="push",allow_control=False):
@@ -272,8 +411,8 @@ def check(root,sha,branch=None,event="push",allow_control=False):
         run=select_run(gh_json("api",endpoint).get("workflow_runs",[]),sha,branch,event,workflow)
         row={"workflow":workflow,"run_id":run.get("id") if run else None}
         if run and p["schema"]==2:
+            need(exact_run(run,p["repository"]),"wrong CI attempt or repository")
             row["attempt"]=run["run_attempt"]
-            need(run["head_repository"]["full_name"]==p["repository"],"wrong CI repository")
         if not run or run.get("status")!="completed":
             row["status"]="PENDING"
             pending=True
@@ -292,7 +431,7 @@ def check(root,sha,branch=None,event="push",allow_control=False):
                     row["product_gate_failed"]=False
         else:
             jobs=observed_jobs(p,run,sha)
-            basis=job_proof(root,p,workflow,run,jobs,sha,branch,event)
+            basis=job_proof(root,p,workflow,run,jobs,sha,branch,event,details=row)
             if basis=="CONTROL_ONLY" and not allow_control:
                 basis=None
             row["status"]="SUCCESS" if basis else "PROOF_MISSING"

@@ -1,4 +1,15 @@
-# Harness Híbrido 2.6.2
+# Harness Híbrido 2.6.3
+
+## Versión 2.6.3 · segunda revisión
+
+- ARCH agrupa hallazgos de causa común, delimita los consumidores afectados y conserva las pruebas de los demás. OC resuelve las correcciones autorizadas antes del RESULT.
+- Cada grupo conserva el historial de intentos. Tres fallos sin resolver o nueve acumulados por época detienen el trabajo. Solo ARCH puede cerrar causas con evidencia. BLOCK reúne las claves locales y publicadas sin redistribuir diagnósticos.
+- El recibo visual admite un mapa opcional por escenario. La revisión contrasta la procedencia y las dependencias compartidas antes de la aceptación explícita del propietario.
+- Las opciones de reutilización de CI siguen desactivadas por defecto. El perfil 2 contrasta rama, base, PR, árbol, riesgo, insumos e intento original. Si falta prueba, la integración requiere una ejecución completa.
+- PREVIEW local puede aprovechar un resultado anterior tras una verificación independiente posterior al cierre. Se conserva el relevo manual. No se habilitan despliegues.
+- Aplicar selectivamente entre despachos según [BOOTSTRAP.md](docs/harness/BOOTSTRAP.md#updating-an-existing-project). Conservar estado, configuración y evidencia del proyecto. Identificar esta revisión mediante el SHA-256 del ZIP indicado en su inventario.
+
+## Versión 2.6.2
 
 Cada respuesta que resuelve una decisión permite continuar el trabajo autorizado. ARCH retoma la revisión pendiente y comprueba cualquier relevo repetido. OC conserva el trabajo interrumpido y distingue errores de recursos de fallos del producto. Se reintentan solo lecturas seguras de Git y GitHub ante falta transitoria de recursos. Se mantiene HH1 sin nuevos mensajes de progreso.
 

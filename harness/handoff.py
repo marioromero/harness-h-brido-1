@@ -178,6 +178,7 @@ def relay_exhaustion(root,pid,state,comments,*,detail=""):
     latest=latest_record(comments)
     if state.get("status")!="ACTIVE" or state.get("active_packet")!=pid or not latest or latest["id"]!=pid:
         return None
+    need(int(latest["i"])>=int(state.get("last_consumed") or 0),"live HH1 chain older than committed checkpoint; reconcile lookup")
     if latest["src"]=="OC" and latest["kind"]=="BLOCK":
         return {"status":"BLOCK_ALREADY_POSTED","comment_id":latest["comment_id"],
                 "sequence":latest["i"],"next_actor":"ARCH"}
@@ -188,17 +189,18 @@ def relay_exhaustion(root,pid,state,comments,*,detail=""):
     if sha!=latest["base"] and not publication.ancestor(root,latest["base"],sha):
         return None
     validate_lineage(root,comments,pid)
-    budget=proof.restore_correction_budget(root,pid,comments)
-    count=len(budget["failures"])
-    if count<3:
+    budget=proof.restore_correction_budget(root,pid,comments,latest["base"])
+    count=proof.active_failures(budget)
+    if not proof.budget_exhausted(budget):
         return None
     p=profile(root)
     publication.origin_check(root,p)
     need(publication.current_branch(root) in {p["branch"],publication.branch_name(p,pid,root)},
          "unexpected branch; preserve work and reconcile")
-    body=("Technical correction budget exhausted (%d/3, epoch %d). "
+    body=("Technical correction budget exhausted (%d/3 active, %d/9 total, epoch %d). "
           "ARCH reconciliation required. Preserve the local worktree and any published candidate; "
-          "no further implementation, verification or publication under this dispatch."%(count,budget["epoch"]))
+          "no further implementation, verification or publication under this dispatch."
+          %(count,len(set(budget["failures"])),budget["epoch"]))
     if detail:
         body+="\n"+detail
     result=post(root,pid,"BLOCK",body,expected_task=latest)
@@ -318,14 +320,24 @@ def post(root,pid,kind,body,*,observed=None,checked=None,expected_task=None):
     task=latest_record(comments)
     need(task and task["id"]==pid,"live packet mismatch")
     if expected_task is not None:
-        need(task["comment_id"]==expected_task["comment_id"] or
+        need(task==expected_task or
              (task["src"]=="OC" and task["kind"]==kind and task["re"]==expected_task["i"]
               and task["base"]==expected_task["base"]),"dispatch changed before reply; reconcile")
     if task["src"]=="OC" and task["kind"]==kind:
         return {"status":"ALREADY_POSTED","comment_id":task["comment_id"],"sequence":task["i"]}
     need(state.get("status")=="ACTIVE","packet is not executable")
+    need(int(task["i"])>int(state.get("last_consumed") or 0),"task already consumed or stale")
+    # A manual BLOCK after a restart must include previous accepted replies.
+    # The first task has no earlier replies to merge.
+    if int(task["i"])>1:
+        validate_lineage(root,comments,pid)
+        budget=proof.restore_correction_budget(root,pid,comments,task["base"])
+    else:
+        budget=proof.correction_snapshot(root,pid,task["base"])
     sha=None
     if kind=="RESULT":
+        need(not proof.budget_exhausted(budget),
+             "technical budget exhausted; publish directed BLOCK instead")
         observed=observed or publication.recover(root,pid,task)
         need(observed.get("status")=="PUBLISHED" and observed.get("base")==task["base"],"exact reviewed task commit not published")
         need(publication.remote_head(root,observed["branch"])==observed["head"],"publication branch advanced before RESULT; reconcile")
@@ -339,10 +351,13 @@ def post(root,pid,kind,body,*,observed=None,checked=None,expected_task=None):
             observed=qualify(root,p,pid,observed,checked)
             prefix="REMOTE CI SUCCESS / QA "+observed["qa"]+" / NOT MERGED"
         body=prefix+"\n"+json.dumps(checked,ensure_ascii=False)+"\n"+json.dumps(observed,ensure_ascii=False)+"\n"+body
-    need(isinstance(body,str) and redact(body)==body and len(body)<=10000 and not any(x.startswith("HH1|") for x in body.splitlines()),
+    need(isinstance(body,str) and redact(body)==body and len(body)<=10000 and not any(x.startswith(("HH1|","HH1-BUDGET ")) for x in body.splitlines()),
          "reply must be compact evidence/preview details, not another handoff")
     line=header(task,kind,sha)
-    body="HH1-BUDGET "+json.dumps(proof.correction_snapshot(root,pid),separators=(",",":"))+"\n"+body
+    # Keep the 2.6.2 wire format. ARCH-only resolutions and reconciliation
+    # evidence remain in the committed group, never in the OC relay.
+    snapshot={k:v for k,v in budget.items() if k in ("group","epoch","failures")}
+    body="HH1-BUDGET "+json.dumps(snapshot,separators=(",",":"))+"\n"+body
     payload=line+"\n\n"+body
     try:
         result=gh_json("api","--method","POST",f"repos/{p['repository']}/issues/{state['issue']}/comments",

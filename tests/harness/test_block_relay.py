@@ -84,6 +84,15 @@ class ExhaustedRelay(unittest.TestCase):
             self.assertIsNone(handoff.relay_exhaustion(self.root,PID,STATE,self.comments))
             self.assertEqual(handoff.live(self.root,"ARCH")["status"],"NO_PENDING_HANDOFF")
 
+    def test_total_epoch_cap_posts_even_with_resolved_keys(self):
+        self.budget["failures"]=[str(n) for n in range(9)]
+        self.budget["resolved"]={str(n):{"actor":"ARCH"} for n in range(8)}
+        with patch.object(handoff,"gh_json",side_effect=self.api), \
+             patch.object(publication,"recover",side_effect=AssertionError):
+            result=handoff.recover_for_oc(self.root,PID)
+        self.assertEqual(result["status"],"BLOCK_POSTED")
+        self.assertIn("1/3 active, 9/9 total",self.comments[-1]["body"])
+
     def test_two_failures_continue(self):
         self.budget["failures"].pop()
         with patch.object(handoff,"gh_json",side_effect=AssertionError("no writes")), \
