@@ -129,12 +129,19 @@ MAX_ACTIVE_FAILURES=3
 MAX_EPOCH_FAILURES=9
 
 
-def validate_budget(budget,epoch=None):
+def failure_keys(entries):
+    # Legacy identifiers are opaque. Never copy control characters or secrets
+    # from a local cache into a public issue.
+    return isinstance(entries,list) and all(isinstance(x,str) and x.strip()
+        and x.isprintable() and redact(x)==x for x in entries)
+
+
+def validate_budget(budget,epoch=None,*,group=None):
     """Structural validation only; ARCH must observe cause and proof independently."""
     need(isinstance(budget,dict) and type(budget.get("epoch")) is int and budget["epoch"]>=0
-         and (epoch is None or budget["epoch"]==epoch)
-         and isinstance(budget.get("failures"),list)
-         and all(isinstance(x,str) and x for x in budget["failures"])
+         and (epoch is None or type(epoch) is int and budget["epoch"]==epoch)
+         and (group is None or budget.get("group",group)==group)
+         and failure_keys(budget.get("failures"))
          and (budget["epoch"]==0 or budget.get("reconciliation")),
          "invalid group correction budget/epoch")
     resolved=budget.get("resolved",{})
@@ -143,7 +150,7 @@ def validate_budget(budget,epoch=None):
     for item in resolved.values():
         need(isinstance(item,dict) and item.get("actor")=="ARCH"
              and item.get("classification") in ("FIXED","INFRASTRUCTURE","DIAGNOSED_FLAKE")
-             and isinstance(item.get("sha"),str) and SHA.fullmatch(item["sha"])
+             and isinstance(item.get("sha"),str) and SHA.fullmatch(item["sha"]) and item["sha"]!="0"*40
              and all(isinstance(item.get(k),str) and item[k].strip() and len(item[k])<=600 and redact(item[k])==item[k]
                      for k in ("cause","evidence")), "invalid ARCH failure resolution")
     return budget
@@ -157,29 +164,36 @@ def budget_exhausted(budget):
     return active_failures(budget)>=MAX_ACTIVE_FAILURES or len(set(budget["failures"]))>=MAX_EPOCH_FAILURES
 
 
-def correction_count(root,pid):
+def correction_count(root,pid,base="HEAD"):
+    need(ID.fullmatch(pid) and (base=="HEAD" or SHA.fullmatch(base)),"invalid correction budget identity")
     state=read(root,".harness/state.json")
-    q=read(root,".harness/packets/"+pid+".json")
+    packet_path=".harness/packets/"+pid+".json"
+    q=read(root,packet_path)
     group=q.get("group_id",pid)
     row=read_record(root,"group",group)
     epoch=state.get("correction_epoch",0)
-    durable=validate_budget(row.get("correction_budget",{"epoch":0,"failures":[]}),epoch)
+    need(type(epoch) is int,"invalid technical correction epoch")
+    durable=validate_budget(row.get("correction_budget",{"epoch":0,"failures":[]}),epoch,group=group)
     resolved=durable.get("resolved",{})
     # ARCH-owned committed group transition is the source for history and
     # closures; a dirty or locally rewritten control file cannot reset either.
-    roadmap=json.loads(git(root,"show","HEAD:.harness/roadmap.json"))
+    # For a live dispatch, read the approved base, not a candidate commit.
+    original=json.loads(git(root,"show",base+":"+packet_path))
+    need(q.get("id")==original.get("id")==pid and original.get("group_id",pid)==group,
+         "correction group differs from committed packet")
+    roadmap=json.loads(git(root,"show",base+":.harness/roadmap.json"))
     if roadmap.get("schema")==2:
-        committed=json.loads(git(root,"show","HEAD:.harness/groups/"+group+".json"))
+        need(group in roadmap["groups"],"unknown committed correction group")
+        committed=json.loads(git(root,"show",base+":.harness/groups/"+group+".json"))
     else:
         committed=next((g for g in roadmap["groups"] if g["id"]==group),{})
-    need(committed.get("correction_budget",{"epoch":0,"failures":[]})==durable,
+    need(committed.get("id")==group and committed.get("correction_budget",{"epoch":0,"failures":[]})==durable,
          "failure history and resolution must be committed by ARCH")
     path=".harness/.run/corrections/"+group+"-"+str(epoch)+".json"
     local_path=safe_file(root,path)
     data=read(root,path) if local_path.exists() else {"failures":[]}
-    need(isinstance(data,dict) and isinstance(data.get("failures"),list)
-         and all(isinstance(x,str) and x for x in data["failures"])
-         and data.get("group",group)==group and data.get("epoch",epoch)==epoch,
+    need(isinstance(data,dict) and failure_keys(data.get("failures"))
+         and data.get("group",group)==group and type(data.get("epoch",epoch)) is int and data.get("epoch",epoch)==epoch,
          "invalid local correction history; reconcile")
     # Union attempt keys, not counters. Never accept closures from scratch or live OC.
     data={"group":group,"epoch":epoch,"failures":sorted(set(durable["failures"])|set(data["failures"]))}
@@ -188,16 +202,22 @@ def correction_count(root,pid):
     return path,data
 
 
-def correction_snapshot(root,pid):
-    return correction_count(root,pid)[1]
+def correction_snapshot(root,pid,base="HEAD"):
+    return correction_count(root,pid,base)[1]
 
 
-def restore_correction_budget(root,pid,comments):
+def _unique_fields(pairs):
+    fields=dict(pairs)
+    need(len(fields)==len(pairs),"ambiguous live correction budget; reconcile")
+    return fields
+
+
+def restore_correction_budget(root,pid,comments,base="HEAD"):
     """Recover budget from accepted HH1 replies on the current issue.
     No extra network request; ARCH persists this in the next group transition.
     """
     from .handoff import accepted_records
-    path,data=correction_count(root,pid)
+    path,data=correction_count(root,pid,base)
     failures=set(data["failures"])
     for record,item in accepted_records(comments):
         if record["kind"] not in ("RESULT","BLOCK") or record["src"]!="OC":
@@ -208,13 +228,12 @@ def restore_correction_budget(root,pid,comments):
             continue  # historical reply predating budget snapshots
         need(len(lines)==1,"ambiguous live correction budget; reconcile")
         try:
-            snap=json.loads(lines[0])
+            snap=json.loads(lines[0],object_pairs_hook=_unique_fields)
         except ValueError:
             raise Block("invalid live correction budget; reconcile")
         need(isinstance(snap,dict) and snap.get("group")==data["group"]
              and type(snap.get("epoch")) is int and 0<=snap["epoch"]<=data["epoch"]
-             and isinstance(snap.get("failures"),list)
-             and all(isinstance(x,str) and x for x in snap["failures"]),
+             and failure_keys(snap.get("failures")),
              "invalid live correction budget; reconcile")
         if snap["epoch"]==data["epoch"]:
             failures.update(snap["failures"])

@@ -4,7 +4,7 @@ from . import handoff, publication, vault
 from .project import packet
 from .gates import plan_for_packet
 
-DANGER=re.compile(r"auth|permission|privilege|tenant|password|secret|migrat|payment|billing|money|balance|security|clinical|concurren|access.control|public.api|integrity|autoriz|permiso|dinero|saldo|pago",re.I)
+DANGER=re.compile(r"auth|permission|privilege|tenant|password|secret|migrat|payment|billing|money|balance|security|clinical|concurren|access.control|public.api|integrity|privacy|privacidad|isolat|aislamient|consent|integridad|autoriz|permiso|dinero|saldo|pago",re.I)
 
 
 def floor(q):
@@ -178,7 +178,7 @@ def integration(root,pid,pr,base,sha):
     packet_path=".harness/packets/"+pid+".json"
     from .policy import merge_reuse_receipt
     merge_reuse_receipt(dict(base=base,published_sha=sha,tree=proof["tree"],risk=proof["risk"],
-                             ci_runs={w["workflow"]:w for w in checked["workflows"]},
+                             ci_runs={w["workflow"]:dict(w,sha=checked["sha"]) for w in checked["workflows"]},
                              integration_receipt=final),required=True)
     return dict(group_id=read(root,packet_path).get("group_id",pid),packet_id=pid,
                 packet_blob=git(root,"rev-parse",sha+":"+packet_path).decode().strip(),

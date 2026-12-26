@@ -61,6 +61,7 @@ def requirements(root):
 
 
 def roadmap(root, p, req):
+    from .proof import validate_budget
     rows = records(root,"group")
     need(isinstance(rows,list) and rows, "roadmap is empty")
     groups = {}
@@ -74,6 +75,8 @@ def roadmap(root, p, req):
         rid = row.get("id","")
         stage = row.get("stage")
         need(ID.fullmatch(rid) and rid not in groups and stage in PHASES, "invalid/duplicate roadmap group")
+        if "correction_budget" in row:
+            validate_budget(row["correction_budget"],group=rid)
         need(row.get("title") and row.get("status") in ({"PLANNED","APPROVED","PUBLISHED","VISUAL_PENDING","VERIFIED","BLOCKED"}|RETIRED), "incomplete roadmap group " + rid)
         current_phase = PHASES.index(stage)
         if row["status"] not in RETIRED:
@@ -395,8 +398,7 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     need(group and q.get("stage")==group["stage"] and group["status"] in (("APPROVED",) if execution else ("APPROVED","PUBLISHED","VISUAL_PENDING","BLOCKED")), "packet/roadmap mismatch")
     need(state.get("status") in (("ACTIVE","PUBLISHED","BLOCKED","VISUAL_PENDING") if allow_inactive and not execution else ("ACTIVE",)) and state.get("active_packet")==pid and state.get("phase")==q["stage"] and type(state.get("issue")) is int and state["issue"]>0, "packet is not active")
     budget=group.get("correction_budget",{"epoch":0,"failures":[]})
-    from .proof import validate_budget
-    validate_budget(budget,state.get("correction_epoch",0))
+    need(budget["epoch"]==state.get("correction_epoch",0),"invalid group correction budget/epoch")
     need(q.get("requirements") and set(q["requirements"])==set(group["requirements"]) and string_criteria(q.get("acceptance")), "packet acceptance/requirements mismatch")
     need(set(q.get("depends_on",[]))==set(group["depends_on"]), "packet dependencies mismatch")
     for dep in group["depends_on"]:

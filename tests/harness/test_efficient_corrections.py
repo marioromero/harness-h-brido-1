@@ -264,10 +264,10 @@ class MergeReuseV2(unittest.TestCase):
         case.git("switch","main")
         case.git("merge","--no-ff","hh/f-001","-m","exact")
         merged=c.head(case.root)
-        pr=dict(merged_at="2026-12-26",merge_commit_sha=merged,
+        pr=dict(number=7,merged_at="2026-12-26T12:30:00Z",merge_commit_sha=merged,
                 head=dict(sha=candidate,ref="hh/f-001",repo=dict(full_name=p["repository"])),
                 base=dict(ref="main",sha=base))
-        run=dict(id=17,run_attempt=2,head_sha=candidate,head_branch="hh/f-001",event="pull_request",
+        run=dict(id=17,run_attempt=2,pull_requests=[pr],head_sha=candidate,head_branch="hh/f-001",event="pull_request",
                  head_repository=dict(full_name=p["repository"]),status="completed",conclusion="success",
                  path=".github/workflows/project-ci.yml",updated_at="2026-12-26T12:00:00Z")
         job=dict(name="Full project gates",run_id=17,run_attempt=2,head_sha=candidate,conclusion="success",
@@ -281,6 +281,8 @@ class MergeReuseV2(unittest.TestCase):
         self.assertIsNone(reuse(pr_data=dict(pr,base=dict(ref="main",sha="a"*40))))
         self.assertIsNone(reuse(job_data=dict(job,run_attempt=1)))
         self.assertIsNone(reuse(run_data=dict(run,conclusion="failure")))
+        self.assertIsNone(reuse(run_data=dict(run,pull_requests=[])))
+        self.assertIsNone(reuse(run_data=dict(run,updated_at="2026-12-26T12:31:00Z")))
         self.assertIsNone(reuse(completed_before="2026-12-26T11:00:00Z"))
         self.assertIsNotNone(reuse(completed_before="2026-12-26T13:00:00Z"))
         self.assertIsNone(reuse(profile=dict(p,ci=dict(p["ci"],equivalence=dict(
@@ -292,9 +294,9 @@ class MergeReceipt(unittest.TestCase):
     def test_exact_original_attempt_required_for_new_receipts(self):
         sha,base,tree="a"*40,"b"*40,"c"*40
         source=dict(run=17,attempt=2,base=base,sha=sha,tree=tree)
-        row=dict(workflow="project-ci.yml",basis="MERGE_REUSED:17",source=source)
+        row=dict(workflow="project-ci.yml",basis="MERGE_REUSED:17",source=source,status="SUCCESS")
         e=dict(base=base,published_sha=sha,tree=tree,risk=1,
-               ci_runs={"project-ci.yml":dict(run_id=17,attempt=2)},
+               ci_runs={"project-ci.yml":dict(run_id=17,attempt=2,sha=sha,status="SUCCESS",basis="EXECUTED")},
                integration_receipt=dict(workflows=[row]))
         policy.merge_reuse_receipt(e,required=True)
         source["attempt"]=1

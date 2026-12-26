@@ -1,12 +1,13 @@
 # Harness Híbrido 2.6.3
 
-## Versión 2.6.3
+## Versión 2.6.3 · segunda revisión
 
-- Consolidación causal antes de CORRECTION y cobertura de consumidores hermanos dentro del alcance aprobado.
-- Presupuesto por grupo: tres fallos no resueltos o nueve totales por época, con cierre explícito por ARCH tras evidencia y conservación de claves. El mismo intento de CI no vuelve a contar; otro intento observado sí. No se desbloquea un BLOCK sin reconciliación.
-- Evidencia visual incremental opcional en el recibo ARCH existente, ligada a escenarios, revisión original y blobs de dependencias; no sustituye la aceptación del propietario.
-- Reutilización conservadora de CI: perfil 2 exige la base exacta, riesgo no crítico y rutas de revalidación revisadas. Sigue desactivada por defecto. PREVIEW local puede evitar un segundo despacho si el recibo anterior y una observación vigente del contenido coinciden; no añade despliegue ni permisos.
-- Actualización selectiva entre despachos: conservar archivos y decisiones de cada proyecto; no reconstruir estado ni reescribir evidencia histórica.
+- ARCH agrupa hallazgos de causa común, delimita los consumidores afectados y conserva las pruebas de los demás. OC resuelve las correcciones autorizadas antes del RESULT.
+- Cada grupo conserva el historial de intentos. Tres fallos sin resolver o nueve acumulados por época detienen el trabajo. Solo ARCH puede cerrar causas con evidencia. BLOCK reúne las claves locales y publicadas sin redistribuir diagnósticos.
+- El recibo visual admite un mapa opcional por escenario. La revisión contrasta la procedencia y las dependencias compartidas antes de la aceptación explícita del propietario.
+- Las opciones de reutilización de CI siguen desactivadas por defecto. El perfil 2 contrasta rama, base, PR, árbol, riesgo, insumos e intento original. Si falta prueba, la integración requiere una ejecución completa.
+- PREVIEW local puede aprovechar un resultado anterior tras una verificación independiente posterior al cierre. Se conserva el relevo manual. No se habilitan despliegues.
+- Aplicar selectivamente entre despachos según [BOOTSTRAP.md](docs/harness/BOOTSTRAP.md#updating-an-existing-project). Conservar estado, configuración y evidencia del proyecto. Identificar esta revisión mediante el SHA-256 del ZIP indicado en su inventario.
 
 ## Versión 2.6.2
 

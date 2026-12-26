@@ -3,20 +3,32 @@ import argparse
 import datetime as dt
 import json
 import re
+import subprocess
 from pathlib import Path
 from .common import Block, need, read, profile, check_origin, head, changed_names, redact, SHA, HEX
 from .handoff import gh_json
 
 PREFIX = "[HH-OPS] "
 REPLY = "HH-OPS-REPLY "
+PREVIEW = "HH-OPS-PREVIEW "
+
+
+def operation_json(text):
+    # Never silently replace an earlier destination, status or asset digest.
+    def unique(pairs):
+        result = dict(pairs)
+        need(len(result) == len(pairs), "duplicate operation JSON key")
+        return result
+
+    try:
+        return json.loads(text, object_pairs_hook=unique)
+    except (ValueError, RecursionError):
+        raise Block("invalid operation JSON")
 
 
 def task(body):
     need(isinstance(body, str) and len(body) <= 4000, "invalid operation body")
-    try:
-        q = json.loads(body)
-    except ValueError:
-        raise Block("operation body must be JSON")
+    q = operation_json(body)
     need(isinstance(q, dict), "operation must be an object")
     kind = q.get("kind")
     need(isinstance(kind, str) and kind in ("PREVIEW", "DIAGNOSTIC", "TESTS"), "unsupported operation")
@@ -59,86 +71,121 @@ def paged(endpoint):
     raise Block("operations list too large; reconcile")
 
 
-def operation_reply(p,q,comments):
-    """Return one unambiguous directed reply; conflicting replies require ARCH."""
-    found=None
+def operation_reply(p, q, comments):
+    """Return one unambiguous directed reply. Exact retries are harmless."""
+    found = None
     for comment in comments:
-        body=comment.get("body") or ""
+        body = comment.get("body") or ""
         if body.startswith(REPLY):
-            need(actor(p,comment,"OC"),"unexpected operation reply author")
-            need(body.splitlines()[0] in (REPLY+"RESULT "+q["target_sha"],
-                                          REPLY+"BLOCK "+q["target_sha"]),"invalid operation reply")
-            need(found is None or found["body"]==body,"conflicting operation replies; reconcile")
-            found=found or comment
+            need(actor(p, comment, "OC"), "unexpected operation reply author")
+            lines = body.splitlines()
+            need(lines[0] in (REPLY + "RESULT " + q["target_sha"], REPLY + "BLOCK " + q["target_sha"])
+                 and not any(line.startswith(REPLY) for line in lines[1:]), "invalid operation reply")
+            need(found is None or found["body"] == body, "conflicting operation replies; reconcile")
+            found = found or comment
     return found
 
 
-def preview_identity(q,receipt,*,fresh=False,now=None):
-    """Compare an actual observed local preview; not a deployment or network probe."""
-    need(q["kind"]=="PREVIEW" and isinstance(receipt,dict),"local preview receipt required")
-    fields=("target_sha","url","listener","inputs","assets","rendered_sha256","http_status")
-    need(receipt.get("target_sha")==q["target_sha"] and receipt.get("http_status")==200
-         and receipt.get("url") in (f"http://127.0.0.1:{q['port']}{q['path']}",
-                                    f"http://localhost:{q['port']}{q['path']}")
-         and isinstance(receipt.get("listener"),str) and receipt["listener"].strip()
-         and isinstance(receipt.get("rendered_sha256"),str) and HEX.fullmatch(receipt["rendered_sha256"])
-         and isinstance(receipt.get("evidence"),str) and receipt["evidence"].strip(),
+def preview_receipt(body):
+    lines = [line[len(PREVIEW):] for line in body.splitlines() if line.startswith(PREVIEW)]
+    need(len(lines) == 1, "expected one structured preview receipt")
+    return operation_json(lines[0])
+
+
+def timestamp(value):
+    try:
+        observed = dt.datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise Block("invalid preview timestamp")
+    need(observed.tzinfo is not None, "preview timestamp needs timezone")
+    return observed
+
+
+def preview_identity(q, receipt, *, fresh=False, now=None):
+    """Check the reported identity. The authorized observer supplies the actual probe."""
+    fields = ("target_sha", "url", "listener", "inputs", "assets", "rendered_sha256", "http_status")
+    need(q["kind"] == "PREVIEW" and isinstance(receipt, dict)
+         and set(receipt) == {*fields, "observed_at", "evidence"}, "invalid local preview receipt")
+    need(receipt["target_sha"] == q["target_sha"]
+         and type(receipt["http_status"]) is int and receipt["http_status"] == 200
+         and receipt["url"] in (f"http://127.0.0.1:{q['port']}{q['path']}",
+                                f"http://localhost:{q['port']}{q['path']}")
+         and isinstance(receipt["listener"], str) and receipt["listener"].strip()
+         and isinstance(receipt["rendered_sha256"], str) and HEX.fullmatch(receipt["rendered_sha256"])
+         and isinstance(receipt["evidence"], str) and receipt["evidence"].strip(),
          "incomplete preview identity or served content evidence")
-    for key in ("inputs","assets"):
-        items=receipt.get(key)
-        need(isinstance(items,dict) and items and all(isinstance(k,str) and k.strip()
-             and isinstance(v,str) and HEX.fullmatch(v) for k,v in items.items()),
+    for key in ("inputs", "assets"):
+        items = receipt[key]
+        need(isinstance(items, dict) and items and all(isinstance(k, str) and k.strip()
+             and isinstance(v, str) and HEX.fullmatch(v) for k, v in items.items()),
              "missing preview input/served asset hashes")
-    need(redact(json.dumps(receipt))==json.dumps(receipt),"sensitive preview evidence")
-    observed=dt.datetime.fromisoformat(receipt["observed_at"].replace("Z","+00:00"))
-    need(observed.tzinfo is not None,"preview observation needs timezone")
-    now=now or dt.datetime.now(dt.timezone.utc)
-    need(observed<=now and (not fresh or now-observed<=dt.timedelta(minutes=10)),
-         "preview observation stale; check current content")
-    return {key:receipt[key] for key in fields},observed
+    data = json.dumps(receipt)
+    need(redact(data) == data, "sensitive preview evidence")
+    observed = timestamp(receipt["observed_at"])
+    now = now or dt.datetime.now(dt.timezone.utc)
+    need(observed <= now and (not fresh or now - observed <= dt.timedelta(minutes=10)),
+         "preview observation stale or in future; check current content")
+    return {key: receipt[key] for key in fields}, observed
 
 
-def reuse_preview(root,issue,request,observation):
-    """ARCH-only read helper before dispatch. Existing result + live observation,
-    never automatically run an operation, approve a product or close an issue.
-    """
-    q=task(json.dumps(request))
-    need(q["kind"]=="PREVIEW" and type(issue) is int and issue>0,"expected local preview and prior issue")
-    p=profile(root)
-    state=read(root,".harness/state.json")
-    need(p["schema"]==2 and state.get("status")=="READY" and state.get("next_actor")=="ARCH"
-         and state.get("active_packet") is None and state.get("issue") is None,"preview reuse requires READY/ARCH")
-    status,_,_=inspect(root)
-    need(status["status"]=="NO_PENDING_OPERATION","consume or reconcile open operation first")
-    repo=p["repository"]
-    main=gh_json("api",f"repos/{repo}/git/ref/heads/{p['branch']}")
-    target=gh_json("api",f"repos/{repo}/git/ref/heads/{q['target_branch']}")
-    need(head(root)==q["base"]==main.get("object",{}).get("sha") and
-         q["target_sha"]==target.get("object",{}).get("sha"),"preview request revision moved")
-    prior=gh_json("api",f"repos/{repo}/issues/{issue}")
-    need(prior.get("number")==issue and prior.get("state")=="closed"
-         and not prior.get("pull_request") and prior.get("title","").startswith(PREFIX)
-         and actor(p,prior,"ARCH"),"prior operation not closed or not authorized")
-    old=task(prior.get("body"))
-    need(all(old.get(k)==q[k] for k in ("kind","target_branch","target_sha","port","path")),
-         "preview destination or revision changed")
-    reply=operation_reply(p,old,paged(f"repos/{repo}/issues/{issue}/comments"))
-    need(reply and reply.get("id") and reply["body"].startswith(REPLY+"RESULT "), "prior successful preview missing")
-    lines=[line[len("HH-OPS-PREVIEW "):] for line in reply["body"].splitlines()
-           if line.startswith("HH-OPS-PREVIEW ")]
-    need(len(lines)==1,"prior structured preview evidence unavailable")
-    original,when=preview_identity(q,json.loads(lines[0]))
-    live,observed=preview_identity(q,observation,fresh=True)
-    need(observed>=when and live==original,"preview drift or unverified current content")
-    return {"status":"PREVIEW_RECEIPT_REUSED","issue":issue,"comment_id":reply["id"],
-            "target_sha":q["target_sha"],"url":live["url"],"observation":observation["evidence"]}
+def check_revisions(root, p, q):
+    refs = f"repos/{p['repository']}/git/ref/heads/"
+    main = gh_json("api", refs + p["branch"])
+    need(head(root) == q["base"] == main.get("object", {}).get("sha"), "stale operation base")
+    target = main if q["target_branch"] == p["branch"] else gh_json("api", refs + q["target_branch"])
+    need(q["target_sha"] == target.get("object", {}).get("sha"), "operation target moved")
 
 
-def inspect(root):
+def reuse_preview(root, issue, request, observation):
+    """Read-only ARCH check before dispatch, never a deployment or acceptance."""
+    q = task(json.dumps(request))
+    need(q["kind"] == "PREVIEW" and type(issue) is int and issue > 0, "expected local preview and prior issue")
+    live, observed = preview_identity(q, observation, fresh=True)
     p = profile(root)
+    status, _, _ = inspect(root, reuse_profile=p)
+    need(status["status"] == "NO_PENDING_OPERATION", "consume or reconcile open operation first")
+    check_revisions(root, p, q)
+    repo = p["repository"]
+    prior = gh_json("api", f"repos/{repo}/issues/{issue}")
+    need(prior.get("number") == issue and prior.get("state") == "closed"
+         and prior.get("state_reason") in (None, "completed")
+         and not prior.get("pull_request") and prior.get("title", "").startswith(PREFIX)
+         and actor(p, prior, "ARCH"), "prior operation not completed or not authorized")
+    need(task(prior.get("body")) == q, "preview destination, base or revision changed")
+    reply = operation_reply(p, q, paged(f"repos/{repo}/issues/{issue}/comments"))
+    need(reply and type(reply.get("id")) is int and reply["id"] > 0
+         and reply["body"].startswith(REPLY + "RESULT "), "prior successful preview missing")
+    receipt = preview_receipt(reply["body"])
+    original, when = preview_identity(q, receipt)
+    # GitHub reports creation/closure times with second precision.
+    if "created_at" in prior:
+        need(when >= timestamp(prior["created_at"]), "preview predates its operation")
+    sent = timestamp(reply["created_at"]) if "created_at" in reply else None
+    if sent is not None:
+        need(when.replace(microsecond=0) <= sent and sent < observed
+             and timestamp(reply.get("updated_at", reply["created_at"])) == sent,
+             "preview reply edited or inconsistent with observation times")
+    if "closed_at" in prior:
+        closed = timestamp(prior["closed_at"])
+        need(observed > closed and (sent is None or sent <= closed),
+             "current inspection must follow closure of the completed operation")
+    need(observed > when and observation["evidence"].strip() != receipt["evidence"].strip(),
+         "independent current preview observation required")
+    need(live == original, "preview drift or unverified current content")
+    return {"status": "PREVIEW_RECEIPT_REUSED", "issue": issue, "comment_id": reply["id"],
+            "target_sha": q["target_sha"], "url": live["url"], "observation": observation["evidence"]}
+
+
+def reply_body(q, kind, summary):
+    return REPLY + kind + " " + q["target_sha"] + "\n\n" + summary
+
+
+def inspect(root, *, retry=None, reuse_profile=None):
+    p = profile(root) if reuse_profile is None else reuse_profile
     s = read(root, ".harness/state.json")
     if not (p["schema"] == 2 and s.get("status") == "READY" and s.get("next_actor") == "ARCH"
             and s.get("active_packet") is None and s.get("issue") is None):
+        need(reuse_profile is None, "preview reuse requires READY/ARCH")
         return {"status": "NO_PENDING_OPERATION"}, None, None
     from .common import development_root
     development_root(root)
@@ -155,28 +202,39 @@ def inspect(root):
     q = task(issue.get("body"))
     n = issue.get("number")
     need(type(n) is int and n > 0, "invalid operation issue")
-    existing=operation_reply(p,q,paged(f"repos/{repo}/issues/{n}/comments"))
+    existing = operation_reply(p, q, paged(f"repos/{repo}/issues/{n}/comments"))
     if existing:
-        return {"status":"OPERATION_REPLIED","issue":n},None,None
-    main = gh_json("api", f"repos/{repo}/git/ref/heads/{p['branch']}")
-    need(head(root) == q["base"] == main.get("object", {}).get("sha"), "stale operation base")
-    target = gh_json("api", f"repos/{repo}/git/ref/heads/{q['target_branch']}")
-    need(q["target_sha"] == target.get("object", {}).get("sha"), "operation target moved")
+        if retry:
+            need(existing["body"] == reply_body(q, *retry), "different reply already posted; reconcile")
+        return {"status": "OPERATION_REPLIED", "issue": n, "kind": existing["body"].split()[1],
+                "comment_id": existing.get("id")}, None, None
+    check_revisions(root, p, q)
     return {"status": "OPERATION_PENDING", "issue": n, "operation": q}, p, q
 
 
 def reply(root, issue, kind, summary):
-    status, p, q = inspect(root)
-    if status["status"] == "OPERATION_REPLIED" and status["issue"] == issue:
-        return status
-    need(status["status"] == "OPERATION_PENDING" and status["issue"] == issue, "no matching operation")
     need(kind in ("RESULT", "BLOCK"), "invalid result kind")
     need(isinstance(summary, str) and 0 < len(summary) <= 4000 and redact(summary) == summary
          and not any(x.startswith(REPLY) for x in summary.splitlines()), "invalid or sensitive summary")
-    body = REPLY + kind + " " + q["target_sha"] + "\n\n" + summary
-    result = gh_json("api", "--method", "POST", f"repos/{p['repository']}/issues/{issue}/comments",
-                     "-f", "body=" + body)
-    need(result.get("id") and result.get("body") == body and actor(p, result, "OC"), "reply readback mismatch")
+    status, p, q = inspect(root, retry=(kind, summary))
+    if status["status"] == "OPERATION_REPLIED" and status["issue"] == issue:
+        return status
+    need(status["status"] == "OPERATION_PENDING" and status["issue"] == issue, "no matching operation")
+    if any(line.startswith(PREVIEW) for line in summary.splitlines()):
+        need(kind == "RESULT" and q["kind"] == "PREVIEW", "preview receipt outside PREVIEW RESULT")
+        preview_identity(q, preview_receipt(summary), fresh=True)
+    body = reply_body(q, kind, summary)
+    endpoint = f"repos/{p['repository']}/issues/{issue}/comments"
+    try:
+        result = gh_json("api", "--method", "POST", endpoint, "-f", "body=" + body)
+        need(isinstance(result, dict) and result.get("id") and result.get("body") == body
+             and actor(p, result, "OC"), "reply readback mismatch")
+    except (Block, OSError, ValueError, subprocess.SubprocessError):
+        # A successful write can lose its response. Read once, never repeat the POST.
+        existing = operation_reply(p, q, paged(endpoint))
+        if not existing or not existing.get("id") or existing["body"] != body:
+            raise Block("operation reply unconfirmed; check live comments before retry") from None
+        return {"status": "OPERATION_REPLIED", "issue": issue, "kind": kind, "comment_id": existing["id"]}
     return {"status": "OPERATION_POSTED", "issue": issue, "comment_id": result["id"]}
 
 
@@ -184,10 +242,10 @@ def main(argv=None):
     a = argparse.ArgumentParser()
     sub = a.add_subparsers(dest="action", required=True)
     sub.add_parser("claim")
-    reuse=sub.add_parser("reuse-preview")
-    reuse.add_argument("issue",type=int)
-    reuse.add_argument("--request-file",required=True)
-    reuse.add_argument("--observation-file",required=True)
+    reuse = sub.add_parser("reuse-preview")
+    reuse.add_argument("issue", type=int)
+    reuse.add_argument("--request-file", required=True)
+    reuse.add_argument("--observation-file", required=True)
     r = sub.add_parser("reply")
     r.add_argument("issue", type=int)
     r.add_argument("--kind", choices=("RESULT", "BLOCK"), required=True)
@@ -195,15 +253,15 @@ def main(argv=None):
     args = a.parse_args(argv)
     root = Path.cwd().resolve()
     try:
-        if args.action=="reuse-preview":
-            value=reuse_preview(root,args.issue,json.loads(Path(args.request_file).read_text(encoding="utf-8")),
-                                json.loads(Path(args.observation_file).read_text(encoding="utf-8")))
+        if args.action == "reuse-preview":
+            value = reuse_preview(root, args.issue, operation_json(Path(args.request_file).read_text(encoding="utf-8")),
+                                  operation_json(Path(args.observation_file).read_text(encoding="utf-8")))
         else:
-            value=inspect(root)[0] if args.action=="claim" else reply(
-                root,args.issue,args.kind,Path(args.body_file).read_text(encoding="utf-8"))
+            value = inspect(root)[0] if args.action == "claim" else reply(
+                root, args.issue, args.kind, Path(args.body_file).read_text(encoding="utf-8"))
         print(json.dumps(value, ensure_ascii=False))
         return 0
-    except (Block, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (Block, OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         print(json.dumps({"status": "OPERATION_BLOCKED", "reason": redact(str(exc))}))
         return 1
 

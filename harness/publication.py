@@ -147,9 +147,10 @@ def active_task(root,pid,*,enforce_budget=False):
     task=handoff.latest_record(comments)
     if not task or task["id"]!=pid or task["kind"] not in ("TASK","CORRECTION") or task["dst"]!="OC":
         return state,None
-    need(state.get("last_consumed")!=task["i"],"task already consumed")
+    need(int(task["i"])>int(state.get("last_consumed") or 0),"task already consumed or stale")
     if enforce_budget:
-        need(not proof.budget_exhausted(proof.restore_correction_budget(root,pid,comments)),
+        handoff.validate_lineage(root,comments,pid)
+        need(not proof.budget_exhausted(proof.restore_correction_budget(root,pid,comments,task["base"])),
              "correction budget exhausted; publish directed BLOCK")
     return state,task
 
