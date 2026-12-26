@@ -176,6 +176,10 @@ def integration(root,pid,pr,base,sha):
          all(w["basis"]=="EXECUTED" or w["basis"].startswith("MERGE_REUSED:") for w in final["workflows"]),
          "post-merge CI unavailable")
     packet_path=".harness/packets/"+pid+".json"
+    from .policy import merge_reuse_receipt
+    merge_reuse_receipt(dict(base=base,published_sha=sha,tree=proof["tree"],risk=proof["risk"],
+                             ci_runs={w["workflow"]:w for w in checked["workflows"]},
+                             integration_receipt=final),required=True)
     return dict(group_id=read(root,packet_path).get("group_id",pid),packet_id=pid,
                 packet_blob=git(root,"rev-parse",sha+":"+packet_path).decode().strip(),
                 published_sha=sha,integrated_sha=merged,tree=proof["tree"],base=base,pr=pr,

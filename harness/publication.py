@@ -139,7 +139,7 @@ def committed_evidence(root,pid,sha,base):
             "run":report["run"],"verify_ref":prefix+"VERIFY.json","review_ref":prefix+"REVIEW.json"}
 
 
-def active_task(root,pid):
+def active_task(root,pid,*,enforce_budget=False):
     state=state_check(root)
     if state["status"]!="ACTIVE" or state["active_packet"]!=pid:
         return None,None
@@ -148,6 +148,9 @@ def active_task(root,pid):
     if not task or task["id"]!=pid or task["kind"] not in ("TASK","CORRECTION") or task["dst"]!="OC":
         return state,None
     need(state.get("last_consumed")!=task["i"],"task already consumed")
+    if enforce_budget:
+        need(not proof.budget_exhausted(proof.restore_correction_budget(root,pid,comments)),
+             "correction budget exhausted; publish directed BLOCK")
     return state,task
 
 
@@ -268,12 +271,11 @@ def publish(root,pid):
     need(not git(root,"diff","--name-only","HEAD","--",".harness/project.json"),
          "uncommitted publication policy")
     p=profile(root)
-    state,task=active_task(root,pid)
+    state,task=active_task(root,pid,enforce_budget=True)
     need(task is not None,"no directed publication task")
     if p["schema"]==2:
         need(not any(path_matches(n,a) for n in changed_names(root) for a in PROTECTED),"local control changes blocked")
         need(remote_head(root,p["branch"])==task["base"],"approved base moved")
-        need(len(proof.correction_snapshot(root,pid)["failures"])<3,"correction budget exhausted")
     observed=recover(root,pid,task,include_step=False)
     base=task["base"]
     target=branch_name(p,pid,root)

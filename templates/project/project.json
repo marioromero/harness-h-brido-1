@@ -54,6 +54,14 @@
     "required_jobs": {},
     "reuse_pr_merge": false,
     "pr_merge_reviewed_basis": "",
+    "equivalence": {
+      "pinned_environment": false,
+      "locked": false,
+      "event_independent": false,
+      "branch_independent": false,
+      "sha_independent": false,
+      "recheck_paths": []
+    },
     "control": {
       "enabled": false,
       "reviewed_basis": "",

@@ -17,7 +17,7 @@ def deliver(root,pid,body,timeout=600):
         return blocked
     if body is not None:
         need(body.strip() and len(body)<=10000 and redact(body)==body
-             and not any(x.startswith("HH1|") for x in body.splitlines()),"invalid delivery summary")
+             and not any(x.startswith(("HH1|","HH1-BUDGET ")) for x in body.splitlines()),"invalid delivery summary")
     observed=publication.publish(root,pid)
     checked=ci.wait(root,observed["head"],observed["branch"],observed["ci_event"],timeout)
     if profile(root)["schema"]==2:
@@ -35,10 +35,18 @@ def deliver(root,pid,body,timeout=600):
     if checked["status"]=="PENDING":
         return {"status":"CI_PENDING","next_actor":"OC","next_step":"RESUME_DELIVERY_AFTER_CI_CHANGE","publication":observed,"ci":checked}
     if checked["status"]!="SUCCESS":
-        count=(proof.record_failure(root,pid,observed["head"],"CI")
-               if any(row.get("product_gate_failed") for row in checked.get("workflows",[]))
-               else len(proof.correction_snapshot(root,pid)["failures"]))
-        if count>=3:
+        for row in checked.get("workflows",[]):
+            if row.get("product_gate_failed"):
+                # Same observed attempt is idempotent; a new CI attempt on the
+                # same SHA is still an attempt, not a free rerun.
+                run,attempt=row.get("run_id"),row.get("attempt")
+                identity=observed["head"]
+                if type(run) is int and run>0 and type(attempt) is int and attempt>0:
+                    identity+=f":{run}:{attempt}"
+                proof.record_failure(root,pid,identity,"CI")
+        budget=proof.correction_snapshot(root,pid)
+        count=proof.active_failures(budget)
+        if proof.budget_exhausted(budget):
             blocked=handoff.relay_exhaustion(root,pid,state,comments,
                 detail="CI did not succeed for published head "+observed["head"]+".")
             if blocked is not None:

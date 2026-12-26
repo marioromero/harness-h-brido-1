@@ -1,4 +1,14 @@
-# Harness Híbrido 2.6.2
+# Harness Híbrido 2.6.3
+
+## Versión 2.6.3
+
+- Consolidación causal antes de CORRECTION y cobertura de consumidores hermanos dentro del alcance aprobado.
+- Presupuesto por grupo: tres fallos no resueltos o nueve totales por época, con cierre explícito por ARCH tras evidencia y conservación de claves. El mismo intento de CI no vuelve a contar; otro intento observado sí. No se desbloquea un BLOCK sin reconciliación.
+- Evidencia visual incremental opcional en el recibo ARCH existente, ligada a escenarios, revisión original y blobs de dependencias; no sustituye la aceptación del propietario.
+- Reutilización conservadora de CI: perfil 2 exige la base exacta, riesgo no crítico y rutas de revalidación revisadas. Sigue desactivada por defecto. PREVIEW local puede evitar un segundo despacho si el recibo anterior y una observación vigente del contenido coinciden; no añade despliegue ni permisos.
+- Actualización selectiva entre despachos: conservar archivos y decisiones de cada proyecto; no reconstruir estado ni reescribir evidencia histórica.
+
+## Versión 2.6.2
 
 Cada respuesta que resuelve una decisión permite continuar el trabajo autorizado. ARCH retoma la revisión pendiente y comprueba cualquier relevo repetido. OC conserva el trabajo interrumpido y distingue errores de recursos de fallos del producto. Se reintentan solo lecturas seguras de Git y GitHub ante falta transitoria de recursos. Se mantiene HH1 sin nuevos mensajes de progreso.
 

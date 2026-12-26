@@ -189,16 +189,17 @@ def relay_exhaustion(root,pid,state,comments,*,detail=""):
         return None
     validate_lineage(root,comments,pid)
     budget=proof.restore_correction_budget(root,pid,comments)
-    count=len(budget["failures"])
-    if count<3:
+    count=proof.active_failures(budget)
+    if not proof.budget_exhausted(budget):
         return None
     p=profile(root)
     publication.origin_check(root,p)
     need(publication.current_branch(root) in {p["branch"],publication.branch_name(p,pid,root)},
          "unexpected branch; preserve work and reconcile")
-    body=("Technical correction budget exhausted (%d/3, epoch %d). "
+    body=("Technical correction budget exhausted (%d/3 active, %d/9 total, epoch %d). "
           "ARCH reconciliation required. Preserve the local worktree and any published candidate; "
-          "no further implementation, verification or publication under this dispatch."%(count,budget["epoch"]))
+          "no further implementation, verification or publication under this dispatch."
+          %(count,len(set(budget["failures"])),budget["epoch"]))
     if detail:
         body+="\n"+detail
     result=post(root,pid,"BLOCK",body,expected_task=latest)
@@ -326,6 +327,8 @@ def post(root,pid,kind,body,*,observed=None,checked=None,expected_task=None):
     need(state.get("status")=="ACTIVE","packet is not executable")
     sha=None
     if kind=="RESULT":
+        need(not proof.budget_exhausted(proof.restore_correction_budget(root,pid,comments)),
+             "technical budget exhausted; publish directed BLOCK instead")
         observed=observed or publication.recover(root,pid,task)
         need(observed.get("status")=="PUBLISHED" and observed.get("base")==task["base"],"exact reviewed task commit not published")
         need(publication.remote_head(root,observed["branch"])==observed["head"],"publication branch advanced before RESULT; reconcile")
@@ -339,7 +342,7 @@ def post(root,pid,kind,body,*,observed=None,checked=None,expected_task=None):
             observed=qualify(root,p,pid,observed,checked)
             prefix="REMOTE CI SUCCESS / QA "+observed["qa"]+" / NOT MERGED"
         body=prefix+"\n"+json.dumps(checked,ensure_ascii=False)+"\n"+json.dumps(observed,ensure_ascii=False)+"\n"+body
-    need(isinstance(body,str) and redact(body)==body and len(body)<=10000 and not any(x.startswith("HH1|") for x in body.splitlines()),
+    need(isinstance(body,str) and redact(body)==body and len(body)<=10000 and not any(x.startswith(("HH1|","HH1-BUDGET ")) for x in body.splitlines()),
          "reply must be compact evidence/preview details, not another handoff")
     line=header(task,kind,sha)
     body="HH1-BUDGET "+json.dumps(proof.correction_snapshot(root,pid),separators=(",",":"))+"\n"+body

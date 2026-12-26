@@ -194,7 +194,8 @@ def main(argv=None,root=None):
             emit(policy.progress(root,groups))
         elif action=="candidate-check":
             p=profile(root) if (root/".harness/project.json").exists() else None
-            if p and p["schema"]==2 and p["ui"]!="none":
+            if p and p["schema"]==2:
+                ci.check_budget_updates(root,os.getenv("HH_BEFORE",""))
                 ci.check_visual_updates(root,os.getenv("HH_BEFORE",""))
             if p and p["schema"]==2 and os.getenv("GITHUB_EVENT_NAME")=="pull_request":
                 pid=project.state_check(root).get("active_packet")

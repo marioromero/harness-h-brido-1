@@ -125,19 +125,66 @@ def reused_valid(root,pid,report,rt,ttl):
                  "original build proof no longer valid")
 
 
+MAX_ACTIVE_FAILURES=3
+MAX_EPOCH_FAILURES=9
+
+
+def validate_budget(budget,epoch=None):
+    """Structural validation only; ARCH must observe cause and proof independently."""
+    need(isinstance(budget,dict) and type(budget.get("epoch")) is int and budget["epoch"]>=0
+         and (epoch is None or budget["epoch"]==epoch)
+         and isinstance(budget.get("failures"),list)
+         and all(isinstance(x,str) and x for x in budget["failures"])
+         and (budget["epoch"]==0 or budget.get("reconciliation")),
+         "invalid group correction budget/epoch")
+    resolved=budget.get("resolved",{})
+    need(isinstance(resolved,dict) and set(resolved)<=set(budget["failures"]),
+         "resolution must identify recorded failure keys")
+    for item in resolved.values():
+        need(isinstance(item,dict) and item.get("actor")=="ARCH"
+             and item.get("classification") in ("FIXED","INFRASTRUCTURE","DIAGNOSED_FLAKE")
+             and isinstance(item.get("sha"),str) and SHA.fullmatch(item["sha"])
+             and all(isinstance(item.get(k),str) and item[k].strip() and len(item[k])<=600 and redact(item[k])==item[k]
+                     for k in ("cause","evidence")), "invalid ARCH failure resolution")
+    return budget
+
+
+def active_failures(budget):
+    return len(set(budget["failures"])-set(budget.get("resolved",{})))
+
+
+def budget_exhausted(budget):
+    return active_failures(budget)>=MAX_ACTIVE_FAILURES or len(set(budget["failures"]))>=MAX_EPOCH_FAILURES
+
+
 def correction_count(root,pid):
     state=read(root,".harness/state.json")
     q=read(root,".harness/packets/"+pid+".json")
     group=q.get("group_id",pid)
     row=read_record(root,"group",group)
     epoch=state.get("correction_epoch",0)
-    durable=row.get("correction_budget",{"epoch":0,"failures":[]})
-    need(durable.get("epoch")==epoch,"group correction epoch differs from active state")
-    need(epoch==0 or durable.get("reconciliation"),"correction reset needs recorded architect reconciliation")
+    durable=validate_budget(row.get("correction_budget",{"epoch":0,"failures":[]}),epoch)
+    resolved=durable.get("resolved",{})
+    # ARCH-owned committed group transition is the source for history and
+    # closures; a dirty or locally rewritten control file cannot reset either.
+    roadmap=json.loads(git(root,"show","HEAD:.harness/roadmap.json"))
+    if roadmap.get("schema")==2:
+        committed=json.loads(git(root,"show","HEAD:.harness/groups/"+group+".json"))
+    else:
+        committed=next((g for g in roadmap["groups"] if g["id"]==group),{})
+    need(committed.get("correction_budget",{"epoch":0,"failures":[]})==durable,
+         "failure history and resolution must be committed by ARCH")
     path=".harness/.run/corrections/"+group+"-"+str(epoch)+".json"
-    data=load_optional(root,path) or {"failures":[]}
-    # Union keys, not counters, so replies/committed snapshots are idempotent.
+    local_path=safe_file(root,path)
+    data=read(root,path) if local_path.exists() else {"failures":[]}
+    need(isinstance(data,dict) and isinstance(data.get("failures"),list)
+         and all(isinstance(x,str) and x for x in data["failures"])
+         and data.get("group",group)==group and data.get("epoch",epoch)==epoch,
+         "invalid local correction history; reconcile")
+    # Union attempt keys, not counters. Never accept closures from scratch or live OC.
     data={"group":group,"epoch":epoch,"failures":sorted(set(durable["failures"])|set(data["failures"]))}
+    if resolved:
+        data["resolved"]=resolved
     return path,data
 
 
@@ -149,25 +196,28 @@ def restore_correction_budget(root,pid,comments):
     """Recover budget from accepted HH1 replies on the current issue.
     No extra network request; ARCH persists this in the next group transition.
     """
-    from .handoff import parse, accepted_records
+    from .handoff import accepted_records
     path,data=correction_count(root,pid)
     failures=set(data["failures"])
     for record,item in accepted_records(comments):
         if record["kind"] not in ("RESULT","BLOCK") or record["src"]!="OC":
             continue
-        lines=item.get("body","").splitlines()
-        for line in lines[1:]:
-            if not line.startswith("HH1-BUDGET "):
-                continue
-            try:
-                snap=json.loads(line[len("HH1-BUDGET "):])
-                if snap.get("group")==data["group"] and snap.get("epoch")==data["epoch"]:
-                    entries=snap["failures"]
-                    if isinstance(entries,list) and all(isinstance(x,str) for x in entries):
-                        failures.update(entries)
-            except (ValueError,TypeError,KeyError,AttributeError):
-                continue
-            break
+        lines=[line[len("HH1-BUDGET "):] for line in item.get("body","").splitlines()[1:]
+               if line.startswith("HH1-BUDGET ")]
+        if not lines:
+            continue  # historical reply predating budget snapshots
+        need(len(lines)==1,"ambiguous live correction budget; reconcile")
+        try:
+            snap=json.loads(lines[0])
+        except ValueError:
+            raise Block("invalid live correction budget; reconcile")
+        need(isinstance(snap,dict) and snap.get("group")==data["group"]
+             and type(snap.get("epoch")) is int and 0<=snap["epoch"]<=data["epoch"]
+             and isinstance(snap.get("failures"),list)
+             and all(isinstance(x,str) and x for x in snap["failures"]),
+             "invalid live correction budget; reconcile")
+        if snap["epoch"]==data["epoch"]:
+            failures.update(snap["failures"])
     data["failures"]=sorted(failures)
     write(root,path,data)
     return data
@@ -187,8 +237,8 @@ def record_failure(root,pid,run,kind):
     if key not in data["failures"]:
         data["failures"].append(key)
         write(root,path,data)
-    count=len(data["failures"])
-    print(f"TECHNICAL_FAILURES {count}/3"+(" BLOCK: architect reconciliation required" if count>=3 else ""))
+    count=active_failures(data)
+    print(f"TECHNICAL_FAILURES {count}/3 active; {len(data['failures'])}/9 epoch"+(" BLOCK: architect reconciliation required" if budget_exhausted(data) else ""))
     return count
 
 
@@ -196,7 +246,7 @@ def verify(root,pid,reuse=False):
     p,q,gates=packet(root,pid)
     need(all(g.get("local",True) for g in plan_for_packet(root,p,q,gates)),"remote-only gate; use deliver")
     _,budget=correction_count(root,pid)
-    need(len(budget["failures"])<3,"three technical failures recorded; architect must reconcile before further retries")
+    need(not budget_exhausted(budget),"three technical failures unresolved or epoch cap reached; architect must reconcile before further retries")
     plan=plan_for_packet(root,p,q,gates)
     before=fingerprint(root,pid)
     manifest=scope(root,pid,q)
@@ -358,6 +408,7 @@ def resume_step(root,pid):
 
 
 def approved(root,pid):
+    need(not budget_exhausted(correction_snapshot(root,pid)),"correction budget exhausted")
     p,q,gates=packet(root,pid)
     plan=plan_for_packet(root,p,q,gates)
     report=read(root,local(pid,"latest.json"))
@@ -386,6 +437,7 @@ def bind_review(root,pid,response):
     """Bind the actual independent review response to the observed run.
     Hashes are derived by code; role independence remains a workflow fact.
     """
+    need(not budget_exhausted(correction_snapshot(root,pid)),"correction budget exhausted")
     p,q,gates=packet(root,pid)
     report=read(root,local(pid,"latest.json"))
     validate_result(report,plan_for_packet(root,p,q,gates))
@@ -469,6 +521,7 @@ def prepare_publication(root,pid):
 
 
 def stage_publication(root,pid):
+    need(not budget_exhausted(correction_snapshot(root,pid)),"correction budget exhausted")
     if profile(root)["schema"]==2:
         from .remote import stage
         return stage(root,pid)

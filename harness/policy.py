@@ -79,12 +79,77 @@ def visual_contract(row,q):
         need(row.get("visual_required") is True,"UI DESIGN requires owner visual acceptance")
 
 
-def arch_review(e):
+def arch_review(e,required=None):
     """Validate a reference to ARCH's judgment, never infer it from technical QA."""
     a=e.get("arch_ux")
     need(isinstance(a,dict) and a.get("actor")=="ARCH" and a.get("decision")=="APPROVED"
          and a.get("sha")==e["published_sha"] and isinstance(a.get("receipt"),str)
          and a["receipt"].strip(),"missing or stale ARCH UX review")
+    coverage=a.get("scenario_evidence")
+    if coverage is None:
+        return  # existing whole-flow review, no carry-forward claimed
+    need(isinstance(coverage,dict) and coverage and
+         all(isinstance(k,str) and k.strip() for k in coverage),
+         "invalid incremental visual evidence")
+    if required is not None:
+        need(set(required)<=set(coverage),"incremental visual evidence omits required scenario")
+    for row in coverage.values():
+        need(isinstance(row,dict) and row.get("mode") in ("FRESH","CARRY")
+             and isinstance(row.get("receipt"),str) and row["receipt"].strip(),
+             "visual scenario lacks observed evidence")
+        if row["mode"]=="FRESH":
+            need(row.get("sha")==e["published_sha"],"stale fresh visual evidence")
+            continue
+        origin=row.get("origin_sha")
+        need(isinstance(origin,str) and SHA.fullmatch(origin) and origin!=e["published_sha"]
+             and all(isinstance(row.get(k),str) and row[k].strip() for k in ("impact_basis","context"))
+             and isinstance(row.get("inputs"),dict) and row["inputs"],
+             "carry-forward requires original evidence, dependency scope and equivalent context")
+        for name,blob in row["inputs"].items():
+            relative_path(name)
+            need(not sensitive(name) and isinstance(blob,str) and SHA.fullmatch(blob),
+                 "invalid carry-forward input identity")
+
+
+def verify_visual_carry(root,e,required):
+    """For a new/changed approval only. Old receipts need no Git history lookup."""
+    arch_review(e,required)
+    for row in e["arch_ux"].get("scenario_evidence",{}).values():
+        if row["mode"]!="CARRY":
+            continue
+        for name,blob in row["inputs"].items():
+            # Compare regular file modes and blobs (not merely path names).
+            # Missing objects or linked dependencies require fresh evidence.
+            try:
+                entries=[git(root,"ls-tree","-z",sha,"--",":(literal)"+name)
+                         for sha in (row["origin_sha"],e["published_sha"])]
+            except Block:
+                raise Block("visual carry-forward revisions unavailable; fetch exact history or review fresh")
+            expected=b"100644 blob "+blob.encode()+b"\t"+name.encode()+b"\x00"
+            executable=b"100755"+expected[6:]
+            need(entries[0]==entries[1] and entries[0] in (expected,executable),
+                 "visual carry-forward input changed: "+name)
+
+
+def merge_reuse_receipt(e,*,required=False):
+    """New receipts identify the exact original attempt; legacy ones remain readable."""
+    for row in (e.get("integration_receipt") or {}).get("workflows",[]):
+        if not row.get("basis","").startswith("MERGE_REUSED:"):
+            continue
+        source=row.get("source")
+        if source is None and not required:
+            continue
+        original=e.get("ci_runs",{}).get("project-ci.yml",{})
+        need(isinstance(source,dict) and row.get("workflow")=="project-ci.yml"
+             and type(source.get("run")) is int and source["run"]>0
+             and all(isinstance(source.get(k),str) and SHA.fullmatch(source[k]) for k in ("base","sha","tree"))
+             and source.get("run")==original.get("run_id")
+             and row["basis"]=="MERGE_REUSED:"+str(source.get("run"))
+             and type(source.get("attempt")) is int and source["attempt"]>0
+             and source["attempt"]==original.get("attempt")
+             and source.get("base")==e.get("base") and source.get("sha")==e.get("published_sha")
+             and source.get("tree")==e.get("tree") and type(e.get("risk")) is int and e["risk"]<3,
+             "merge reuse origin/attempt or risk mismatch")
 
 
 def receipt(root,row,e):
@@ -106,6 +171,7 @@ def receipt(root,row,e):
          and {w["workflow"] for w in integrated["workflows"] if w["status"]=="SUCCESS" and w["run_id"]
               and (w["basis"]=="EXECUTED" or (w["workflow"]=="project-ci.yml" and w["basis"]==reused))}==workflows,
          "post-merge receipt mismatch")
+    merge_reuse_receipt(e)
     raw=safe_file(root,".harness/packets/"+pid+".json").read_bytes()
     need(e["packet_blob"]==hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\x00"+raw).hexdigest(),
          "published packet changed")
@@ -116,7 +182,7 @@ def receipt(root,row,e):
     visual_contract(row,q)
     # Historical receipts predate this field. CI also checks new receipts for omission.
     if row["visual_required"] and "arch_ux" in e:
-        arch_review(e)
+        arch_review(e,q.get("visual_scenarios",[]))
     accepted_scope(root,row,q)
     need(e["qa"]=="NOT_REQUIRED" or (e["qa"]=="APPROVED" and e["review_ref"]),"invalid review record")
     a=e.get("owner_acceptance")

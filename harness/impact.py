@@ -80,13 +80,27 @@ def decide(root,p,head_sha,parent,event,ref,now):
         return None,"invalid workflow signature"
     repo=p["repository"]
     from urllib.parse import quote
-    runs=api(f"repos/{repo}/actions/workflows/{workflow}/runs?head_sha={parent}&event=push&branch={quote(p['branch'],safe='')}&status=success&per_page=20")
-    for run in runs.get("workflow_runs",[]):
-        if full_parent(run,parent,p["branch"],workflow,now):
-            jobs=api(f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100")
-            required=({"Full project gates":["Execute full project gate plan"]} if p.get("schema")==2 else policy.get("jobs",{}))
-            if full_jobs(jobs.get("jobs",[]),required):
-                return run["id"],"exact parent full product execution"
+    runs=api(f"repos/{repo}/actions/workflows/{workflow}/runs?head_sha={parent}&event=push&branch={quote(p['branch'],safe='')}&per_page=20")
+    exact=[run for run in runs.get("workflow_runs",[]) if run.get("head_sha")==parent
+           and run.get("head_branch")==p["branch"] and run.get("event")=="push"
+           and run.get("path","").split("@",1)[0]==".github/workflows/"+workflow]
+    run=max(exact,key=lambda x:(x.get("run_number",0),x.get("run_attempt",0),x.get("id",0)),default=None)
+    if run and full_parent(run,parent,p["branch"],workflow,now):
+        endpoint=f"repos/{repo}/actions/runs/{run['id']}"
+        if p.get("schema")==2:
+            attempt=run.get("run_attempt")
+            if (type(attempt) is not int or attempt<1
+                    or run.get("head_repository",{}).get("full_name")!=repo):
+                return None,"unverified original run identity"
+            jobs=api(endpoint+f"/attempts/{attempt}/jobs?per_page=100").get("jobs",[])
+            if len(jobs)>=100 or any(j.get("head_sha")!=parent or j.get("run_id")!=run["id"]
+                    or j.get("run_attempt",attempt)!=attempt for j in jobs):
+                return None,"unverified original job identity"
+        else:
+            jobs=api(endpoint+"/jobs?filter=latest&per_page=100").get("jobs",[])
+        required=({"Full project gates":["Execute full project gate plan"]} if p.get("schema")==2 else policy.get("jobs",{}))
+        if full_jobs(jobs,required):
+            return run["id"],"exact parent full product execution"
     return None,"no recent full parent execution / job signature mismatch"
 
 
