@@ -51,6 +51,18 @@ class ViewSpecsTests(unittest.TestCase):
         self.assertIn("initial vs. on activation", template)
         self.assertIn("analogous accepted screen/shared pattern", template)
 
+    def test_edit_and_result_rules_reach_design_and_execution(self):
+        def read(path):
+            return (ROOT / path).read_text(encoding="utf-8")
+
+        arch = read("docs/harness/ARCH-UX.md")
+        for clause in ("bounded modal", "lower-corner toast", "acknowledgement modal",
+                       "approved project rule takes precedence", "whole rendered task"):
+            self.assertIn(clause, arch)
+        self.assertIn("approved exceptions", read("templates/project/UX.md"))
+        self.assertIn("what must disappear", read("templates/view-spec.md"))
+        self.assertIn("absence of obsolete forms", read("docs/harness/FRONTEND-EXECUTION.md"))
+
     def test_no_product_domain_leaks_in_base_generator(self):
         forbidden = re.compile(r"\blogsalud\b|\b8127\b|\bD-071\b|\bF-007\b|\bF-003-C10\b", re.I)
         for folder in ("docs/harness", "templates", ".opencode", "harness"):
