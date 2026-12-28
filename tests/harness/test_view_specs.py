@@ -60,7 +60,7 @@ class ViewSpecsTests(unittest.TestCase):
                        "approved project rule takes precedence", "whole rendered task"):
             self.assertIn(clause, arch)
         self.assertIn("approved exceptions", read("templates/project/UX.md"))
-        self.assertIn("what must disappear", read("templates/view-spec.md"))
+        self.assertIn("what must be absent", read("templates/view-spec.md"))
         self.assertIn("absence of obsolete forms", read("docs/harness/FRONTEND-EXECUTION.md"))
 
     def test_no_product_domain_leaks_in_base_generator(self):
