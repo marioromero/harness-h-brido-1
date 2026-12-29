@@ -10,6 +10,8 @@ Follow the approved view specs in `architecture_refs` and the accepted compositi
 - Exercise relevant success, denial, loading, empty, conflict and retry outcomes. On rejection check feedback, intact input and previous state. For fixes reproduce the visible failure against a controlled response. Assert client behavior and stable request and response contracts. Avoid testing fixture internals or building a second permission, transaction or calculation engine to produce a response.
 - For disclosures and tasks on demand, verify visibility, activation, cancellation, return focus and draft retention as specified. For tabs use the approved control/navigation pattern. Check authorized panels, initial selection, deferred requests, stale responses and recovery. Keep unchanged callers consistent and flag divergences.
 
+- Follow the approved edit and result patterns across equivalent callers. Exercise modal save, cancel, discard and retry, toast dismissal or acknowledgement and focus return as applicable. In existing regressions assert both the intended transition and absence of obsolete forms, duplicate outcomes or stacked dialogs. Flag conflicting instructions before implementing the affected path.
+
 ## Findings and evidence
 
 If a criterion appears to duplicate a server guarantee, finish the authorized UI work that can proceed. When a simpler response satisfies the criterion, use it and explain any meaningful difference in RESULT. If a binding requirement prevents safe completion, preserve work and send one BLOCK naming the exact criterion, impact and smallest change needed from ARCH. Never silently drop an assertion or change the approved packet.

@@ -101,6 +101,40 @@ def doctor(root):
     return {"checks":results,"note":"Read-only observations; verify role delegation, write relay, locked installation and CI separately."}
 
 
+def _published_predecessor(root,p,branch,before,remote):
+    """Allow a clean switch only from the exact published predecessor of a live correction."""
+    from . import handoff, publication
+    new=json.loads(git(root,"show",remote+":.harness/state.json"))
+    pid=new.get("active_packet")
+    if new.get("status")!="ACTIVE" or not ID.fullmatch(pid or "") or branch=="hh/"+pid.lower():
+        return False
+    old=read(root,".harness/state.json")
+    prior=old.get("active_packet")
+    need(old.get("status")=="ACTIVE" and ID.fullmatch(prior or "") and branch=="hh/"+prior.lower()
+         and old.get("issue")==new.get("issue"),"SYNC_BLOCKED: unrelated topic or issue")
+    _,comments=handoff.live_comments(root)
+    records=[r for r,_ in handoff.accepted_records(comments)]
+    need(len(records)>=2,"SYNC_BLOCKED: incomplete relay")
+    reply,task=records[-2:]
+    need(task["kind"]=="CORRECTION" and task["id"]==pid and task["base"]==remote
+         and reply["kind"] in ("RESULT","BLOCK") and reply["id"]==prior
+         and new.get("last_consumed")==reply["i"] and reply.get("head",before)==before,
+         "SYNC_BLOCKED: predecessor or correction mismatch")
+    previous=read(root,reply["ref"])
+    current=json.loads(git(root,"show",remote+":"+task["ref"]))
+    need(previous["id"]==prior and current["id"]==pid
+         and previous.get("group_id",prior)==current.get("group_id",pid)
+         and publication.ancestor(root,reply["base"],before)
+         and publication.ancestor(root,reply["base"],remote),
+         "SYNC_BLOCKED: different group or history")
+    need(publication.remote_head(root,branch)==before and publication.topic_pr(p,branch,before,remote)
+         and publication.remote_head(root,p["branch"])==remote and head(root)==before
+         and publication.current_branch(root)==branch
+         and not git(root,"status","--porcelain","--untracked-files=all").strip(),
+         "SYNC_BLOCKED: preserve unpublished, changed or unconfirmed work")
+    return True
+
+
 def sync(root,carry=False):
     p=profile(root)
     from .publication import origin_check, current_branch
@@ -117,7 +151,9 @@ def sync(root,carry=False):
     need(SHA.fullmatch(remote),"SYNC_BLOCKED: remote SHA unknown")
     if branch!=p["branch"]:
         merged=subprocess.run(["git","-C",str(root),"merge-base","--is-ancestor",before,remote],capture_output=True,timeout=30,check=False)
-        if merged.returncode==0:
+        if merged.returncode==0 or (merged.returncode==1 and not dirty and p["schema"]==2
+                and p["publication"]=="PR" and not branch.startswith("hh/setup-")
+                and _published_predecessor(root,p,branch,before,remote)):
             need(not dirty,"SYNC_BLOCKED: merged topic has local changes")
             from .publication import ancestor
             local=git(root,"rev-parse","--verify","refs/heads/"+p["branch"]).decode().strip()

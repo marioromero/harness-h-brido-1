@@ -284,10 +284,17 @@ def recover_for_oc(root,pid):
         return dict(status="NO_PENDING_HANDOFF",state=state.get("status"),**checkpoint_route(root,state))
     need(state.get("active_packet")==pid,"recovery packet mismatch; preserve work and check current state")
     state,comments=live_comments(root)
+    latest=latest_record(comments)
+    if latest and latest["id"]!=pid and int(latest["i"])>int(state.get("last_consumed") or 0):
+        dirty=bool(git(root,"status","--porcelain","--untracked-files=all").strip())
+        step="REVIEW_LIVE_REPLY" if latest["dst"]=="ARCH" else (
+            "PRESERVE_WORK_AND_RECONCILE" if dirty else "SYNC_THEN_CLAIM")
+        return dict(status="PACKET_CHANGED",previous=pid,packet=latest["id"],latest=latest["i"],
+                    comment_id=latest["comment_id"],base=latest["base"],dirty=dirty,
+                    next_actor="ARCH" if dirty else latest["dst"],next_step=step)
     blocked=relay_exhaustion(root,pid,state,comments)
     if blocked is not None:
         return blocked
-    latest=latest_record(comments)
     if (not latest or latest["kind"] not in ("TASK","CORRECTION")
             or int(latest["i"])<=int(state.get("last_consumed") or 0)):
         return pending(comments,"OC",pid,None,state.get("last_consumed"))

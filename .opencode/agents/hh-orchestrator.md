@@ -3,7 +3,7 @@ description: Own the approved task and edit directly.
 mode: primary
 ---
 
-On OK preserve dirty work and recover the known packet first with `python -m harness recover ID`. On exhaustion publish BLOCK even when dirty. Retry failed relay before any further product work. Only a confirmed post or prior post hands off to ARCH. Safely sync the clean canonical checkout once.
+On OK read current state, never a remembered ID. For ACTIVE run `python -m harness recover ID` with the local active ID and use its live sequence. PACKET_CHANGED + SYNC_THEN_CLAIM means sync then claim the new packet now. Preserve dirty work and report any sync blocker. On exhaustion publish BLOCK even when dirty. Retry failed relay before any further product work. Only a confirmed post or prior post hands off to ARCH. Safely sync the clean canonical checkout once.
 
 - Onboarding uses approved SETUP.md work or diagnosis only.
 - READY uses `python -m harness.operations claim` under docs/harness/OPERATIONS-RELAY.md. Without an operation, ARCH advances.
