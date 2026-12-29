@@ -80,3 +80,38 @@ class EvolutionPolicy(unittest.TestCase):
         self.assertIn(policy, route["read_now"])
         self.assertIn("docs/project/ARCHITECTURE.md", route["reuse_if_retained"])
         self.assertEqual(case.git("diff", before, "--", ".harness", "docs/project", "opencode.json"), b"")
+
+    def test_untracked_rule_is_never_a_retained_or_executable_decision(self):
+        case = self.case
+        path = "docs/project/architecture/views/[detail].md"
+        with (case.root/".gitignore").open("a", encoding="utf-8") as stream:
+            stream.write("docs/project/architecture/views/\n")
+        case.put("packets/"+fixtures.PID, dict(self.packet, architecture_refs=[path]))
+        case.write_text(path, "Status: APPROVED\nInitial rule\n")
+        case.commit()
+        base = common.head(case.root)
+        case.write_text(path, "Status: APPROVED\nLocal replacement\n")
+        route = context.route(case.root, "OC", base, [path])
+        self.assertIn(path, route["read_now"])
+        with self.assertRaisesRegex(common.Block, "committed"):
+            project.packet(case.root, fixtures.PID)
+        case.git("--literal-pathspecs", "add", "-f", "--", path)
+        case.commit()
+        current = common.head(case.root)
+        project.packet(case.root, fixtures.PID)
+        self.assertIn(path, context.route(case.root, "OC", current, [path])["reuse_if_retained"])
+        case.write_text(path, "Status: APPROVED\nAltered rule\n")
+        case.git("--literal-pathspecs", "add", "-f", "--", path)
+        case.write_text(path, "Status: APPROVED\nLocal replacement\n")
+        self.assertIn(path, context.route(case.root, "OC", current, [path])["read_now"])
+
+    def test_conflicting_view_or_backend_status_cannot_authorize_work(self):
+        for location in ("views/detail", "backend/B-001"):
+            ref = "docs/project/architecture/"+location+".md"
+            q = dict(self.packet, architecture_refs=[ref])
+            for extra in ("Status: APPROVED", "  Status: DRAFT", "Status: SUPERSEDED"):
+                self.case.write_text(ref, "Status: APPROVED\nRule\n"+extra+"\n")
+                with self.subTest(ref=ref, extra=extra), self.assertRaisesRegex(common.Block, "not approved"):
+                    project.architecture_refs(self.case.root, q)
+            self.case.write_text(ref, "Status: APPROVED\nRule\n")
+            self.assertEqual(project.architecture_refs(self.case.root, q), [ref])

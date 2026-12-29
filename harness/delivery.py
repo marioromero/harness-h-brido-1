@@ -6,6 +6,9 @@ from . import publication,ci,handoff,proof
 
 
 def record_ci_failures(root,pid,observed,checked,previous):
+    need(checked.get("status")=="FAILURE" and checked.get("sha")==observed["head"] and
+         checked.get("branch")==observed["branch"] and checked.get("event")==observed["ci_event"],
+         "CI failure identity mismatch; inspect the exact run before charging")
     for row in checked.get("workflows",[]):
         if not row.get("product_gate_failed"):
             continue
@@ -33,6 +36,10 @@ def deliver(root,pid,body,timeout=600):
     state,comments=handoff.live_comments(root)
     latest=handoff.latest_record(comments)
     need(state.get("active_packet")==pid and latest and latest["id"]==pid,"delivery packet mismatch")
+    need(state.get("status")=="ACTIVE","packet is not executable")
+    last=state.get("last_consumed")
+    if latest["kind"] in (*handoff.VISUAL_NOTES,"CLOSE") or int(latest["i"])<=int(last or 0):
+        return handoff.pending(comments,"OC",pid,None,last)
     if latest["kind"]=="RESULT" and latest["src"]=="OC":
         return {"status":"ALREADY_POSTED","comment_id":latest["comment_id"],"head":latest["head"],
                 "next_actor":"ARCH","next_step":"REVIEW_LIVE_REPLY","sequence":latest["i"]}

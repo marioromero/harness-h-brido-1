@@ -114,12 +114,16 @@ def qualify(root,p,pid,candidate,checked,*,merged=None):
     repo=p["repository"]
     need(checked["status"]=="SUCCESS" and checked["event"]=="pull_request" and checked["sha"]==sha
          and checked["branch"]==target and len(checked["workflows"])==len(p["ci"]["workflows"])
-         and {w["workflow"] for w in checked["workflows"] if w.get("basis")=="EXECUTED" and w.get("run_id")
+         and {w["workflow"] for w in checked["workflows"] if w.get("basis")=="EXECUTED"
+              and all(type(w.get(key)) is int and w[key]>0 for key in ("run_id","attempt"))
               and w["status"]=="SUCCESS"}==set(p["ci"]["workflows"]),"incomplete remote proof")
     need(target==publication.branch_name(p,pid,root) and target!=p["branch"],"wrong topic")
-    pr=candidate.get("pr") or publication.ensure_pr(root,p,pid,sha,target)
+    pr=candidate.get("pr") or publication.ensure_pr(root,p,pid,sha,target,base=base)
+    need(type(pr) is int and pr>0,"invalid PR number")
     endpoint=f"repos/{repo}/pulls/{pr}"
     live=handoff.gh_json("api",endpoint)
+    need(live.get("number",pr)==pr and live["base"].get("repo",{}).get("full_name",repo)==repo,
+         "PR number or repository mismatch")
     if merged:
         need(live["merged"] is True and live["merge_commit_sha"]==merged,"different merge commit")
     else:

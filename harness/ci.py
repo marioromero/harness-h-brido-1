@@ -203,7 +203,7 @@ def packet_checks_required(root,state,before="",event=""):
         return False
     try:
         sha=head(root)
-        if event not in ("push","pull_request") or not before:
+        if event not in ("push","pull_request"):
             parents=git(root,"show","-s","--format=%P",sha).decode().split()
             need(bool(parents),"comparison base unavailable")
             before=parents[0]
@@ -318,10 +318,18 @@ def product_mode(root):
     ref=os.environ.get("GITHUB_REF","")
     p=profile(root)
     sha=head(root)
-    # Pull requests check out the head, whereas GITHUB_SHA denotes the synthetic merge.
-    exact=(os.environ.get("GITHUB_REPOSITORY","").lower()==p["repository"].lower()
-           and (event=="pull_request" or (event=="push" and os.environ.get("GITHUB_SHA")==sha
-                                         and ref=="refs/heads/"+p["branch"])))
+    exact=(event=="push" and os.environ.get("GITHUB_SHA")==sha and ref=="refs/heads/"+p["branch"])
+    # GITHUB_SHA on pull_request names a synthetic merge. Only the event
+    # payload identifies the real checked-out head and comparison base.
+    if event=="pull_request":
+        try:
+            pr=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())["pull_request"]
+            exact=(pr["head"]["sha"]==sha and pr["base"]["sha"]==before
+                   and pr["base"]["ref"]==p["branch"]
+                   and pr["head"]["repo"]["full_name"].lower()==p["repository"].lower())
+        except (OSError,ValueError,KeyError,TypeError,AttributeError):
+            exact=False
+    exact=exact and os.environ.get("GITHUB_REPOSITORY","").lower()==p["repository"].lower()
     mode="CONTROL_ONLY" if exact and control_only(root,before,event) else "FULL"
     if exact and mode=="FULL":
         source=merge_source(root,p,sha,event,ref,before=before)
@@ -408,13 +416,16 @@ def check(root,sha,branch=None,event="push",allow_control=False):
     failed=False
     for workflow in p["ci"]["workflows"]:
         endpoint=f"repos/{p['repository']}/actions/workflows/{workflow}/runs?head_sha={sha}&event={event}&branch={quote(branch,safe='')}&per_page=30"
-        run=select_run(gh_json("api",endpoint).get("workflow_runs",[]),sha,branch,event,workflow)
+        runs=gh_json("api",endpoint).get("workflow_runs",[])
+        run=select_run(runs,sha,branch,event,workflow)
         row={"workflow":workflow,"run_id":run.get("id") if run else None}
         if run and p["schema"]==2:
             need(exact_run(run,p["repository"]),"wrong CI attempt or repository")
             row["attempt"]=run["run_attempt"]
         if not run or run.get("status")!="completed":
             row["status"]="PENDING"
+            if not run:
+                row["observation"]="NO_EXACT_MATCH" if runs else "AWAITING_RUN"
             pending=True
         elif run.get("conclusion")!="success":
             row["status"]=str(run.get("conclusion") or "unknown").upper()
@@ -423,10 +434,12 @@ def check(root,sha,branch=None,event="push",allow_control=False):
                 try:
                     # A different attempt or an infrastructure failure must not consume the correction budget.
                     jobs=[j for j in observed_jobs(p,run,sha) if j.get("name")=="Full project gates"]
-                    steps=[s.get("conclusion") for j in jobs for s in j.get("steps",[])
+                    steps=[s for j in jobs for s in j.get("steps",[])
                            if s.get("name")=="Execute full project gate plan"]
                     row["product_gate_failed"]=(len(jobs)==1 and jobs[0].get("conclusion")=="failure"
-                                                and steps==["failure"])
+                                                and jobs[0].get("status","completed")=="completed"
+                                                and len(steps)==1 and steps[0].get("conclusion")=="failure"
+                                                and steps[0].get("status","completed")=="completed")
                 except (Block,OSError,ValueError,TypeError,KeyError,AttributeError,subprocess.SubprocessError):
                     row["product_gate_failed"]=False
         else:

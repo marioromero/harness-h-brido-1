@@ -27,9 +27,27 @@ def current_branch(root):
     return git(root,"symbolic-ref","--short","HEAD").decode("utf-8").strip()
 
 
-def origin_check(root,p):
-    origin=repo_name(git(root,"remote","get-url","origin").decode("utf-8"),p.get("github_ssh_aliases",[]))
-    need(origin.lower()==p["repository"].lower(),"wrong publication repository")
+def origin_check(root,p,*,push=False):
+    # A fetch URL does not establish where Git will push. Check the effective
+    # push destination only at a write boundary so a BLOCK can still be relayed.
+    options=("--push","--all") if push else ()
+    urls=git(root,"remote","get-url",*options,"origin").decode("utf-8").splitlines()
+    need(len(urls)==1 and repo_name(urls[0],p.get("github_ssh_aliases",[])).lower()==p["repository"].lower(),
+         "wrong publication repository or multiple destinations")
+
+
+def push_exact(root,p,target,sha):
+    """Publish only this commit and reconcile a lost response by observation."""
+    origin_check(root,p,push=True)
+    need(current_branch(root)==target and head(root)==sha,"publication checkout changed before push")
+    try:
+        git(root,"push","--no-follow-tags","--recurse-submodules=no","origin",
+            sha+":refs/heads/"+target,timeout=120)
+    except (Block,OSError,subprocess.SubprocessError):
+        if remote_head(root,target)!=sha:
+            raise
+        return
+    need(remote_head(root,target)==sha,"publication readback mismatch")
 
 
 def remote_head(root,branch):
@@ -47,12 +65,20 @@ def ancestor(root,old,new):
                           capture_output=True,timeout=30).returncode==0
 
 
-def base_allowed(root,p,target,base):
-    remote=remote_head(root,target)
-    if remote==base:
+def base_allowed(root,p,target,base,remote=None,tip=None):
+    """Use one observation of the topic per check. Recheck before writing."""
+    if tip is None:
+        remote,tip=remote_head(root,target),base
+    # Legacy ARCH corrections can advance the group topic itself.
+    if target==p["branch"] or (p["schema"]==1 and remote==base):
+        return remote==base
+    if remote_head(root,p["branch"])!=base:
+        return False
+    if remote is None or remote==base:
         return True
-    return target!=p["branch"] and remote_head(root,p["branch"])==base and (
-        remote is None or ancestor(root,remote,base))
+    if p["schema"]==2:
+        return ancestor(root,base,remote) and ancestor(root,remote,tip)
+    return ancestor(root,remote,base)
 
 
 def switch_topic(root,target,base):
@@ -61,7 +87,7 @@ def switch_topic(root,target,base):
     proc=subprocess.run(["git","-C",str(root),"rev-parse","--verify","refs/heads/"+target],
                         capture_output=True,timeout=30)
     if proc.returncode!=0:
-        git(root,"switch","-c",target)
+        git(root,"switch","--no-overwrite-ignore","-c",target)
         return
     old=proc.stdout.decode().strip()
     need(ancestor(root,old,base),"topic has divergent local work")
@@ -69,7 +95,7 @@ def switch_topic(root,target,base):
     need("branch refs/heads/"+target+"\n" not in worktrees,"topic checked out in another worktree")
     if old!=base:
         git(root,"update-ref","refs/heads/"+target,base,old)
-    git(root,"switch",target)
+    git(root,"switch","--no-overwrite-ignore",target)
 
 
 def tree_entries(root,sha):
@@ -229,17 +255,20 @@ def recover(root,pid,task=None,*,include_step=True):
              "local HEAD differs from claimed task; preserve and reconcile")
         return {"status":"SYNC_REQUIRED","head":sha,"base":base,"next_actor":"OC",
                 "next_step":"SAFE_SYNC_THEN_RECHECK_HANDOFF"}
+    remote=remote_head(root,target)
+    if p["schema"]==2 and include_step:
+        need(remote_head(root,p["branch"])==base,"approved base moved; preserve candidate and reconcile")
+        topic_pr(p,target,remote,base)
     if dirty and p["schema"]==2 and current==target and claimed:
         committed_evidence(root,pid,sha,base)
-        need(remote_head(root,target)==sha,"reconcile unpublished work before correction")
+        need(remote==sha,"reconcile unpublished work before correction")
         return {"status":"RESUME_WORKTREE","base":base,"branch":current,"dirty":True,"next_actor":"OC","next_step":"CORRECT_OR_DELIVER"}
     need(not dirty,"published candidate has local changes; preserve and reconcile")
     need(current==target,"reviewed publication is on the wrong branch")
     evidence=committed_evidence(root,pid,sha,base)
-    remote=remote_head(root,target)
     if remote==sha:
         return dict(evidence,status="PUBLISHED",branch=target,next_actor="OC",next_step="DELIVER")
-    need(base_allowed(root,p,target,base) or (p["schema"]==2 and remote and ancestor(root,remote,sha)),"publication branch moved; never force push")
+    need(base_allowed(root,p,target,base,remote,sha),"publication branch moved; never force push")
     return dict(evidence,status="COMMITTED_LOCAL",branch=target,next_actor="OC",next_step="DELIVER")
 
 
@@ -294,8 +323,8 @@ def publish(root,pid):
     status=observed["status"]
     if status in ("READY_TO_CLAIM","RESUME_WORKTREE"):
         need(status=="RESUME_WORKTREE","claim active task before implementation/publication")
-        need(base_allowed(root,p,target,base) or (p["schema"]==2 and remote_head(root,target)==head(root)),
-             "approved remote base moved; use sync --carry for non-overlapping changes")
+        need(base_allowed(root,p,target,base,remote_head(root,target),head(root)),
+             "approved remote base moved; preserve work and reconcile")
         proof.stage_publication(root,pid)
         expected_tree=git(root,"write-tree").decode().strip()
         if current_branch(root)!=target:
@@ -307,19 +336,14 @@ def publish(root,pid):
         observed=recover(root,pid,task,include_step=False)
         status=observed["status"]
     if status=="COMMITTED_LOCAL":
-        need(base_allowed(root,p,target,base) or (p["schema"]==2 and ancestor(root,remote_head(root,target),head(root))),
+        remote=remote_head(root,target)
+        need(base_allowed(root,p,target,base,remote,observed["head"]),
              "approved remote base moved; preserve committed candidate and reconcile")
         if p["schema"]==2:
-            need(remote_head(root,p["branch"])==base,"base advanced during preparation")
-            topic_pr(p,target,remote_head(root,target),base)
-        try:
-            git(root,"push","origin",observed["head"]+":refs/heads/"+target,timeout=120)
-        except (Block,OSError,subprocess.SubprocessError):
-            # Reconcile the effect without replaying the write or changing branches.
-            if remote_head(root,target)!=observed["head"]:
-                raise
+            topic_pr(p,target,remote,base)
+        push_exact(root,p,target,observed["head"])
         if p["schema"]==2:
-            need(remote_head(root,target)==observed["head"]==head(root),"topic readback mismatch")
+            need(observed["head"]==head(root),"topic readback mismatch")
             observed.update(status="PUBLISHED",next_step="DELIVER")
         else:
             observed=recover(root,pid,task,include_step=False)

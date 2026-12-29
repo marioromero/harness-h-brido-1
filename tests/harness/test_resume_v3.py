@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import test_adaptive as fixtures
-from harness import ci, common, context, delivery, handoff, operations, publication
+from harness import ci, common, context, delivery, doctor, handoff, operations, publication
 from harness.__main__ import main, status
 
 PID, BASE, HEAD = "F-001", "a"*40, "b"*40
@@ -206,6 +206,32 @@ class Resume(unittest.TestCase):
                 with self.assertRaises((common.Block,subprocess.TimeoutExpired)):
                     publication.ensure_pr(None,p,PID,HEAD,BRANCH,base=BASE)
                 self.assertEqual(sum("POST" in call.args for call in api.call_args_list),1)
+
+    def test_active_topic_requires_exact_dispatch_and_open_pr_before_sync(self):
+        case=self.fixture()
+        case.git("remote","add","origin",".")
+        case.git("switch","-c",BRANCH)
+        case.write_text("app/model.py","value=5\n")
+        case.commit()
+        sha=common.head(case.root)
+        rows=[dict(id=11,body=handoff.dispatch_header(PID,case.base))]
+        pr=pull(sha,case.base)
+        with patch.object(publication,"origin_check"), \
+             patch.object(handoff,"live_comments",return_value=(case.get("state"),rows)), \
+             patch.object(handoff,"gh_json",return_value=[pr]) as api:
+            self.assertEqual(doctor.sync(case.root)["head"],sha)
+            for wrong in (dict(pr,state="closed"),pull(HEAD,case.base),pull(sha,BASE)):
+                api.return_value=[wrong]
+                with self.subTest(pr=wrong),self.assertRaises(common.Block):
+                    doctor.sync(case.root)
+                with self.assertRaises(common.Block):
+                    publication.recover(case.root,PID)
+                self.assertEqual(common.head(case.root),sha)
+            api.return_value=[pr]
+            rows[0]["body"]=handoff.dispatch_header(PID,BASE)
+            with self.assertRaises(common.Block):
+                doctor.sync(case.root)
+            self.assertEqual(common.head(case.root),sha)
 
     def test_interrupted_wait_preserves_only_same_candidate_summary_without_charging(self):
         with tempfile.TemporaryDirectory() as folder:

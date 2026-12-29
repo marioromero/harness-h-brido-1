@@ -17,9 +17,11 @@ Use the Python invocation recorded in profile.python_command (examples use pytho
   For a separately directed local inspection, supply the full dispatch SHA from ARCH. The clean tracked checkout must be on experiment.base_branch at that single-parent commit. Its only change from experiment.product_base_sha must be the approved trial packet. Use trial_only true, experiment.mode LOCAL_ONLY, explicit authority, exact allowed_paths and matching READY phase and next_group with ARCH next and no active packet. Reads committed blobs. This command grants no execution rights and does not validate delivery or historical receipts. For an existing project keep its own core and migration rules.
 - python -m harness design-prompt
 - python -m harness setup check|run|verify|publish (onboarding only)
-- python -m harness baseline-clean; sync [--carry]
+- python -m harness baseline-clean
+- python -m harness sync [--carry] (dirty carry applies only to an eligible profile-1 correction, see CHECKOUT.md)
 - python -m harness handoff --actor ARCH --emit ID (generate header)
 - python -m harness handoff --actor OC --claim
+  Parse the JSON object independent of whitespace. Fresh and restored profile-2 work includes applicable file checks, planned components and full scenarios, including inherited constraints for literal edits. For local extensions consult the keys in consult_packet at message.ref. Read the complete source on any uncertainty. An ordinary resume omits work.
 - python -m harness handoff --actor ARCH --diagnose
   For an unchanged profile-2 dispatch, inspect the live task, base, branch, PR and CI once. Use the canonical checkout at the dispatch base. This read-only observation cannot detect edits on another machine.
 - python -m harness preflight ID; plan ID [--gate G-ID]

@@ -270,8 +270,12 @@ def main(argv=None,root=None):
             need(not (args.emit and args.restore_work),"--restore-work cannot be used with --emit")
             need(not args.diagnose or (args.actor=="ARCH" and not (args.emit or args.claim or args.restore_work)),
                  "--diagnose requires --actor ARCH without dispatch or claim")
-            emit(emit_task(root,args.emit) if args.emit else live(root,args.actor,args.claim,
-                 restore_work=args.restore_work,diagnose=args.diagnose))
+            result=emit_task(root,args.emit) if args.emit else live(root,args.actor,args.claim,
+                        restore_work=args.restore_work,diagnose=args.diagnose)
+            if args.claim:
+                print(json.dumps(result,ensure_ascii=False,separators=(",",":")))
+            else:
+                emit(result)
         elif action=="product-mode":
             return ci.product_mode(root)
         elif action=="core-impact":

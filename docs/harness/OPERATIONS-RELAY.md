@@ -18,7 +18,7 @@ PREVIEW: follow the project's approved local preview procedure at the configured
 
 ## Reuse before creating another operation
 
-ARCH first checks the checkpoint and open operation. Resume pending work on that issue. For OPERATION_REPLIED, check the reported kind and comment, verify RESULT or reconcile BLOCK, then close before any new dispatch. Conflicting replies require reconciliation. After closure, check the known receipt for the same approved destination, base, target branch/SHA and inputs. Recheck only the missing facts. Rebuild only for actual drift or invalidated evidence. Continue review within the same OK.
+ARCH first checks the checkpoint and open operation. Resume pending work on that issue. For OPERATION_REPLIED, check the reported kind and comment, verify RESULT or reconcile BLOCK, then close before any new dispatch. Conflicting replies, missing positive comment IDs or empty reports require reconciliation. Keep the existing issue and check its exact response before retrying a write. After closure, check the known receipt for the same approved destination, base, target branch/SHA and inputs. Recheck only the missing facts. Rebuild only for actual drift or invalidated evidence. Continue review within the same OK.
 
 In eligible READY state the command returns `next_actor` and `next_step`. OC checks existing effects before completing a pending operation. A confirmed report routes ARCH to verify or reconcile it. Absence of an operation returns ARCH to the review checkpoint or authorized queue. A lookup failure leaves the operation unresolved. Restore that channel and inspect the same issue once before deciding whether a reply is missing.
 

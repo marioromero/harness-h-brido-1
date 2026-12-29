@@ -421,7 +421,8 @@ def architecture_refs(root,q,*,approved=()):
         if path in approved:
             continue
         rule=safe_file(root,path)
-        need(rule.is_file() and re.search(r"(?m)^Status: APPROVED\s*$",rule.read_text(encoding="utf-8-sig")),
+        lines=rule.read_text(encoding="utf-8-sig").splitlines() if rule.is_file() else []
+        need([line.strip() for line in lines if line.strip().startswith("Status:")] == ["Status: APPROVED"],
              "referenced architecture rules not approved: "+path)
     return refs
 
@@ -527,7 +528,13 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
                  and not any(path_matches(name,a) for a in (*PROTECTED,*p["phase_forbidden_paths"][q["stage"]])),
                  "start file outside approved scope")
     if execution:
-        git(root,"cat-file","-e","HEAD:"+path)
+        # Local ignored notes cannot supply an approved view or backend rule.
+        # Check packet and references together, including literal brackets.
+        inputs=[path,*refs]
+        for offset in range(0,len(inputs),32):
+            batch=inputs[offset:offset+32]
+            committed=names(git(root,"--literal-pathspecs","ls-tree","-z","--name-only","HEAD","--",*batch))
+            need(set(committed)==set(batch),"packet and architecture references must be committed at HEAD")
         # Scope rejects every protected change except the exact current
         # packet evidence files, which publication validates byte-for-byte.
         scope(root,pid,q,p)

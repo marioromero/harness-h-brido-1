@@ -1,6 +1,7 @@
 """Approved adapter registry, typed file checks and bounded execution."""
 from __future__ import annotations
 
+import errno
 import os
 import re
 import shutil
@@ -252,7 +253,9 @@ def run_command(root,g):
                 if timed_out:
                     tail="command timed out\n"+tail
             return code,time.monotonic()-start,tail
-    except OSError:
+    except OSError as exc:
+        if exc.errno==errno.EAGAIN:
+            raise ResourceLimit("RESOURCE_LIMIT: process unavailable; reconcile before retrying") from exc
         return 127,time.monotonic()-start,"approved executable unavailable"
 
 
@@ -274,6 +277,10 @@ def execute(root,g,*,packet=None):
             code,elapsed,tail=0,time.monotonic()-start,""
         else:
             raise Block("unknown gate type")
+    except ResourceLimit as exc:
+        # Same unavailable-execution category as a missing launcher, never PASS.
+        # An arbitrary application printing 'EAGAIN' is not sufficient evidence.
+        code,elapsed,tail=127,time.monotonic()-start,str(exc)[:500]
     except (Block,OSError,ValueError,subprocess.SubprocessError) as exc:
         code,elapsed,tail=1,time.monotonic()-start,str(exc)[:500]
     row={"id":g["id"],"mandatory":g["mandatory"],"status":"PASS" if code==0 else "FAIL",

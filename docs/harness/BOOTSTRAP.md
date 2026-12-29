@@ -34,6 +34,8 @@ Apply the reviewed master diff to shared instructions, role adapters, templates,
 
 For 3.0.0 preserve both existing connection evidence and the private `scr.env` in place. Do not reconfigure a running project as DEFERRED. Before merging, check for existing files under the newly reserved `docs/project/architecture/contracts/` namespace. Reconcile path collisions before adoption. Apply shared links to new work or explicitly reopened consumers only. Never backfill an accepted packet. Preserve the earlier group, its evidence and budget when replanning. If a release must be rolled back, revert only the reviewed upgrade diff at a safe checkpoint. First reconcile any new shared references, local database mode, outstanding reviews and server prerequisites with the prior rules. An older core cannot enforce the new checks.
 
+For 3.2.0 include addressed changes to adapters and internal UX guidance in the comparison. Keep existing local exceptions and resolve disagreements in the approved rule before the next affected dispatch. Verify each scoped reference has exactly one approved status and is tracked at the dispatch revision. Review differing publication destinations and the active checkout before a sync. Profile 2 requires a clean handover to a new task. Update custom claim parsers for compact JSON and inline checks. Restart a stale CLI or agent session and confirm the loaded revision. Leave pending proofs and local work untouched.
+
 Check the resulting diff, core tests and `python -m harness validate` against the project before integration. Verify changed guidance reaches each relevant role via `context --actor` on the new revision. Resume at the existing checkpoint.
 
 During Git setup record and bind the permanent [development checkout](CHECKOUT.md).

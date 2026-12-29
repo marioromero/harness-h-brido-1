@@ -168,7 +168,8 @@ class BudgetTests(unittest.TestCase):
         state=case.get("state")
         candidate=dict(head="a"*40,branch="main",ci_event="push")
         def check(attempt):
-            return dict(status="FAILURE",workflows=[dict(product_gate_failed=True,run_id=17,attempt=attempt)])
+            return dict(status="FAILURE",sha=candidate["head"],branch=candidate["branch"],event=candidate["ci_event"],
+                        workflows=[dict(product_gate_failed=True,run_id=17,attempt=attempt)])
         with mock.patch.object(handoff,"live_comments",return_value=(state,[task])), \
              mock.patch.object(handoff,"relay_exhaustion",return_value=None), \
              mock.patch.object(publication,"publish",return_value=candidate), \
