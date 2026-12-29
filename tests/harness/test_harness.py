@@ -702,13 +702,22 @@ class Fixture(unittest.TestCase):
 
     def test_config_dispatch_full_baseline_not_future_file_check(self):
         from harness.__main__ import project_ci
+        import os
         self.ready()
+        base=c.head(self.root)
         q=self.get("packets/F-001")
         q["file_checks"]=[{"id":"G-FUTURE","path":"app/new.astro","operation":"exists","mandatory":True}]
         self.put("packets/F-001",q)
         self.commit()
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(project_ci(self.root),0)
+            # Use the temporary repository's base, independent of the hosting workflow.
+            for event in ("pull_request","push"):
+                with self.subTest(event=event), mock.patch.dict(os.environ,GITHUB_EVENT_NAME=event,HH_BEFORE=base):
+                    self.assertEqual(project_ci(self.root),0)
+                    os.environ["HH_BEFORE"]=""
+                    self.assertEqual(project_ci(self.root),1)
+            with mock.patch.dict(os.environ,GITHUB_EVENT_NAME="workflow_dispatch",HH_BEFORE=""):
+                self.assertEqual(project_ci(self.root),0)
             self.assertEqual(project_ci(self.root,packet_specific=True),1)
 
     def test_merge_reuse_requires_equal_tree_and_original_full_execution(self):
