@@ -14,6 +14,22 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ViewSpecsTests(unittest.TestCase):
+    def test_backend_template_needs_no_visual_routing_override(self):
+        packet = c.read(ROOT, "templates/packet.json")
+        self.assertNotIn("visual_review", packet)
+        packet.update(stage="BACKEND", ui_scope="NONE")
+        p.ui_scope({"schema": 2, "ui": "web", "ux_direction": "ARCH"}, packet, [])
+
+    def test_functional_constraint_in_scenario_reaches_implementation(self):
+        packet = c.read(ROOT, "templates/packet.json")
+        packet.update(acceptance=["Edit the record"], visual_scenarios=["Escape keeps the draft"],
+                      gate_ids=["UI-TEST"], file_checks=[{"id": "check"}])
+        work = handoff.claim_work(packet)
+        self.assertEqual(work["visual_scenarios"], ["Escape keeps the draft"])
+        self.assertEqual(work["acceptance"], packet["acceptance"])
+        self.assertEqual(work["gate_ids"], ["UI-TEST"])
+        self.assertIn("file_checks", work["consult_packet"])
+
     def test_view_spec_template_is_conceptual_and_code_free(self):
         tpl = ROOT / "templates/view-spec.md"
         self.assertTrue(tpl.is_file(), "templates/view-spec.md must exist")
@@ -215,6 +231,7 @@ class ViewSpecsTests(unittest.TestCase):
                 )
                 for actor in ("ARCH", "OC"):
                     active_route = ctx.route(root, actor)
+                    self.assertIn(".harness/packets/F-001.json", active_route["read_now"])
                     self.assertIn(view_rel, active_route["read_now"])
                     self.assertIn("docs/harness/ARCH-UX.md" if actor=="ARCH" else "docs/harness/FRONTEND-EXECUTION.md", active_route["read_now"])
                     self.assertNotIn("docs/harness/FRONTEND-EXECUTION.md" if actor=="ARCH" else "docs/harness/ARCH-UX.md", active_route["read_now"])

@@ -2,6 +2,12 @@
 
 ARCH decides how people use the product. Apply the approved project rules in `docs/project/UX.md`, relevant requirements, view specs and kit entries. Resolve conflicts at their source. A change of scope, rights, brand or accepted behavior needs the appropriate authorization. OC receives resolved decisions through the packet and [implementation contract](FRONTEND-EXECUTION.md).
 
+## Divide the work before dispatch
+
+ARCH owns visual judgment. OC still receives the complete scenario list. Put every functional invariant, affected access path and required automated regression in acceptance or the approved view. Keep visual_scenarios for ARCH and OWNER. Never leave a functional requirement only in a visual scenario. Reference existing coverage instead of copying the visual matrix into the technical brief. Keep required scenarios and prior evidence intact.
+
+ARCH inspects the authorized rendered candidate in a browser, including affected narrow and wide layouts, themes, usability, hierarchy and return paths. Use the existing deferral rule if unavailable. Automated assertions can establish reachability and accessibility behavior. They cannot approve design. OWNER accepts after ARCH. Use the existing receipt and no additional review round.
+
 ## Critical questions for design and review
 
 Use the relevant questions internally at design and review, with depth set by the research table below. Challenge your own specification even when the implementation matches it. Reuse valid findings and focus the second pass on what the result confirms or contradicts. Record only consequential decisions in the existing spec or review evidence. Never collect ten written answers per control.

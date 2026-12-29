@@ -1,4 +1,14 @@
-# Harness Híbrido 3.0.0
+# Harness Híbrido 3.1.0
+
+## Versión 3.1.0
+
+- OpenCode sigue recibiendo todos los escenarios, incluidos los requisitos funcionales que aparezcan solo en ellos. El formato de los paquetes y la plantilla común de frontend y backend permanecen intactos.
+- ARCH evalúa el resultado en navegador. OpenCode comprueba el comportamiento afectado, incluida la navegación móvil cuando corresponda. Se mantienen las pruebas obligatorias en CI y la aceptación del propietario.
+- Los paquetes anteriores conservan el formato original. Para adoptar esta versión, consulta [la actualización entre despachos](docs/harness/BOOTSTRAP.md#updating-an-existing-project).
+
+### Revisión posterior de 3.0.0
+
+El [PR #21](https://github.com/marioromero/harness-h-brido-1/pull/21) incorporó la recuperación de correcciones publicadas, edición modal y avisos de operación. Conservó el número 3.0.0.
 
 ## Versión 3.0.0
 
