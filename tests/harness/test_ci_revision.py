@@ -1,13 +1,18 @@
 """Real local Git histories, synthetic GitHub observations; no network or publication."""
 import contextlib
 import datetime as dt
+import errno
 import io
+import json
 import os
+import sys
+import time
 import unittest
 from unittest import mock
 
 import test_adaptive as adaptive
-from harness import ci, common as c, impact, policy
+from harness import ci, common as c, gates, impact, policy, proof
+from harness.__main__ import project_ci
 
 
 class ReuseProof(unittest.TestCase):
@@ -111,6 +116,108 @@ class ReuseProof(unittest.TestCase):
         self.p["test_only_paths"]=["app/model.py"]
         self.merge()
         self.assertEqual(self.product_mode(),"FULL")
+
+    def test_pr_control_mode_requires_actual_head_base_and_repository(self):
+        self.config["control"].update(enabled=True,reviewed_basis="independent",paths=["docs/work/"])
+        self.case.put("project",self.p)
+        self.case.commit()
+        base=c.head(self.root)
+        self.case.write_text("docs/work/summary.md","checkpoint\n")
+        self.case.commit()
+        sha=c.head(self.root)
+        event=self.root/".harness/.run/event.json"
+        repo=self.p["repository"]
+        pr=dict(head=dict(sha=sha,repo=dict(full_name=repo)),base=dict(sha=base,ref="main"))
+        env=dict(GITHUB_EVENT_PATH=str(event),GITHUB_EVENT_NAME="pull_request",GITHUB_SHA="c"*40,
+                 GITHUB_REPOSITORY=repo,GITHUB_OUTPUT="",HH_BEFORE=base)
+        for payload,mode in ((None,"FULL"),(pr,"CONTROL_ONLY"),(dict(pr,head=dict(pr["head"],sha=base)),"FULL"),
+                             (dict(pr,base=dict(pr["base"],sha=sha)),"FULL"),
+                             (dict(pr,head=dict(pr["head"],repo=dict(full_name="other/repo"))),"FULL")):
+            if payload is not None:
+                event.write_text(json.dumps(dict(pull_request=payload)))
+            with self.subTest(payload=payload),mock.patch.dict(os.environ,env),contextlib.redirect_stdout(io.StringIO()) as out:
+                ci.product_mode(self.root)
+                self.assertEqual(out.getvalue().strip(),mode)
+
+    def test_contract_pending_during_upgrade_and_multi_commit_regression(self):
+        q=self.case.get("packets/F-001")
+        q["file_checks"]=[dict(id="G-FUTURE",path="app/future.py",operation="exists",mandatory=True)]
+        self.case.put("packets/F-001",q)
+        self.case.commit()
+        base=c.head(self.root)
+        self.case.write_text("harness/example.py","# core update\n")
+        self.case.commit()
+        def observe(before):
+            with mock.patch.dict(os.environ,GITHUB_EVENT_NAME="pull_request",HH_BEFORE=before), \
+                 contextlib.redirect_stdout(io.StringIO()) as out:
+                return project_ci(self.root),out.getvalue()
+        result,log=observe(base)
+        self.assertEqual(result,0)
+        self.assertIn("G-TEST PASS",log)
+        self.assertNotIn("G-FUTURE",log)
+        self.assertTrue(ci.core_changed(self.root,base,"pull_request"))
+        self.case.write_text("app/model.py","new = True\n")
+        self.case.commit()
+        self.case.write_text("docs/work/summary.md","checkpoint\n")
+        self.case.commit()
+        for before in (base,"","0"*40):
+            with self.subTest(before=before):
+                result,log=observe(before)
+                self.assertEqual(result,1)
+                self.assertIn("G-FUTURE FAIL",log)
+        self.case.write_text("app/future.py","done = True\n")
+        self.case.commit()
+        self.assertEqual(observe(base)[0],0)
+
+    def test_missing_and_stale_runs_are_distinct_from_product_failure(self):
+        self.config["workflows"]=["project-ci.yml"]
+        run,job=self.execution(self.case.base)
+        for runs,observation in (([],"AWAITING_RUN"),([dict(run,event="pull_request")],"NO_EXACT_MATCH"),
+                                 ([dict(run,head_sha="d"*40)],"NO_EXACT_MATCH")):
+            with self.subTest(runs=runs),mock.patch.object(ci,"profile",return_value=self.p), \
+                 mock.patch.object(ci,"gh_json",return_value=dict(workflow_runs=runs)) as api:
+                result=ci.check(self.root,self.case.base)
+                self.assertEqual(result["status"],"PENDING")
+                self.assertEqual(result["workflows"][0]["observation"],observation)
+                api.assert_called_once()
+        failed=dict(run,conclusion="failure",run_attempt=2)
+        for job_state,step_state,debit in (("completed","completed",True),("in_progress","completed",False),
+                                           ("completed","queued",False)):
+            step=dict(job["steps"][0],status=step_state,conclusion="failure")
+            current=dict(job,run_attempt=2,conclusion="failure",status=job_state,steps=[step])
+            with self.subTest(job=job_state,step=step_state),mock.patch.object(ci,"profile",return_value=self.p), \
+                 mock.patch.object(ci,"gh_json",side_effect=[dict(workflow_runs=[run,failed]),dict(jobs=[current])]):
+                result=ci.check(self.root,self.case.base)
+                self.assertEqual(result["status"],"FAILURE")
+                self.assertIs(result["workflows"][0]["product_gate_failed"],debit)
+
+    def test_resource_limit_never_passes_or_charges_a_product_failure(self):
+        g=dict(id="G-TEST",mandatory=True,kind="command",argv=[sys.executable,"--version"],timeout_s=5)
+        for fail in (mock.patch.object(gates.subprocess,"Popen",side_effect=BlockingIOError(errno.EAGAIN,"busy")),
+                     mock.patch.object(gates,"run_command",side_effect=c.ResourceLimit("RESOURCE_LIMIT"))):
+            with fail as call:
+                row,tail=gates.execute(self.root,g)
+                self.assertEqual(row["status"],"FAIL")
+                self.assertIn("RESOURCE_LIMIT",tail)
+                self.assertFalse(proof.technical_gate_failure(dict(results=[row])))
+                call.assert_called_once()
+        with mock.patch.object(gates,"run_command",return_value=(1,0,"EAGAIN in a fixture")):
+            row,_=gates.execute(self.root,g)
+            self.assertTrue(proof.technical_gate_failure(dict(results=[row])))
+
+    def test_build_cache_cannot_substitute_original_runtime(self):
+        gate=dict(id="G-BUILD",reuse=dict(exclude_paths=[],artifacts=["app/model.py"]))
+        pid,rid="F-001","b"*32
+        rt=dict(marker="original")
+        report=dict(packet=pid,run=rid,created=time.time(),runtime=rt,
+                    results=[dict(id=gate["id"],definition=gate,status="PASS",exit=0)])
+        path=c.write(self.root,proof.report_path(pid,rid),report)
+        saved=dict(run=rid,created=report["created"],definition=gate,runtime=rt,
+                   scope=proof.scoped(self.root,pid,gate),artifacts=proof.artifacts(self.root,gate),
+                   report_sha256=c.hash_file(path))
+        self.assertTrue(proof.original_valid(self.root,pid,gate,saved,rt,300))
+        changed=dict(marker="other")
+        self.assertFalse(proof.original_valid(self.root,pid,gate,dict(saved,runtime=changed),changed,300))
 
     def test_push_requires_both_structural_steps(self):
         job=dict(name="Validate project contracts",conclusion="success",

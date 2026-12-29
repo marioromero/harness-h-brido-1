@@ -111,7 +111,8 @@ class Adaptive(unittest.TestCase):
                 project.packet(self.root,PID,execution=False)
         work=handoff.claim_work(dict(q,risks=["privacy"],file_checks=[{}],new_components=[{}]))
         self.assertEqual(work["effective_floor"],3)
-        self.assertEqual(work["consult_packet"],["file_checks","new_components"])
+        self.assertEqual(work["file_checks"],[{}])
+        self.assertEqual(work["new_components"],[{}])
 
     @mock.patch.object(publication,"recover",new=lambda *a,**kw: {"status":"READY_TO_CLAIM"})
     def test_restoring_work_reuses_claim_without_replaying_or_widening_scope(self):
@@ -180,7 +181,9 @@ class Adaptive(unittest.TestCase):
             self.assertEqual(first["status"],"CI_PENDING")
             self.assertEqual(self.get(".run/"+PID+"/remote")["candidate"]["head"],c.head(self.root))
             self.assertEqual(publication.recover(self.root,PID)["status"],"PUBLISHED")
-            with mock.patch.object(ci,"wait",return_value=dict(status="FAILURE",workflows=[dict(product_gate_failed=True)])):
+            with mock.patch.object(ci,"wait",return_value=dict(status="FAILURE",sha=first["publication"]["head"],
+                    branch=first["publication"]["branch"],event=first["publication"]["ci_event"],
+                    workflows=[dict(product_gate_failed=True)])):
                 self.assertEqual(delivery.deliver(self.root,PID,"test",0)["technical_failures"],1)
             self.write_text("app/model.py","x=3\n")
             fixed=publication.publish(self.root,PID)
@@ -240,6 +243,9 @@ class Adaptive(unittest.TestCase):
                 self.assertIn(omission, prompt)
                 self.assertIn(safeguard, prompt)
                 self.assertIn(settings, prompt)
+                self.assertIn("movimiento reducido" if language == "es-CL" else "reduced motion", prompt)
+                self.assertIn("retorno del foco" if language == "es-CL" else "return focus", prompt)
+                self.assertNotIn("ux-knowledge", prompt)
 
     def test_ui_db_export(self):
         self.ready(True)

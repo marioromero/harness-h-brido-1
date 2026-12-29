@@ -43,12 +43,25 @@ def parse(body):
 def accepted_records(comments):
     prev=None
     reply=None
+    replies={}
     for comment in comments:
+        if prev and prev["kind"]=="CLOSE":
+            break
         try:
             rec=parse(comment.get("body",""))
-            if not rec:
-                continue
-            rec["comment_id"]=comment.get("id")
+        except Block as exc:
+            import sys
+            print("HH1 ignored comment "+str(comment.get("id"))+": "+str(exc),file=sys.stderr)
+            continue
+        if not rec:
+            continue
+        # A repeated reply can carry a different budget or SHA. Do not
+        # silently discard evidence, even if the resend came on a later page.
+        if rec["kind"] in ("RESULT","BLOCK") and rec["i"] in replies:
+            need(comment["body"]==replies[rec["i"]],"conflicting HH1 replies; ARCH must reconcile")
+            continue
+        rec["comment_id"]=comment.get("id")
+        try:
             if prev and {k:v for k,v in rec.items() if k!="comment_id"}=={k:v for k,v in prev.items() if k!="comment_id"}:
                 continue
             expected=int(prev["i"])+1 if prev else 1
@@ -68,7 +81,12 @@ def accepted_records(comments):
                      and (rec["kind"]=="FEEDBACK" or reply["kind"]=="RESULT"),
                      "visual note does not match the current reply")
             else:
+                if rec["kind"]=="CLOSE":
+                    need(rec["src"]=="ARCH" and reply and rec["id"]==reply["id"] and rec["base"]==reply["base"],
+                         "closure must come from ARCH for the current reply")
                 reply=rec if rec["kind"] in ("RESULT","BLOCK") else None
+                if reply:
+                    replies[rec["i"]]=comment["body"]
             prev=rec
             yield rec,comment
         except Block as exc:
@@ -191,32 +209,41 @@ def live_comments(root):
     issue=state.get("issue")
     need(type(issue) is int and issue>0,"active issue missing")
     repo=p["repository"]
-    obj=gh_json("api",f"repos/{repo}/issues/{issue}")
-    need(obj.get("state")=="open" and obj.get("title","").startswith("[HH1] ")
+    endpoint=f"repos/{repo}/issues/{issue}"
+    obj=gh_json("api",endpoint)
+    need(isinstance(obj,dict) and obj.get("state")=="open" and isinstance(obj.get("title"),str)
+         and obj["title"].startswith("[HH1] ")
          and obj.get("number",issue)==issue and not obj.get("pull_request"),"active HH1 issue is not open")
     comments=[]
     for page in range(1,21):
-        batch=gh_json("api",f"repos/{repo}/issues/{issue}/comments?per_page=100&page={page}")
-        need(isinstance(batch,list),"invalid GitHub comments response")
+        batch=gh_json("api",f"{endpoint}/comments?per_page=100&page={page}")
+        need(isinstance(batch,list) and len(batch)<=100 and all(isinstance(row,dict) for row in batch),
+             "invalid GitHub comments response")
         if p["schema"]==2:
             for item in batch:
-                if item.get("body","").startswith("HH1|"):
-                    try:
-                        record=parse(item["body"])
-                    except Block:
-                        continue
-                    login=(item.get("user") or {}).get("login")
+                try:
+                    record=parse(item.get("body"))
+                except Block:
+                    continue
+                if record:
+                    user=item.get("user")
+                    login=user.get("login") if isinstance(user,dict) else None
                     need(isinstance(login,str) and login.lower() in {x.lower() for x in p["actors"].get(record["src"],[])},
                          "unexpected HH1 author")
         comments.extend(batch)
-        if len(batch)<100:
+        if len(batch)<100 or len(comments)==obj.get("comments"):
             break
     else:
         raise Block("issue too large; architect reconcile at clean checkpoint")
-    if "comments" in obj:
-        need(type(obj["comments"]) is int and len(comments)==obj["comments"] and
-             len({row.get("id") for row in comments})==len(comments),
-             "incomplete or changing issue comments; reconcile before continuing")
+    need(type(obj.get("comments")) is int and len(comments)==obj["comments"] and
+         all(type(row.get("id")) is int and row["id"]>0 and isinstance(row.get("body"),str) for row in comments) and
+         len({row["id"] for row in comments})==len(comments),
+         "incomplete or changing issue comments; reconcile before continuing")
+    # Validate the end of the read without fetching all comment bodies twice.
+    end=gh_json("api",endpoint)
+    keys=("id","number","state","title","comments","updated_at","pull_request")
+    need(isinstance(end,dict) and all(end.get(k)==obj.get(k) for k in keys) and
+         state==read(root,".harness/state.json"),"issue or state changed during lookup; reconcile before continuing")
     return state,comments
 
 
@@ -226,17 +253,24 @@ def claim_work(q):
     keys=("title","allowed_paths","risk_floor","risks","acceptance","replacements","review_required","ui_scope")
     work={k:q[k] for k in keys if k in q}
     level=floor(q)
+    # Even a literal correction can inherit an obligation only named in a
+    # scenario. Never shorten, merge or infer equivalence between criteria.
+    fields=("architecture_refs","components","design_changes","visual_scenarios",
+            "gate_ids","file_checks","new_components","group_id","depends_on")
     if level:
         work["stage"]=q["stage"]
         work["effective_floor"]=level
-        for key in ("start_files","requirements","architecture_refs","components",
-                    "design_changes","visual_scenarios","gate_ids"):
-            if q.get(key):
-                work[key]=q[key]
-        # Explicitly point back to material that is not in this summary.
-        extra=[key for key in ("file_checks","new_components") if q.get(key)]
-        if extra:
-            work["consult_packet"]=extra
+        fields+=("start_files","requirements")
+    for key in fields:
+        if q.get(key):
+            work[key]=q[key]
+    # Preserve the original source for extensions without injecting arbitrary
+    # notes into every claim. False/zero are meaningful extension values.
+    known={"id","status","stage","approval_basis","publication","regression_phase",
+           "contract_hashes","trial_only","requirements","start_files",*keys,*fields}
+    extra=sorted(q.keys()-known)
+    if extra:
+        work["consult_packet"]=extra
     return work
 
 
@@ -247,11 +281,12 @@ def relay_exhaustion(root,pid,state,comments,*,detail=""):
     if state.get("status")!="ACTIVE" or state.get("active_packet")!=pid or not latest or latest["id"]!=pid:
         return None
     need(int(latest["i"])>=int(state.get("last_consumed") or 0),"live HH1 chain older than committed checkpoint; reconcile lookup")
+    if int(latest["i"])==int(state.get("last_consumed") or 0):
+        return None
     if latest["src"]=="OC" and latest["kind"]=="BLOCK":
         return {"status":"BLOCK_ALREADY_POSTED","comment_id":latest["comment_id"],
                 "sequence":latest["i"],"next_actor":"ARCH","next_step":"RECONCILE_BLOCK_AND_CORRECTION_BUDGET"}
-    if (latest["src"]!="ARCH" or latest["dst"]!="OC" or latest["kind"] not in ("TASK","CORRECTION")
-            or int(latest["i"])==int(state.get("last_consumed") or 0)):
+    if latest["src"]!="ARCH" or latest["dst"]!="OC" or latest["kind"] not in ("TASK","CORRECTION"):
         return None
     sha=head(root)
     # Never send an old epoch's budget on a dispatch whose base is not local.
@@ -285,6 +320,8 @@ def recover_for_oc(root,pid):
     need(state.get("active_packet")==pid,"recovery packet mismatch; preserve work and check current state")
     state,comments=live_comments(root)
     latest=latest_record(comments)
+    if latest and latest["kind"]=="CLOSE":
+        return pending(comments,"OC",pid,None,state.get("last_consumed"))
     if latest and latest["id"]!=pid and int(latest["i"])>int(state.get("last_consumed") or 0):
         dirty=bool(git(root,"status","--porcelain","--untracked-files=all").strip())
         step="REVIEW_LIVE_REPLY" if latest["dst"]=="ARCH" else (
@@ -438,14 +475,17 @@ def post(root,pid,kind,body,*,observed=None,checked=None,expected_task=None):
     p=profile(root)
     state,comments=live_comments(root)
     need(state.get("active_packet")==pid,"packet not active")
-    task=latest_record(comments)
+    chain=list(accepted_records(comments))
+    task=chain[-1][0] if chain else None
     need(task and task["id"]==pid,"live packet mismatch")
     if expected_task is not None:
         need(task==expected_task or
-             (task["src"]=="OC" and task["kind"]==kind and task["re"]==expected_task["i"]
-              and task["base"]==expected_task["base"]),"dispatch changed before reply; reconcile")
+             (task["src"]=="OC" and task["kind"]==kind and chain[-2][0]==expected_task),
+             "dispatch changed before reply; reconcile")
     following = "REVIEW_LIVE_REPLY" if kind=="RESULT" else "RECONCILE_BLOCK_AND_CORRECTION_BUDGET"
     if task["src"]=="OC" and task["kind"]==kind:
+        if kind=="RESULT" and observed is not None:
+            need(task["head"]==observed["head"],"another result already posted; reconcile the candidate")
         return {"status":"ALREADY_POSTED","comment_id":task["comment_id"],"sequence":task["i"],
                 "next_actor":"ARCH","next_step":following}
     need(state.get("status")=="ACTIVE","packet is not executable")
@@ -465,8 +505,10 @@ def post(root,pid,kind,body,*,observed=None,checked=None,expected_task=None):
         need(observed.get("status")=="PUBLISHED" and observed.get("base")==task["base"],"exact reviewed task commit not published")
         need(publication.remote_head(root,observed["branch"])==observed["head"],"publication branch advanced before RESULT; reconcile")
         sha=observed["head"]
-        checked=checked or ci.check(root,sha,observed["branch"],"pull_request" if p["publication"]=="PR" else "push")
-        need(checked["sha"]==sha and checked["branch"]==observed["branch"],"CI evidence identity mismatch")
+        event="pull_request" if p["publication"]=="PR" else "push"
+        checked=checked or ci.check(root,sha,observed["branch"],event)
+        need(checked["sha"]==sha and checked["branch"]==observed["branch"] and
+             checked.get("event")==event==observed.get("ci_event",event),"CI evidence identity mismatch")
         need(checked["status"]=="SUCCESS","exact CI not successful: "+checked["status"])
         prefix="GATES_PASS; QA APPROVED; CI SUCCESS"
         if p["schema"]==2:
@@ -482,21 +524,26 @@ def post(root,pid,kind,body,*,observed=None,checked=None,expected_task=None):
     snapshot={k:v for k,v in budget.items() if k in ("group","epoch","failures")}
     body="HH1-BUDGET "+json.dumps(snapshot,separators=(",",":"))+"\n"+body
     payload=line+"\n\n"+body
+    failure=None
+    receipt=None
     try:
         result=gh_json("api","--method","POST",f"repos/{p['repository']}/issues/{state['issue']}/comments",
                        "-f","body="+payload)
-        need(result.get("id") and result.get("body")==payload,"GitHub reply readback mismatch")
-    except (Block,OSError,ValueError,subprocess.SubprocessError):
-        # A lost response can follow a successful write. Never repeat the POST here.
-        fresh,rows=live_comments(root)
-        last=latest_record(rows)
-        if (fresh.get("issue")!=state["issue"] or fresh.get("active_packet")!=pid or
-                not last or last["i"]!=parse(line)["i"] or
-                not any(r.get("id")==last["comment_id"] and r.get("body")==payload for r in rows)):
-            raise
-        return {"status":"ALREADY_POSTED","comment_id":last["comment_id"],
-                "sequence":last["i"],"next_actor":"ARCH","next_step":following}
-    response={"status":"POSTED","comment_id":result["id"],"sequence":parse(line)["i"],"next_actor":"ARCH","next_step":following}
+        if isinstance(result,dict) and result.get("body")==payload:
+            receipt=result.get("id")
+    except (Block,OSError,ValueError,subprocess.SubprocessError) as exc:
+        failure=exc
+    # The server may echo a comment outside the accepted chain, or lose the
+    # response after accepting it. Confirm either case once. Never replay here.
+    fresh,rows=live_comments(root)
+    chain=list(accepted_records(rows))
+    if (fresh!=state or len(chain)<2 or chain[-2][0]!=task or chain[-1][1]["body"]!=payload):
+        if failure is not None:
+            raise failure
+        raise Block("HH1 reply unconfirmed; check live chain before retry")
+    last=chain[-1][0]
+    response={"status":"POSTED" if receipt==last["comment_id"] else "ALREADY_POSTED",
+              "comment_id":last["comment_id"],"sequence":last["i"],"next_actor":"ARCH","next_step":following}
     if kind=="RESULT" and p["schema"]==2:
         response["qualification"]=observed
     return response

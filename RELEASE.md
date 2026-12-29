@@ -1,4 +1,13 @@
-# Harness Híbrido 3.1.0
+# Harness Híbrido 3.2.0
+
+## Versión 3.2.0
+
+- ARCH reúne las reglas de edición, creación, confirmaciones, recuperación, búsqueda, ayuda y movimiento. Las vistas reciben decisiones resueltas. El catálogo externo queda como apoyo opcional.
+- El perfil 2 devuelve JSON compacto con criterios de archivo, componentes nuevos y escenarios completos. Las extensiones se consultan por nombre. Las referencias de arquitectura requieren un único estado aprobado y deben estar en la revisión de trabajo al ejecutar.
+- HH1 coteja el estado al acabar la lectura y verifica la respuesta publicada. Un conflicto de evidencia requiere conciliación. HH-OPS exige identificación y contenido del comentario. Se preservan los límites de intentos y la aceptación humana.
+- Se comprueban el destino de publicación, la continuidad de la rama y las pruebas de CI. Se protegen archivos ignorados durante el avance. En perfil 2 se conserva el trabajo local para conciliarlo antes de cambiar de tarea. El arrastre con cambios locales queda limitado a correcciones elegibles del perfil 1.
+- Las observaciones locales admiten intervalos y volúmenes opcionales con cobertura explícita. No hay captura automática. La plantilla común y el protocolo HH1 conservan su formato.
+- Para adoptar o revertir cambios, sigue [la actualización entre despachos](docs/harness/BOOTSTRAP.md#updating-an-existing-project).
 
 ## Versión 3.1.0
 

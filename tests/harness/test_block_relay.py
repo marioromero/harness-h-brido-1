@@ -71,7 +71,8 @@ class ExhaustedRelay(unittest.TestCase):
             return 3
         with patch.object(delivery,"profile",return_value={"schema":1}), \
              patch.object(publication,"publish",return_value=candidate), \
-             patch.object(ci,"wait",return_value={"status":"FAILURE","workflows":[{"product_gate_failed":True}]}), \
+             patch.object(ci,"wait",return_value=dict(status="FAILURE",sha=HEAD,branch=candidate["branch"],
+                event=candidate["ci_event"],workflows=[{"product_gate_failed":True}])), \
              patch.object(proof,"record_failure",side_effect=third), \
              patch.object(handoff,"gh_json",side_effect=self.api):
             reply=delivery.deliver(self.root,PID,None)
@@ -98,3 +99,79 @@ class ExhaustedRelay(unittest.TestCase):
         with patch.object(handoff,"gh_json",side_effect=AssertionError("no writes")), \
              patch.object(publication,"recover",return_value={"status":"RESUME_WORKTREE"}):
             self.assertEqual(handoff.recover_for_oc(self.root,PID)["status"],"RESUME_WORKTREE")
+
+    def test_post_echo_without_accepted_comment_is_not_a_receipt(self):
+        def echo(*args):
+            return dict(id=18, body=args[-1][5:])
+        with patch.object(handoff,"gh_json",side_effect=echo) as api, \
+             patch.object(publication,"publish",side_effect=AssertionError):
+            with self.assertRaisesRegex(Block,"unconfirmed"):
+                handoff.recover_for_oc(self.root,PID)
+            self.assertEqual(api.call_count,1)
+            self.assertEqual(self.comments,[TASK])
+            api.side_effect=self.api
+            self.assertEqual(handoff.recover_for_oc(self.root,PID)["status"],"BLOCK_POSTED")
+            self.assertEqual(handoff.recover_for_oc(self.root,PID)["status"],"BLOCK_ALREADY_POSTED")
+            self.assertEqual(api.call_count,2)
+
+    def test_receipt_requires_same_dispatch_comment(self):
+        def replaced(*args):
+            self.comments[0]["id"]=99
+            return self.api(*args)
+        with patch.object(handoff,"gh_json",side_effect=replaced) as api, self.assertRaises(Block):
+            handoff.recover_for_oc(self.root,PID)
+        self.assertEqual(api.call_count,1)
+
+    def test_wrong_ci_event_cannot_be_relayed_as_result(self):
+        self.budget["failures"].clear()
+        observed=dict(head=HEAD,branch="hh/f-001",base=BASE,status="PUBLISHED",ci_event="pull_request")
+        checked=dict(sha=HEAD,branch="hh/f-001",event="push",status="SUCCESS")
+        p=dict(repository="owner/repo",schema=1,publication="PR",branch="main")
+        with patch.object(handoff,"profile",return_value=p), \
+             patch.object(publication,"remote_head",return_value=HEAD), \
+             patch.object(handoff,"gh_json",side_effect=self.api) as api, self.assertRaisesRegex(Block,"identity"):
+            handoff.post(self.root,PID,"RESULT","ready",observed=observed,checked=checked)
+        api.assert_not_called()
+
+    def test_remote_receipt_requires_pr_identity_and_executed_attempt(self):
+        from harness import remote
+        p=dict(repository="owner/repo",schema=2,branch="main",ci={"workflows":["project-ci.yml"]})
+        candidate=dict(head=HEAD,branch="hh/f-001",base=BASE,pr=14)
+        live=dict(number=14,state="open",base=dict(ref="main",sha=BASE,repo=dict(full_name=p["repository"])),
+                  head=dict(ref="hh/f-001",sha=HEAD,repo=dict(full_name=p["repository"])))
+        row=dict(workflow="project-ci.yml",basis="EXECUTED",status="SUCCESS",run_id=51,attempt=1)
+        checked=dict(sha=HEAD,branch="hh/f-001",event="pull_request",status="SUCCESS",workflows=[row])
+        with patch.object(handoff,"gh_json",return_value=live), \
+             patch.object(publication,"remote_head",return_value=BASE):
+            self.assertEqual(remote.qualify(self.root,p,PID,candidate,checked)["pr"],14)
+            for change in (dict(number=15),dict(base=dict(live["base"],repo=dict(full_name="other/repo")))):
+                with self.subTest(change=change), patch.dict(live,change), self.assertRaises(Block):
+                    remote.qualify(self.root,p,PID,candidate,checked)
+            for change in (dict(attempt=0),dict(run_id=True)):
+                with self.subTest(change=change), patch.dict(row,change), self.assertRaises(Block):
+                    remote.qualify(self.root,p,PID,candidate,checked)
+
+    def test_visual_feedback_and_consumed_dispatch_never_publish(self):
+        with patch.object(publication,"publish",side_effect=AssertionError):
+            result=handoff.header(handoff.parse(TASK["body"]),"RESULT",HEAD)
+            feedback=(f"HH1|i=003|src=OWNER|dst=ARCH|kind=FEEDBACK|re=002|id={PID}|base={BASE}"
+                      f"|ref=.harness/packets/{PID}.json")
+            self.comments.extend([dict(id=18,body=result),dict(id=19,body=feedback)])
+            self.assertEqual(delivery.deliver(self.root,PID,None)["next_actor"],"ARCH")
+            self.comments[1:]=[]
+            with patch.dict(STATE,last_consumed="001"):
+                self.assertEqual(delivery.deliver(self.root,PID,None)["next_step"],
+                                 "RECONCILE_CONSUMED_RELAY_AND_ACTIVE_STATE")
+
+    def test_failure_from_another_run_target_does_not_consume_budget(self):
+        self.budget["failures"].pop()
+        candidate=dict(head=HEAD,branch="hh/f-001",ci_event="pull_request")
+        check=dict(sha=HEAD,branch="hh/f-001",event="pull_request",status="FAILURE",
+                   workflows=[dict(product_gate_failed=True,run_id=4,attempt=1)])
+        with patch.object(delivery,"profile",return_value={"schema":1}), \
+             patch.object(publication,"publish",return_value=candidate), \
+             patch.object(proof,"record_failure",side_effect=AssertionError):
+            for change in (dict(sha=BASE),dict(branch="main"),dict(event="push")):
+                with self.subTest(change=change), patch.object(ci,"wait",return_value=dict(check,**change)), \
+                     self.assertRaisesRegex(Block,"identity"):
+                    delivery.deliver(self.root,PID,None)

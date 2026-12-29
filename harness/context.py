@@ -114,16 +114,21 @@ def route(root, actor="ARCH", since=None, retained=()):
             # Compare only the small relevant document set, plus local dirt.
             # Missing or unknown revisions fall back to reading current docs.
             git(root,"cat-file","-e",since+"^{commit}")
-            changed=set(names(git(root,"diff","--name-only","-z",since,sha,"--",*docs)))
-            changed.update(names(git(root,"diff","--name-only","-z","HEAD","--",*docs)))
-            changed.update(names(git(root,"ls-files","--others","--exclude-standard","-z","--",*docs)))
+            # Only reuse an exact, tracked document. An ignored local file
+            # absent from both revisions has no verifiable retained version.
+            def paths(*args):
+                return set(names(git(root,"--literal-pathspecs",*args,"-z","--",*docs)))
+            changed=set(docs)-paths("ls-files","--cached")
+            changed.update(paths("diff","--no-renames","--name-only",since,sha))
+            changed.update(paths("diff","--no-renames","--name-only","HEAD"))
+            changed.update(paths("diff","--cached","--no-renames","--name-only","HEAD"))
             result["compared_with"]=since
     except (Block,OSError,ValueError,subprocess.SubprocessError):
         changed=set(docs)
     retained=set(retained)
     result["read_now"]=always+[path for path in docs if path in changed or path not in retained]
     result["reuse_if_retained"]=[path for path in docs if path not in changed and path in retained]
-    result["note"]="Reuse only documents actually read and still retained in this session. New chat, missing context or unread document: read it. Always read current packet/state and check live handoff. No gate or approval is bypassed."
+    result["note"]="Reuse only documents actually read and still retained in this session. New chat, missing context or unread document: read it. Check live handoff and current state/packet. Use matching claim fields once. Consult missing fields at the source."
     return result
 
 

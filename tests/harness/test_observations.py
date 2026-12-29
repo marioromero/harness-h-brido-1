@@ -86,3 +86,35 @@ class Observations(unittest.TestCase):
                 self.assertEqual(main(["audit", "summarize", "--observation", "obs.json"], root), 0)
             self.assertEqual(json.loads(out.getvalue()), summarize(data["events"], 0, 40))
             self.assertEqual(list(root.iterdir()), [obs])
+
+    def test_optional_phase_intervals_do_not_charge_waiting_or_repeat_nested_time(self):
+        rows = [
+            event("span", 1200, 2200, segment="prepare"),
+            event("span", 2200, 3500, segment="edit"),
+            event("span", 2400, 3100, segment="subagent"),
+            event("span", 3500, 5100, segment="ci-wait"),
+            event("span", 3600, 5200, segment="ci-wait"),
+            event("span", 4200, 6200, segment="human-wait"),
+            event("span", 4100, None, segment="review"),
+            event("span", 1000, 4000, segment="private words"),
+            event("tool", 2200, 2400, context_chars=dict(delivered=70, reread=20, retained=0)),
+            event("tool", 2400, 2700, context_chars=dict(delivered=10, reread=-1, retained=True)),
+        ]
+        summary = summarize(rows, 1000, 6000)
+        self.assertEqual(summary["to_first_edit_s"], 1.2)
+        self.assertEqual(summary["segments"]["ci-wait"], {"observed": 2, "union_s": 1.7})
+        self.assertEqual(summary["segment_union_s"], 4)
+        self.assertEqual(summary["observed_activity_union_s"], 0.5)
+        for missing in ("private words", "human-wait", "review"):
+            self.assertNotIn(missing, summary["segments"])
+        self.assertEqual(summary["context_chars"]["totals"], dict(delivered=80, reread=20, retained=0))
+        self.assertEqual(summary["context_chars"]["observed"], dict(delivered=2, reread=1, retained=1))
+        self.assertNotIn("context_chars", summarize([], 0, 20))
+        self.assertNotIn("segments", summarize([], 0, 20))
+
+    def test_incomplete_edit_has_a_start_without_a_duration(self):
+        rows = [event("span", 50, None, segment="edit"), event("span", 10, 15, segment="edit")]
+        result = summarize(rows, 20, 80)
+        self.assertEqual(result["to_first_edit_s"], 0.03)
+        self.assertNotIn("segments", result)
+        self.assertIsNone(result["observed_activity_union_s"])

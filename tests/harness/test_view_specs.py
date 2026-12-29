@@ -8,7 +8,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from harness import common as c, context as ctx, handoff, project as p
+import test_adaptive as fixtures
+from harness import common as c, context as ctx, design, handoff, project as p
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -28,7 +29,7 @@ class ViewSpecsTests(unittest.TestCase):
         self.assertEqual(work["visual_scenarios"], ["Escape keeps the draft"])
         self.assertEqual(work["acceptance"], packet["acceptance"])
         self.assertEqual(work["gate_ids"], ["UI-TEST"])
-        self.assertIn("file_checks", work["consult_packet"])
+        self.assertEqual(work["file_checks"], packet["file_checks"])
 
     def test_view_spec_template_is_conceptual_and_code_free(self):
         tpl = ROOT / "templates/view-spec.md"
@@ -50,10 +51,47 @@ class ViewSpecsTests(unittest.TestCase):
     def test_proportionate_research_is_arch_only(self):
         arch = (ROOT / "docs/harness/ARCH-UX.md").read_text(encoding="utf-8")
         execution = (ROOT / "docs/harness/FRONTEND-EXECUTION.md").read_text(encoding="utf-8")
-        self.assertRegex(arch, r"New view, restructured flow or recurring UX problem .*All ten .*Required even when confident")
-        self.assertRegex(arch, r"Equivalent use .*Reuse the decision without a new lookup")
+        role = (ROOT / "docs/harness/ARCHITECT.md").read_text(encoding="utf-8")
+        self.assertIn("Reuse a settled decision", arch)
+        self.assertIn("applicable primary guidance", arch)
+        self.assertIn("optional last resort", arch)
+        self.assertIn("Catalog unavailability never blocks work", arch)
         self.assertIn("ux-knowledge", arch)
         self.assertNotIn("ux-knowledge", execution)
+        self.assertNotIn("even when confident", (role + arch).lower())
+
+    def test_approved_design_reaches_oc_offline_in_two_domains(self):
+        # Exercise actual validation and routing, without purporting to evaluate a rendered app.
+        cases = (
+            ("library", "Create book above Search", "Acknowledge and locate book outside filter"),
+            ("greenhouse", "Edit sensor in one modal", "Cancel returns focus without changing range"),
+        )
+        for domain, action, recovery in cases:
+            with self.subTest(domain=domain), mock.patch("harness.vault.prepare"):
+                case = fixtures.Adaptive()
+                case.setUp()
+                self.addCleanup(case.doCleanups)
+                _, packet = case.ready(web=True, level=2)
+                path = f"docs/project/architecture/views/{domain}.md"
+                view = case.write_text(path, f"Status: APPROVED\n{action}\n{recovery}\n")
+                packet.update(ui_scope="DESIGN", architecture_refs=[path], components=["button"],
+                              acceptance=[action], visual_scenarios=[recovery])
+                case.put("packets/" + fixtures.PID, packet)
+                case.commit()
+                with mock.patch("socket.socket.connect", side_effect=AssertionError("network lookup")):
+                    self.assertNotIn("ux-knowledge", design.prompt(case.root))
+                    _, approved, _ = p.packet(case.root, fixtures.PID)
+                    work = handoff.claim_work(approved)
+                    for key in ("architecture_refs", "components", "acceptance", "visual_scenarios"):
+                        self.assertEqual(work[key], packet[key])
+                    route = ctx.route(case.root, "OC")["read_now"]
+                    self.assertIn(path, route)
+                    self.assertIn("docs/harness/FRONTEND-EXECUTION.md", route)
+                    self.assertNotIn("docs/harness/ARCH-UX.md", route)
+                    self.assertNotIn("ux-knowledge", str(work))
+                    view.write_text("Status: DRAFT\n", encoding="utf-8")
+                    with self.assertRaisesRegex(c.Block, "not approved"):
+                        p.packet(case.root, fixtures.PID)
 
     def test_entity_tabs_and_cross_screen_consistency_contract(self):
         arch = (ROOT / "docs/harness/ARCH-UX.md").read_text(encoding="utf-8")
@@ -73,6 +111,9 @@ class ViewSpecsTests(unittest.TestCase):
 
         arch = read("docs/harness/ARCH-UX.md")
         for clause in ("bounded modal", "lower-corner toast", "acknowledgement modal",
+                       "Always collapsed initially", "Create alone in its own row above search",
+                       "Immediate reversible binary change", "Change applied with Save",
+                       "reduced motion", "filters exclude it", "open it on activation or tap",
                        "approved project rule takes precedence", "whole rendered task"):
             self.assertIn(clause, arch)
         self.assertIn("approved exceptions", read("templates/project/UX.md"))

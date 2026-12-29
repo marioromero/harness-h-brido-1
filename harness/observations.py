@@ -5,6 +5,7 @@ import math
 
 COUNTERS = ("input", "cache_read", "cache_write", "output", "reasoning")
 ACTIVITY = {"model-step", "tool", "shell"}
+SEGMENTS = {"prepare", "edit", "check", "publish", "ci-wait", "review", "human-wait", "subagent"}
 
 
 def add_counters(target, event):
@@ -39,6 +40,10 @@ def summarize(events, start_ms, captured_ms):
     if span_seconds(start_ms, captured_ms) is None:
         raise ValueError("invalid observation window")
     intervals = []
+    spans = defaultdict(list)
+    first_edit = None
+    context_samples = Counter()
+    char_totals = Counter()
     step_ends = []
     models = defaultdict(lambda: {"steps": 0, "retries": 0, "errors": 0,
                                   "totals": Counter(), "observed": Counter()})
@@ -49,6 +54,17 @@ def summarize(events, start_ms, captured_ms):
     compaction = {"markers": 0, "totals": Counter(), "observed": Counter()}
     for event in events:
         kind = event["kind"]
+        if kind == "span":
+            # Explicit adapter observations. Waiting is never model activity.
+            segment = event.get("segment")
+            start, end = event.get("start_ms"), event.get("end_ms")
+            if (isinstance(segment, str) and segment in SEGMENTS and type(start) is int
+                    and start_ms <= start <= captured_ms):
+                if segment == "edit":
+                    first_edit = start if first_edit is None else min(first_edit, start)
+                if type(end) is int and start <= end <= captured_ms:
+                    spans[segment].append((start, end))
+            continue
         if kind not in ACTIVITY and kind != "compaction":
             continue
         start = event["start_ms"]
@@ -62,6 +78,13 @@ def summarize(events, start_ms, captured_ms):
             add_counters(compaction, event)
             continue
         activity_count += 1
+        sizes = event.get("context_chars")
+        if isinstance(sizes, dict):
+            for key in ("delivered", "reread", "retained"):
+                value = sizes.get(key)
+                if type(value) is int and value >= 0:
+                    char_totals[key] += value
+                    context_samples[key] += 1
         end = event["end_ms"]
         if span_seconds(start, end) is not None and end <= captured_ms:
             intervals.append((start, end))
@@ -78,7 +101,7 @@ def summarize(events, start_ms, captured_ms):
             failed_tools += event.get("status") == "error"
     last_end = max((end for _, end in intervals), default=None)
     last_step_end = max(step_ends, default=None)
-    return {
+    result = {
         "captured_ms": captured_ms,
         "last_completed_step_end_ms": last_step_end,
         "last_completed_activity_end_ms": last_end,
@@ -95,3 +118,14 @@ def summarize(events, start_ms, captured_ms):
         "compaction": {"markers": compaction["markers"], "totals": dict(compaction["totals"]),
                        "observed": dict(compaction["observed"])},
     }
+    if first_edit is not None:
+        result["to_first_edit_s"] = span_seconds(start_ms, first_edit)
+    if spans:
+        result["segments"] = {
+            key: {"observed": len(rows), "union_s": union_seconds(rows)}
+            for key, rows in sorted(spans.items())
+        }
+        result["segment_union_s"] = union_seconds(row for rows in spans.values() for row in rows)
+    if context_samples:
+        result["context_chars"] = {"totals": dict(char_totals), "observed": dict(context_samples)}
+    return result

@@ -36,8 +36,16 @@ class OperationsTests(unittest.TestCase):
             pages.side_effect = [[issue], []]
             gh.side_effect = [{"object": {"sha": BASE}}, {"object": {"sha": TARGET}}]
             self.assertEqual(o.inspect(None)[0]["status"], "OPERATION_PENDING")
-            pages.side_effect = [[issue], [{"body": o.REPLY+"RESULT "+TARGET, "user": {"login": "oc"}}]]
+            reply = dict(id=17, body=o.REPLY+"RESULT "+TARGET+"\n\nObserved at target", user={"login": "oc"})
+            pages.side_effect = [[issue], [reply]]
             self.assertEqual(o.inspect(None)[0]["status"], "OPERATION_REPLIED")
+            for invalid in (None, 0, -8, True, "17"):
+                pages.side_effect = [[issue], [dict(reply, id=invalid)]]
+                with self.subTest(invalid=invalid), self.assertRaisesRegex(Block, "comment ID"):
+                    o.inspect(None)
+            pages.side_effect = [[issue], [dict(reply, body=o.REPLY+"BLOCK "+TARGET+"\n ")]]
+            with self.assertRaisesRegex(Block, "invalid operation reply"):
+                o.inspect(None)
             pages.side_effect = [[dict(issue, user={"login": "other"})]]
             with self.assertRaises(Block):
                 o.inspect(None)

@@ -90,7 +90,8 @@ def original_valid(root,pid,g,proof,rt,ttl):
         if path.is_symlink() or hash_file(path)!=proof["report_sha256"]:
             return False
         original=read(root,report_path(pid,proof["run"]))
-        if original["packet"]!=pid or original["run"]!=proof["run"] or original["created"]!=proof["created"]:
+        if (original["packet"]!=pid or original["run"]!=proof["run"] or original["created"]!=proof["created"]
+                or original["runtime"]!=rt or original.get("reason")):
             return False
         results=[r for r in original["results"] if r["id"]==g["id"]]
         if len(results)!=1 or results[0]["status"]!="PASS" or results[0]["exit"]!=0 or results[0]["definition"]!=g:
@@ -263,10 +264,10 @@ def record_failure(root,pid,run,kind):
 
 def verify(root,pid,reuse=False):
     p,q,gates=packet(root,pid)
-    need(all(g.get("local",True) for g in plan_for_packet(root,p,q,gates)),"remote-only gate; use deliver")
+    plan=plan_for_packet(root,p,q,gates)
+    need(all(g.get("local",True) for g in plan),"remote-only gate; use deliver")
     _,budget=correction_count(root,pid)
     need(not budget_exhausted(budget),"three technical failures unresolved or epoch cap reached; architect must reconcile before further retries")
-    plan=plan_for_packet(root,p,q,gates)
     before=fingerprint(root,pid)
     manifest=scope(root,pid,q)
     blobs=changed_blobs(root,manifest)

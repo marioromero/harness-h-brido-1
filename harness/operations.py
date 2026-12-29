@@ -78,8 +78,11 @@ def operation_reply(p, q, comments):
         body = comment.get("body") or ""
         if body.startswith(REPLY):
             need(actor(p, comment, "OC"), "unexpected operation reply author")
+            need(type(comment.get("id")) is int and comment["id"] > 0,
+                 "operation reply missing a verifiable comment ID")
             lines = body.splitlines()
             need(lines[0] in (REPLY + "RESULT " + q["target_sha"], REPLY + "BLOCK " + q["target_sha"])
+                 and any(line.strip() for line in lines[1:])
                  and not any(line.startswith(REPLY) for line in lines[1:]), "invalid operation reply")
             need(found is None or found["body"] == body, "conflicting operation replies; reconcile")
             found = found or comment
@@ -232,8 +235,8 @@ def reply(root, issue, kind, summary):
     endpoint = f"repos/{p['repository']}/issues/{issue}/comments"
     try:
         result = gh_json("api", "--method", "POST", endpoint, "-f", "body=" + body)
-        need(isinstance(result, dict) and result.get("id") and result.get("body") == body
-             and actor(p, result, "OC"), "reply readback mismatch")
+        need(isinstance(result, dict) and result.get("body") == body
+             and operation_reply(p, q, [result]), "reply readback mismatch")
     except (Block, OSError, ValueError, subprocess.SubprocessError):
         # A successful write can lose its response. Read once, never repeat the POST.
         existing = operation_reply(p, q, paged(endpoint))

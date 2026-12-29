@@ -105,6 +105,7 @@ def verify(root):
 def publish(root):
     p,q=plan(root)
     from .vault import guard
+    development_root(root)
     guard(root)
     publication.origin_check(root,p)
     target=p["branch"] if q.get("publication","AUTO_GIT")=="AUTO_GIT" else "hh/setup-"+q["id"].lower()
@@ -134,7 +135,7 @@ def publish(root):
         tree=git(root,"write-tree").decode().strip()
         write(root,tree_file,{"tree":tree,"base":base})
         if publication.current_branch(root)!=target:
-            git(root,"switch","-c",target)
+            git(root,"switch","--no-overwrite-ignore","-c",target)
         git(root,"commit","-m","Onboarding setup "+q["id"],timeout=120)
         current=head(root)
     saved=read(root,tree_file)
@@ -145,8 +146,7 @@ def publish(root):
     remote=publication.remote_head(root,target)
     if remote!=current:
         need(remote==base or (target!=p["branch"] and remote is None and publication.remote_head(root,p["branch"])==base),"setup branch moved")
-        git(root,"push","origin","HEAD:refs/heads/"+target,timeout=120)
-    need(publication.remote_head(root,target)==current,"setup publication readback mismatch")
+        publication.push_exact(root,p,target,current)
     result={"status":"SETUP_PUBLISHED","head":current,"branch":target,"baseline":report["results"],
             "ci_event":"push" if target==p["branch"] else "pull_request"}
     if target!=p["branch"]:

@@ -5,11 +5,13 @@ contract, never rendered UX, production integrity or human acceptance.
 """
 import contextlib
 import io
+import json
+from unittest.mock import patch
 import unittest
 
 import test_adaptive as fixtures
 from harness import common, context, gates, handoff, project
-from harness.__main__ import project_ci
+from harness.__main__ import main, project_ci
 
 
 CLIENT = '''class Picker:
@@ -143,3 +145,41 @@ class FrontendBoundary(unittest.TestCase):
         self.assertEqual(case.get("delivery")["services"], {})
         self.assertEqual(set(common.changed_names(case.root)),
                          {"app/__init__.py", "app/tests/test_journey.py", "app/picker.py"})
+
+    def test_claim_and_recovery_keep_every_obligation_once_including_extensions(self):
+        case = self.case
+        scenarios = [f"Case {i}: teclado y retorno" for i in range(35)] + ["Only here: Escape preserves input"]
+        check = dict(id="CHECK-01", path="app/model.py", operation="contains", literals=["value"], mandatory=True)
+        q = dict(case.get("packets/"+self.pid), visual_scenarios=scenarios,
+                 file_checks=[check], gate_ids=["G-TEST"], local_scope=False)
+        case.put("packets/"+self.pid, q)
+        case.commit()
+        task = {"id": 1, "body": handoff.dispatch_header(self.pid, common.head(case.root))}
+        with patch.object(handoff, "live_comments", return_value=(case.get("state"), [task])), \
+             patch("harness.publication.recover", return_value={"status": "READY_TO_CLAIM"}), \
+             patch.object(gates, "execute", side_effect=AssertionError("claim executed a gate")):
+            for flags in ([], [], ["--restore-work"]):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(main(["handoff", "--claim", *flags], case.root), 0)
+                result = json.loads(out.getvalue())
+                if result["status"] == "RESUME_PENDING" and not flags:
+                    self.assertNotIn("work", result)
+                    continue
+                work = result["work"]
+                for field in ("file_checks", "visual_scenarios", "gate_ids", "acceptance", "group_id"):
+                    self.assertEqual(work[field], q[field])
+                self.assertEqual(work["consult_packet"], ["local_scope"])
+                self.assertNotIn("local_scope", work)
+                self.assertEqual(out.getvalue().count(scenarios[-1]), 1)
+                self.assertEqual(result["message"]["ref"], ".harness/packets/"+self.pid+".json")
+                self.assertLess(len(out.getvalue()), len(json.dumps(result, indent=2, ensure_ascii=False)))
+
+    def test_literal_claim_preserves_inherited_scenarios_without_general_reads(self):
+        q = self.case.get("packets/"+self.pid)
+        q.update(risk_floor=0, replacements=[dict(path="app/label.txt", old="Helo", new="Hello")],
+                 visual_scenarios=["No duplicate submission on Enter"])
+        work = handoff.claim_work(q)
+        self.assertEqual(work["visual_scenarios"], q["visual_scenarios"])
+        self.assertEqual(work["replacements"], q["replacements"])
+        self.assertNotIn("requirements", work)
