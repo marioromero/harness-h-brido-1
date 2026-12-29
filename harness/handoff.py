@@ -233,6 +233,9 @@ def claim_work(q):
                     "design_changes","visual_scenarios","gate_ids"):
             if q.get(key):
                 work[key]=q[key]
+        if q.get("visual_review")=="ARCH" and q.get("visual_scenarios"):
+            # Keep the immutable packet and acceptance evidence complete for ARCH.
+            work["visual_review"]={"actor":"ARCH","scenario_count":len(work.pop("visual_scenarios"))}
         # Explicitly point back to material that is not in this summary.
         extra=[key for key in ("file_checks","new_components") if q.get(key)]
         if extra:

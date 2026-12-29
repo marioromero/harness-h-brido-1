@@ -162,7 +162,19 @@ class ViewSpecsTests(unittest.TestCase):
                 p.ui_scope(profile,dict(q_view,ui_scope="NONE"),[])
             p.ui_scope(profile,dict(q_view,ui_scope="PRESERVE"),[])
             p.ui_scope(dict(profile,ux_direction=None),{k:v for k,v in q_view.items() if k!="ui_scope"},[])
+            split = dict(q_view, visual_review="ARCH")
+            p.ui_scope(profile,split,[view_rel])
+            for invalid in (dict(visual_review="OC"),dict(acceptance=[]),dict(visual_scenarios=[]),
+                            dict(stage="BACKEND"),dict(ui_scope="NONE")):
+                with self.assertRaises(c.Block):
+                    p.ui_scope(profile,dict(split,**invalid),[view_rel])
+            compact = handoff.claim_work(split)
+            self.assertEqual(compact["visual_review"], {"actor":"ARCH","scenario_count":1})
+            self.assertNotIn("visual_scenarios",compact)
+            self.assertEqual(compact["acceptance"],q_view["acceptance"])
+            self.assertEqual(split["visual_scenarios"],["complete booking flow"])
             work = handoff.claim_work(q_view)
+            self.assertEqual(work["visual_scenarios"],split["visual_scenarios"])
             self.assertEqual(work["ui_scope"],"DESIGN")
             self.assertEqual(work["architecture_refs"], [view_rel])
 
@@ -218,6 +230,14 @@ class ViewSpecsTests(unittest.TestCase):
                     self.assertIn(view_rel, active_route["read_now"])
                     self.assertIn("docs/harness/ARCH-UX.md" if actor=="ARCH" else "docs/harness/FRONTEND-EXECUTION.md", active_route["read_now"])
                     self.assertNotIn("docs/harness/FRONTEND-EXECUTION.md" if actor=="ARCH" else "docs/harness/ARCH-UX.md", active_route["read_now"])
+                source=".harness/packets/F-001.json"
+                self.assertIn(source,ctx.route(root,"OC")["read_now"])
+                c.write(root,source,split)
+                oc=ctx.route(root,"OC")
+                self.assertNotIn(source,oc["read_now"])
+                self.assertEqual(oc["packet_source"],source)
+                self.assertIn(view_rel,oc["read_now"])
+                self.assertIn(source,ctx.route(root,"ARCH")["read_now"])
                 # A literal correction still bypasses both long role-specific UI documents.
                 q_literal["id"]="F-001"
                 c.write(root,".harness/packets/F-001.json",q_literal)

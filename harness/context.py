@@ -72,9 +72,13 @@ def route(root, actor="ARCH", since=None, retained=()):
             path=".harness/packets/"+pid+".json"
             q=read(root,path)
             need(q.get("id")==pid,"active packet identity mismatch")
-            always.append(path)
             refs=architecture_refs(root,q)
             ui_scope(p,q,refs)
+            if (actor=="OC" and s.get("status")=="ACTIVE" and p["schema"]==2
+                    and q.get("visual_review")=="ARCH" and q.get("risk_floor",0)!=0):
+                result["packet_source"]=path
+            else:
+                always.append(path)
             if (actor=="OC" and p["schema"]==2 and q.get("risk_floor")==0
                     and q.get("replacements") and not q.get("risks")):
                 return dict(result,read_now=always+refs,live_handoff="Check live directed HH1 once per batch; state next_actor is a checkpoint only",head=head(root))
@@ -124,6 +128,8 @@ def route(root, actor="ARCH", since=None, retained=()):
     result["read_now"]=always+[path for path in docs if path in changed or path not in retained]
     result["reuse_if_retained"]=[path for path in docs if path not in changed and path in retained]
     result["note"]="Reuse only documents actually read and still retained in this session. New chat, missing context or unread document: read it. Always read current packet/state and check live handoff. No gate or approval is bypassed."
+    if "packet_source" in result:
+        result["note"]="Read state and live HH1. Use the current validated claim work and consult_packet fields. Restore missing work with handoff --claim --restore-work. Read the source packet for any gap. ARCH owns visual review. This route grants no authority."
     return result
 
 

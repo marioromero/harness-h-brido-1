@@ -12,6 +12,7 @@
   "acceptance": [],
   "gate_ids": [],
   "file_checks": [],
+  "visual_review": "ARCH",
   "visual_scenarios": [],
   "publication": "PR",
   "components": [],

@@ -2,6 +2,12 @@
 
 Follow the approved view specs in `architecture_refs` and the accepted composition for `PRESERVE`. Use specified component IDs, variants, tokens, order, text, initial states and dependencies. Compare actual inherited behavior to those decisions. Never silently redesign or add libraries. Report a concrete defect even when the result matches the spec. Give ARCH the affected task, observable effect and a feasible alternative in the current RESULT. If safe completion requires a design decision, use BLOCK instead. Preserve work.
 
+## Functional checks
+
+Use the smallest existing test that can expose the change. For a correction, first reproduce its failing step where feasible. On a narrow screen follow the actual mobile entry path, open hidden navigation and verify the destination before testing the form. Never force a click, widen the viewport to evade failure or weaken an assertion. Preserve keyboard, focus, permission and responsive behavior checks when functional.
+
+ARCH owns rendered visual review. The scenario count in claim work is informational. Do not create a test or screenshot per visual scenario, duplicate the device/theme matrix or grade appearance. CI runs the required suite on the candidate. Avoid repeating it locally unless mandated or needed for diagnosis. If execution is unavailable, report what was actually tested. No gate is waived.
+
 ## UI behavior and rule ownership
 
 - The UI owns interaction, feedback and locally correctable validation. Preserve drafts, selections, local Save/Cancel and recovery. Prevent repeat submission. Use current permissions and response data. Keep required disclosures and accessible labels, focus, keyboard behavior, contrast, responsive layout and affected themes.
