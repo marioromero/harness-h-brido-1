@@ -6,7 +6,7 @@ Follow the approved view specs in `architecture_refs` and the accepted compositi
 
 Use the smallest existing test that can expose the change. For a correction, first reproduce its failing step where feasible. On a narrow screen follow the actual mobile entry path, open hidden navigation and verify the destination before testing the form. Never force a click, widen the viewport to evade failure or weaken an assertion. Preserve keyboard, focus, permission and responsive behavior checks when functional.
 
-ARCH owns rendered visual review. The scenario count in claim work is informational. Do not create a test or screenshot per visual scenario, duplicate the device/theme matrix or grade appearance. CI runs the required suite on the candidate. Avoid repeating it locally unless mandated or needed for diagnosis. If execution is unavailable, report what was actually tested. No gate is waived.
+ARCH owns rendered visual review. Read all scenarios for functional constraints, including those missing from acceptance. Preserve required regressions. Do not create a test or screenshot per visual scenario, duplicate the device/theme matrix or grade appearance. CI runs the required suite on the candidate. Avoid repeating it locally unless mandated or needed for diagnosis. If execution is unavailable, report what was actually tested. No gate is waived.
 
 ## UI behavior and rule ownership
 

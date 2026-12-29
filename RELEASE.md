@@ -2,7 +2,7 @@
 
 ## Versión 3.1.0
 
-- En los nuevos paquetes de interfaz con revisión de ARCH, OpenCode recibe criterios funcionales, rutas, riesgos y pruebas requeridas. El resumen identifica al revisor y la cantidad de escenarios. La matriz completa permanece en el paquete para ARCH y el propietario.
+- OpenCode sigue recibiendo todos los escenarios, incluidos los requisitos funcionales que aparezcan solo en ellos. El formato de los paquetes y la plantilla común de frontend y backend permanecen intactos.
 - ARCH evalúa el resultado en navegador. OpenCode comprueba el comportamiento afectado, incluida la navegación móvil cuando corresponda. Se mantienen las pruebas obligatorias en CI y la aceptación del propietario.
 - Los paquetes anteriores conservan el formato original. Para adoptar esta versión, consulta [la actualización entre despachos](docs/harness/BOOTSTRAP.md#updating-an-existing-project).
 

@@ -4,7 +4,7 @@ ARCH decides how people use the product. Apply the approved project rules in `do
 
 ## Divide the work before dispatch
 
-For new profile 2 UI work with scenarios set `visual_review` to `ARCH`. Put every functional invariant, affected access path and required automated regression in acceptance or the approved view. Keep visual_scenarios for ARCH and OWNER. Never leave a functional requirement only in a visual scenario. Reference existing coverage instead of copying the visual matrix into the technical brief. Keep required scenarios and prior evidence intact.
+ARCH owns visual judgment. OC still receives the complete scenario list. Put every functional invariant, affected access path and required automated regression in acceptance or the approved view. Keep visual_scenarios for ARCH and OWNER. Never leave a functional requirement only in a visual scenario. Reference existing coverage instead of copying the visual matrix into the technical brief. Keep required scenarios and prior evidence intact.
 
 ARCH inspects the authorized rendered candidate in a browser, including affected narrow and wide layouts, themes, usability, hierarchy and return paths. Use the existing deferral rule if unavailable. Automated assertions can establish reachability and accessibility behavior. They cannot approve design. OWNER accepts after ARCH. Use the existing receipt and no additional review round.
 

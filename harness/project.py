@@ -432,10 +432,6 @@ def ui_scope(p,q,refs):
         return  # schema-1 contracts remain unchanged
     relevant=p.get("ui")!="none" and q.get("stage") in ("FRONTEND","INTEGRATION")
     scope=q.get("ui_scope")
-    if "visual_review" in q:
-        need(q["visual_review"]=="ARCH" and relevant and scope in ("DESIGN","PRESERVE")
-             and string_criteria(q.get("visual_scenarios")) and string_criteria(q.get("acceptance")),
-             "ARCH visual review needs separate functional acceptance and visual scenarios")
     if not relevant:
         need(scope in (None,"NONE"),"non-UI packet cannot declare UI design")
         return
