@@ -8,14 +8,27 @@ DANGER=re.compile(r"auth|permission|privilege|tenant|password|secret|migrat|paym
 
 
 def floor(q):
-    n=q["risk_floor"]
-    need(type(n) is int and 0<=n<=3 and isinstance(q["risks"],list)
-         and type(q["review_required"]) is bool,"approved risk contract missing")
+    n=q.get("risk_floor")
+    need(type(n) is int and 0<=n<=3 and isinstance(q.get("risks"),list)
+         and type(q.get("review_required")) is bool,"approved risk contract missing")
     need(n!=0 or q.get("replacements"),"literal scope missing")
     return 3 if q["risks"] else n
 
 
-def literals(root,q,base,ref,paths):
+def replacement_paths(q):
+    replacements = q.get("replacements", [])
+    need(isinstance(replacements, list), "ARCH: use an ordered list of replacements")
+    for item in replacements:
+        need(isinstance(item, dict) and all(isinstance(item.get(k), str) for k in ("path", "old", "new"))
+             and item["old"] and item["old"] != item["new"], "ARCH: provide exact path, old and new for each replacement")
+    return [item["path"] for item in replacements]
+
+
+def path_risk(p, name):
+    return max((v for k, v in p["risk_paths"].items() if path_matches(name, k)), default=3)
+
+
+def literal_targets(root,q,base,paths):
     expected={}
     for i,item in enumerate(q["replacements"],1):
         name=relative_path(item["path"])
@@ -25,6 +38,11 @@ def literals(root,q,base,ref,paths):
             expected[name]=git(root,"show",base+":"+name)
         need(expected[name].count(old.encode())==1,"ambiguous objective "+str(i))
         expected[name]=expected[name].replace(old.encode(),new.encode(),1)
+    return expected
+
+
+def literals(root,q,base,ref,paths):
+    expected=literal_targets(root,q,base,paths)
     need(set(expected)==set(paths),"additional files outside literal batch")
     for name,data in expected.items():
         if ref is None:
@@ -34,6 +52,11 @@ def literals(root,q,base,ref,paths):
         need(git(root,"show",ref+":"+name)==data and
              git(root,"ls-tree",ref,"--",name).split()[:1]==git(root,"ls-tree",base,"--",name).split()[:1],
              "literal difference or mode mismatch: "+name)
+
+
+def critical_coverage(p,plan):
+    need(p["critical_gates"] and set(p["critical_gates"])<={g["id"] for g in plan if g["mandatory"] and g["kind"]=="command"},
+         "critical coverage missing; expand approved plan")
 
 
 def inspect(root,p,q,registry,base,ref):
@@ -56,8 +79,7 @@ def inspect(root,p,q,registry,base,ref):
         need(any(path_matches(name,a) for a in q["allowed_paths"]) and
              not any(path_matches(name,a) for a in (*PROTECTED,*p["phase_forbidden_paths"][q["stage"]])),
              "candidate outside approved scope")
-        rules=[v for k,v in p["risk_paths"].items() if path_matches(name,k)]
-        level=max(level,max(rules,default=3))
+        level=max(level,path_risk(p,name))
     raw=git(root,"diff","--no-renames","--no-ext-diff","--no-textconv","-U0",base,ref,"--")
     lines=raw.decode("utf8","replace").splitlines()
     if any(DANGER.search(s) or s.startswith(("Binary files ","new file mode 120","new file mode 160","new mode ")) for s in lines):
@@ -68,8 +90,7 @@ def inspect(root,p,q,registry,base,ref):
         literals(root,q,base,ref,paths)
     plan=plan_for_packet(root,p,q,registry)
     if level==3:
-        need(p["critical_gates"] and set(p["critical_gates"])<={g["id"] for g in plan if g["mandatory"]},
-             "critical coverage missing; expand approved plan")
+        critical_coverage(p,plan)
     tree=git(root,"rev-parse",ref+"^{tree}").decode().strip()
     return dict(base=base,head=ref,tree=tree,risk=level,review_focus=level==3 or q["review_required"],
                 files=len(paths),objectives=len(q.get("replacements",[])) or len(q["acceptance"]))
@@ -149,7 +170,7 @@ def literal_check(root,pid):
         relative_path(name)
         need(any(path_matches(name,x) for x in q["allowed_paths"]) and
              not any(path_matches(name,x) for x in (*PROTECTED,*p["phase_forbidden_paths"][q["stage"]]))
-             and max((v for k,v in p["risk_paths"].items() if path_matches(name,k)),default=3)==0,
+             and path_risk(p,name)==0,
              "outside approved literal boundaries")
     need(not git(root,"diff","--cached","--name-only","--"),"check staged changes separately")
     literals(root,q,base,None,paths)

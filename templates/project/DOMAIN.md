@@ -8,4 +8,5 @@ Identify canonical names, types, nullability, IDs, units, relationships and owne
 ## Lifecycle, rules, invariants and calculations
 ## Validation, errors and concurrency
 ## Privacy, retention and audit
-## Mock fixtures and real data boundary
+## Prepared responses and real data boundary
+Link each shared rule to its typed example, responsible server group and integration check. Show only the needed outcome in FRONTEND. Record any actual offline authority separately.

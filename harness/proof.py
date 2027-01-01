@@ -165,7 +165,7 @@ def budget_exhausted(budget):
     return active_failures(budget)>=MAX_ACTIVE_FAILURES or len(set(budget["failures"]))>=MAX_EPOCH_FAILURES
 
 
-def correction_count(root,pid,base="HEAD"):
+def correction_count(root,pid,base="HEAD",*,dispatch_comments=None):
     need(ID.fullmatch(pid) and (base=="HEAD" or SHA.fullmatch(base)),"invalid correction budget identity")
     state=read(root,".harness/state.json")
     packet_path=".harness/packets/"+pid+".json"
@@ -196,6 +196,9 @@ def correction_count(root,pid,base="HEAD"):
     need(isinstance(data,dict) and failure_keys(data.get("failures"))
          and data.get("group",group)==group and type(data.get("epoch",epoch)) is int and data.get("epoch",epoch)==epoch,
          "invalid local correction history; reconcile")
+    if dispatch_comments is not None:
+        observed=set(data["failures"]) | live_failures(dispatch_comments,group,epoch)
+        need(observed<=set(durable["failures"]),"ARCH must commit all pending failure keys before dispatch")
     # Union attempt keys, not counters. Never accept closures from scratch or live OC.
     data={"group":group,"epoch":epoch,"failures":sorted(set(durable["failures"])|set(data["failures"]))}
     if resolved:
@@ -213,13 +216,10 @@ def _unique_fields(pairs):
     return fields
 
 
-def restore_correction_budget(root,pid,comments,base="HEAD"):
-    """Recover budget from accepted HH1 replies on the current issue.
-    No extra network request; ARCH persists this in the next group transition.
-    """
+def live_failures(comments,group,epoch):
+    """Current-epoch keys from accepted OC replies, without writing local state."""
     from .handoff import accepted_records
-    path,data=correction_count(root,pid,base)
-    failures=set(data["failures"])
+    failures=set()
     for record,item in accepted_records(comments):
         if record["kind"] not in ("RESULT","BLOCK") or record["src"]!="OC":
             continue
@@ -232,13 +232,19 @@ def restore_correction_budget(root,pid,comments,base="HEAD"):
             snap=json.loads(lines[0],object_pairs_hook=_unique_fields)
         except ValueError:
             raise Block("invalid live correction budget; reconcile")
-        need(isinstance(snap,dict) and snap.get("group")==data["group"]
-             and type(snap.get("epoch")) is int and 0<=snap["epoch"]<=data["epoch"]
+        need(isinstance(snap,dict) and snap.get("group")==group
+             and type(snap.get("epoch")) is int and 0<=snap["epoch"]<=epoch
              and failure_keys(snap.get("failures")),
              "invalid live correction budget; reconcile")
-        if snap["epoch"]==data["epoch"]:
+        if snap["epoch"]==epoch:
             failures.update(snap["failures"])
-    data["failures"]=sorted(failures)
+    return failures
+
+
+def restore_correction_budget(root,pid,comments,base="HEAD"):
+    """Restore observed keys for OC. ARCH commits them on the next transition."""
+    path,data=correction_count(root,pid,base)
+    data["failures"]=sorted(set(data["failures"]) | live_failures(comments,data["group"],data["epoch"]))
     write(root,path,data)
     return data
 

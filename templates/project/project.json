@@ -5,6 +5,7 @@
   "branch": "main",
   "ui": "none",
   "ux_direction": "ARCH",
+  "frontend_mode": "VISUAL",
   "database": false,
   "owner_language": "es-CL",
   "opencode_major": 2,

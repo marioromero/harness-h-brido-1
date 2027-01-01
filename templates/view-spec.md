@@ -1,7 +1,7 @@
 # View specification - <View Title>
 Status: DRAFT
 
-<!-- ARCH uses ARCH-UX.md before approval. Keep only resolved, relevant decisions in product language. No source code, extra questionnaire or duplicate of shared rules. Link unchanged decisions. Cite shared research once in frontend architecture and keep only local rationale and relevant sources here. -->
+<!-- For DESIGN only. Use ARCH-UX.md. Keep resolved decisions and link shared rules. No source code. Replace the status with a single standalone Status: APPROVED line. Keep references on separate lines. -->
 
 ## 1. Purpose, actors and entry context
 Task and observable outcome, permitted roles, entry and return, known context. Identify the canonical home for related work and relevant exclusions.
@@ -23,7 +23,7 @@ Only where applicable, resolve trigger, condition, permission, reveal, cancel an
 Only additional exact messages, units and indispensable disclosures. Give optional help a specific accessible name and brief text. Omit repeated labels and filler.
 
 ## 6. States, work preservation, accessibility and responsive behavior
-Resolve loading, empty, error, conflict, retry, feedback, cross-view updates, draft retention, local Save/Cancel, keyboard, narrow layouts and themes where behavior differs from shared rules. Name the committed result, return destination, focus fallback and any relevant motion or touch behavior. Link scoped exceptions. Explain which changes remain visible during navigation. Specify persistence across reloads or sessions only when the task depends on it.
+Identify only the prepared states the task needs. Resolve feedback, draft retention, return, keyboard, narrow layouts, motion, touch and themes where behavior differs from shared rules. Name any presentation state carried across steps, its purpose and reset point. Link real guarantees by requirement and contract.
 
 ## 7. Anti-degradation plan and visual acceptance criteria
-For existing views, identify what stays, moves, combines or disappears and why. Reference the analogous accepted screen/shared pattern and justified differences. Link packet.visual_scenarios once. Cover observable outcomes of the complete affected flow, including pre-existing controls, secondary paths, return, permission feedback and deferred loading as applicable. Identify representative responses and what the person sees or can do next, including what must be absent at each applicable transition; resolve exclusive committed outcome vs draft, failure/retry, clean new task and genuine return where applicable. Link the state/absence and evidence rules in `docs/harness/ARCH-UX.md` rather than duplicating them. Link shared guarantees by requirement ID. Scenarios do not mandate captures.
+Identify what stays, moves, combines or disappears and why. Reference the analogous accepted screen/shared pattern and justified differences. Link packet.visual_scenarios once. Specify the prepared role, entry, minimal interaction, visible result and what must be absent. Name any out-of-scope journey to preserve. Include secondary paths only where affected or required. Keep existing regressions. No routine captures.

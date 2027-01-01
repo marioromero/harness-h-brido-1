@@ -193,13 +193,14 @@ def merge_reuse_receipt(e,*,required=False):
              "merge reuse origin/attempt or risk mismatch")
 
 
-def receipt(root,row,e):
+def receipt(root,row,e,p=None):
     pid=e["packet_id"]
     need(ID.fullmatch(pid) and all(SHA.fullmatch(e[k]) for k in ("published_sha","base","integrated_sha","tree"))
          and e["ci"]=="SUCCESS" and e["gates"]=="REMOTE" and e["verify_ref"]
          and type(e["pr"]) is int and e["pr"]>0 and e["integration_receipt"],"remote receipt missing")
     runs=e["ci_runs"]
-    p=read(root,".harness/project.json")
+    if p is None:
+        p = read(root, ".harness/project.json")
     workflows=set(p["ci"]["workflows"])
     need(isinstance(runs,dict) and workflows==runs.keys()
          and all(r["sha"]==e["published_sha"] and r["basis"]=="EXECUTED" and r["status"]=="SUCCESS"

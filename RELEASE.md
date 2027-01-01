@@ -1,4 +1,11 @@
-# Harness Híbrido 3.2.0
+# Harness Híbrido 3.3.0 · candidato
+
+## Cambios propuestos para 3.3.0
+
+- El perfil 2 nuevo activa `frontend_mode` en `VISUAL`. ARCH delimita el trabajo en `out_of_scope`, deja preparados los escenarios y vincula las reglas del servidor al contrato existente. OpenCode recibe el foco de revisión y, al reutilizar controles, la ubicación aprobada.
+- El despacho y la primera reclamación comparten validación de alcance, referencias, objetivos literales y plan de pruebas. El despacho contrasta base remota, respuesta consumida y presupuesto. Una lectura de HH1 analiza cada comentario una vez. Se conserva el formato del protocolo.
+- El núcleo comprueba cada recibo previo una vez por validación y conserva las barreras de fase. La espera de CI espacia las consultas sin novedades hasta 120 segundos. Una transición administrativa o prueba reutilizada distingue los controles de producto no ejecutados. Los contratos y la evidencia protegida quedan fuera del atajo administrativo.
+- Se mantienen los perfiles anteriores sin activación automática, el esquema 2, las regresiones exigidas y la aceptación explícita. Antes de adoptar, revisar [compatibilidad y reversión](docs/harness/BOOTSTRAP.md#updating-an-existing-project) y [resultados y límites](docs/harness/AUDIT-3.3.md). No hay migración, despliegue ni publicación de versión en este cambio.
 
 ## Versión 3.2.0
 

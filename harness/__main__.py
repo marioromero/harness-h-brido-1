@@ -238,7 +238,7 @@ def main(argv=None,root=None):
             elif args.decision:
                 emit(context.lookup(root,"decision",args.decision))
             else:
-                emit(context.route(root,args.actor,args.since,args.retained))
+                print(json.dumps(context.route(root,args.actor,args.since,args.retained), ensure_ascii=False, separators=(",", ":")))
         elif action=="doctor":
             need((root/".harness/project.json").is_file(),
                  "doctor requires an installed project with .harness/project.json. For the template use status and validate.")
@@ -260,14 +260,15 @@ def main(argv=None,root=None):
             need(not git(root,"status","--porcelain","--untracked-files=all").strip(), "baseline left Git-visible changes; inspect git status and configure generated paths in .gitignore")
             print("BASELINE_CLEAN")
         elif action=="preflight":
-            p,q,registry=project.packet(root,args.packet)
-            gates.plan_for_packet(root,p,q,registry)
+            from .handoff import work_packet
+            work_packet(root,args.packet,require_clean=False)
             print("PREFLIGHT_PASS")
         elif action=="sync":
             emit(sync(root,args.carry))
         elif action=="handoff":
             from .handoff import emit_task
-            need(not (args.emit and args.restore_work),"--restore-work cannot be used with --emit")
+            need(args.emit is None or (args.actor=="ARCH" and args.emit and not (args.claim or args.restore_work)),
+                 "--emit requires --actor ARCH and a packet without claim flags")
             need(not args.diagnose or (args.actor=="ARCH" and not (args.emit or args.claim or args.restore_work)),
                  "--diagnose requires --actor ARCH without dispatch or claim")
             result=emit_task(root,args.emit) if args.emit else live(root,args.actor,args.claim,

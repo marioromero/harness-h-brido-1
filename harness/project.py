@@ -78,6 +78,11 @@ def is_contract(ref):
     return normalized.casefold().startswith(CONTRACTS) or ref.casefold().startswith(CONTRACTS)
 
 
+def approved_rule(lines, path, label):
+    need([s.strip() for s in lines if s.strip().startswith("Status:")] == ["Status: APPROVED"],
+         f"{label} not approved: {path} — if approved, put Status: APPROVED on its own line and references below")
+
+
 def contract_hashes(root, requirements, cache=None):
     """Read each opted-in agreement once per planning/validation pass."""
     cache = {} if cache is None else cache
@@ -97,8 +102,8 @@ def contract_hashes(root, requirements, cache=None):
                 need(path.is_file(), "missing shared contract " + ref)
                 raw = path.read_bytes().replace(b"\r\n", b"\n")
                 lines = raw.decode("utf-8-sig").splitlines()
-                need([s.strip() for s in lines if s.strip().startswith("Status:")] == ["Status: APPROVED"]
-                     and any(s.strip() and not s.lstrip().startswith(("#", "Status:")) for s in lines),
+                approved_rule(lines, ref, "shared contract")
+                need(any(s.strip() and not s.lstrip().startswith(("#", "Status:")) for s in lines),
                      "approve a substantive shared contract before use: " + ref)
                 cache[ref] = hash_bytes(raw)
             result[ref] = cache[ref]
@@ -154,7 +159,7 @@ def roadmap(root, p, req, *, agreements=None):
         if row["status"] in RETIRED:
             scope_decision(root,row,"group")
             if row.get("evidence_ref") or row.get("evidence"):
-                verified_group(row,root)
+                verified_group(row,root,project_profile=p)
             groups[rid]=row
             continue
         need(set(rs)<=active_req.keys(),"active group references retired requirement: "+rid)
@@ -162,7 +167,7 @@ def roadmap(root, p, req, *, agreements=None):
         expected = (contract_hashes(root, (req[k] for k in rs), agreements)
                     if p["schema"] == 2 else None)
         if row["status"] == "VERIFIED":
-            verified_group(row,root,expected=expected,requirements_by_id=req)
+            verified_group(row,root,expected=expected,requirements_by_id=req,project_profile=p)
         covered.update(rs)
         if stage == "FRONTEND":
             ui_covered.update(rs)
@@ -181,12 +186,15 @@ def roadmap(root, p, req, *, agreements=None):
     return groups
 
 
-def verified_group(row,root=None,*,expected=None,requirements_by_id=None):
+def verified_group(row,root=None,*,expected=None,requirements_by_id=None,project_profile=None):
     e = group_evidence(root,row)
     sha = e.get("published_sha","")
-    if root is not None and read(root,".harness/project.json")["schema"]==2:
+    accepted = None
+    if root is not None and project_profile is None:
+        project_profile = read(root, ".harness/project.json")
+    if root is not None and project_profile["schema"] == 2:
         from .policy import receipt
-        accepted = receipt(root,row,e)
+        accepted = receipt(root, row, e, project_profile)
         if expected is not None:
             # receipt() has already checked the OWNER decision for every removed ID.
             # Exclude only links unique to retired requirements. Current consumers win.
@@ -210,10 +218,12 @@ def verified_group(row,root=None,*,expected=None,requirements_by_id=None):
             # The architect reads the packet at the accepted SHA when creating
             # this receipt. Keep its immutable source and digest in the tree so
             # old acceptance remains verifiable even in shallow CI checkouts.
-            raw=(root/packet_path).read_bytes()
-            blob=hashlib.sha1(b"blob "+str(len(raw)).encode("ascii")+b"\x00"+raw).hexdigest()
-            need(e.get("packet_blob")==blob,"accepted packet source changed: "+pid)
-            q=json.loads(raw)
+            q = accepted  # profile 2 receipt() already verified the exact packet blob
+            if q is None:
+                raw=(root/packet_path).read_bytes()
+                blob=hashlib.sha1(b"blob "+str(len(raw)).encode("ascii")+b"\x00"+raw).hexdigest()
+                need(e.get("packet_blob")==blob,"accepted packet source changed: "+pid)
+                q=json.loads(raw)
             required=q.get("visual_scenarios")
             need(q.get("id")==pid and q.get("group_id",pid)==row["id"] and q.get("stage")==row["stage"],
                  "visual receipt packet/group mismatch")
@@ -229,7 +239,7 @@ def design_check(root,p,design_paths=()):
     d = read(root, ".harness/design.json")
     if p["ui"]=="none":
         need(d.get("status")=="NOT_APPLICABLE" and d.get("reason"), "headless design N/A not recorded")
-        return
+        return {}
     from .design import validate_triage, source_digest
     triage = validate_triage(d,root)
     if p["schema"]==2:
@@ -276,6 +286,7 @@ def design_check(root,p,design_paths=()):
     for asset in triage["branding"]["logo"].get("assets",[]):
         need(seen.get(asset["path"])==asset["sha256"], "approved logo not included in master sources: "+asset["path"])
     need(set(required) <= ids, "required component missing from approved master kit")
+    return {c["id"]: c for c in components}
 
 
 def receipt_ok(row):
@@ -283,6 +294,10 @@ def receipt_ok(row):
 
 
 def readiness(root,design_paths=(),*,agreements=None):
+    return _readiness(root, design_paths, agreements)[:4]
+
+
+def _readiness(root, design_paths, agreements):
     """Structural/evidence-reference checks. Human truth is independently observed."""
     from .gates import registry, applicable
     p = profile(root)
@@ -292,14 +307,14 @@ def readiness(root,design_paths=(),*,agreements=None):
     need(not missing, "onboarding evidence missing: " + ", ".join(missing))
     for name in DOCS:
         path = root / f"docs/project/{name}.md"
-        need(path.is_file() and re.search(r"(?m)^Status: APPROVED\s*$", path.read_text(encoding="utf-8-sig")),
-             "project contract not approved: " + name)
+        lines = path.read_text(encoding="utf-8-sig").splitlines() if path.is_file() else []
+        approved_rule(lines, path.relative_to(root).as_posix(), "project contract")
     req = requirements(root)
     groups = roadmap(root,p,req,agreements=agreements)
     if p["schema"]==2:
         from .policy import onboarding
         onboarding(root,p,groups)
-    design_check(root,p,design_paths)
+    known = design_check(root,p,design_paths)
     need((root/"opencode.json").is_file(), "project OpenCode config missing")
     need((root/".github/workflows/project-ci.yml").is_file(), "project CI workflow missing")
     gates = registry(root,p)
@@ -328,15 +343,22 @@ def readiness(root,design_paths=(),*,agreements=None):
         if set(front)==set(back):
             need(p.get("shared_phase_paths_basis"),"shared frontend/backend paths need documented separation")
     need(p.get("runtime_probes"), "runtime probes missing")
-    return p,req,groups,gates
+    return p,req,groups,gates,known
 
 
 def phase_barrier(groups, stage, root=None):
-    if stage in ("BACKEND","INTEGRATION"):
-        for g in groups.values():
-            if g["status"] not in RETIRED and PHASES.index(g["stage"]) < PHASES.index(stage):
-                need(g["status"]=="VERIFIED","phase barrier: finish "+g["id"]+" ("+g["stage"]+")")
-                verified_group(g,root)
+    for group in _check_prior_stages(groups, stage):
+        verified_group(group, root)
+
+
+def _check_prior_stages(groups, stage):
+    # Inside packet/validate, roadmap() already verified these exact receipts.
+    # Standalone phase_barrier callers still provide unverified input.
+    prior = [g for g in groups.values() if g["status"] not in RETIRED
+             and g["stage"] in PHASES[:PHASES.index(stage)]]
+    for g in prior:
+        need(g["status"]=="VERIFIED","phase barrier: finish "+g["id"]+" ("+g["stage"]+")")
+    return prior
 
 
 def state_check(root):
@@ -404,7 +426,7 @@ def validate(root):
     elif state.get("next_group") is not None:
         need(state["next_group"] in groups and groups[state["next_group"]]["status"] not in RETIRED|{"VERIFIED"},"next group is retired, verified or unknown")
     if state["phase"] in PHASES:
-        phase_barrier(groups,state["phase"],root)
+        _check_prior_stages(groups, state["phase"])
     else:
         need(all(g["status"]=="VERIFIED" or g["status"] in RETIRED for g in groups.values()),"complete project has unfinished groups")
     return "PROJECT_CONTRACTS_VALID"
@@ -422,8 +444,7 @@ def architecture_refs(root,q,*,approved=()):
             continue
         rule=safe_file(root,path)
         lines=rule.read_text(encoding="utf-8-sig").splitlines() if rule.is_file() else []
-        need([line.strip() for line in lines if line.strip().startswith("Status:")] == ["Status: APPROVED"],
-             "referenced architecture rules not approved: "+path)
+        approved_rule(lines, path, "referenced architecture rules")
     return refs
 
 
@@ -455,7 +476,7 @@ def ui_scope(p,q,refs):
              "new controls require UI DESIGN")
 
 
-def packet(root, pid, *, execution=True, allow_inactive=False):
+def packet(root, pid, *, execution=True, allow_inactive=False, require_clean=False):
     need(ID.fullmatch(pid),"invalid packet ID")
     state = state_check(root)
     path = ".harness/packets/"+pid+".json"
@@ -464,7 +485,7 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     design_paths=q.get("design_changes",[])
     need(isinstance(design_paths,list) and all(isinstance(n,str) and any(path_matches(n,a) for a in q.get("allowed_paths",[])) for n in design_paths),"invalid packet design change scope")
     agreements = {}
-    p, req, groups, gates = readiness(root,design_paths,agreements=agreements)
+    p, req, groups, gates, known = _readiness(root, design_paths, agreements)
     check_progress(state,groups)
     need(q.get("id")==pid and q.get("status")=="APPROVED" and q.get("approval_basis"), "packet not APPROVED")
     refs=architecture_refs(root,q,approved=agreements)
@@ -480,8 +501,7 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     need(set(q.get("depends_on",[]))==set(group["depends_on"]), "packet dependencies mismatch")
     for dep in group["depends_on"]:
         need(groups[dep]["status"]=="VERIFIED","dependency not VERIFIED: "+dep)
-        verified_group(groups[dep],root)
-    phase_barrier(groups,q["stage"],root)
+    _check_prior_stages(groups, q["stage"])
     # When approved scope adds new UI after backend work, retain all previously
     # verified applicable regression gates (without implementing a new backend).
     verified_phases=[r["stage"] for r in groups.values() if r["status"]=="VERIFIED" or
@@ -499,7 +519,6 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     proposed=q.get("new_components",[])
     need(isinstance(proposed,list) and (not proposed or group["visual_required"]),"new controls need visual acceptance")
     if p["ui"]!="none":
-        known={c["id"]:c for c in read(root,".harness/design.json")["components"]}
         new={}
         for item in proposed:
             need(isinstance(item,dict) and isinstance(item.get("id"),str) and item["id"]
@@ -515,18 +534,38 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
     need(isinstance(paths,list) and paths, "packet allowed paths missing")
     for name in paths:
         relative_path(name,prefix=True)
-        need(any(path_matches(name,a) for a in approved) and not any(path_matches(name,a) for a in PROTECTED),
+        need(any(path_matches(name,a) for a in approved) and
+             not any(path_matches(name,a) for a in (*PROTECTED, *p["phase_forbidden_paths"][q["stage"]])),
              "packet path outside approved phase: "+name)
     if p["schema"]==2:
-        from .remote import floor
-        level=floor(q)
+        from .remote import floor, replacement_paths
+        floor(q)
         starts=q.get("start_files",[])
         need(isinstance(starts,list),"start_files must be a list")
-        for name in starts:
+        literal_paths = replacement_paths(q)
+        for name in starts + literal_paths + design_paths:
             relative_path(name)
             need(any(path_matches(name,a) for a in paths)
                  and not any(path_matches(name,a) for a in (*PROTECTED,*p["phase_forbidden_paths"][q["stage"]])),
-                 "start file outside approved scope")
+                 "start file outside approved scope or invalid literal/design target")
+        if p.get("frontend_mode") == "VISUAL":
+            from .context import focus
+            need("focus" not in q, "remove derived focus from packet")
+            if q["stage"] == "FRONTEND":
+                need(isinstance(q.get("out_of_scope"), str) and q["out_of_scope"].strip(),
+                     "ARCH: name the excluded work in out_of_scope")
+                need(starts or literal_paths or all(not a.endswith("/") for a in paths),
+                     "ARCH: supply start_files or exact allowed_paths for visual work")
+                for rid in group["requirements"]:
+                    item = req[rid]
+                    need(item["ui"], "FRONTEND needs a UI requirement: " + rid)
+                    if item["backend"]:
+                        need(any(is_contract(ref) for ref in item.get("spec_refs", [])),
+                             "ARCH: link the BACKEND rule and INTEGRATION check in " + rid + " spec_refs")
+            q["focus"] = focus(p, q)
+            if q["focus"]["kind"] == "REUSE":
+                q["focus"]["kit"] = {cid: [known[cid]["source"], known[cid]["gallery_locator"]]
+                                     for cid in components}
     if execution:
         # Local ignored notes cannot supply an approved view or backend rule.
         # Check packet and references together, including literal brackets.
@@ -537,7 +576,13 @@ def packet(root, pid, *, execution=True, allow_inactive=False):
             need(set(committed)==set(batch),"packet and architecture references must be committed at HEAD")
         # Scope rejects every protected change except the exact current
         # packet evidence files, which publication validates byte-for-byte.
-        scope(root,pid,q,p)
+        if require_clean:
+            need(not changed_names(root), "preserve unrelated changes before claiming or dispatching")
+            if p["schema"] == 2 and literal_paths:
+                from .remote import literal_targets
+                literal_targets(root, q, "HEAD", literal_paths)
+        else:
+            scope(root,pid,q,p)
     return p,q,gates
 
 

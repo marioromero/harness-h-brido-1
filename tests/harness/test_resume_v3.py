@@ -105,10 +105,11 @@ class Resume(unittest.TestCase):
                      self.assertRaisesRegex(common.Block,"incomplete or changing"):
                     handoff.live(None,"ARCH")
                 self.assertEqual(api.call_count,2)
-        with patch("harness.project.packet"), patch.object(handoff,"validate_lineage"), \
-             patch.object(handoff,"live_comments",return_value=(state,[])), \
+        case=self.fixture()
+        with patch.object(handoff,"check_origin"), \
+             patch.object(handoff,"live_comments",return_value=(dict(case.get("state"),last_consumed="002"),[])), \
              self.assertRaisesRegex(common.Block,"missing committed"):
-            handoff.emit_task(None,PID)
+            handoff.emit_task(case.root,PID)
 
     def test_unchanged_ok_diagnoses_without_publish_wait_or_inventing_local_activity(self):
         case=self.fixture()

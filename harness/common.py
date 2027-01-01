@@ -321,6 +321,9 @@ def profile(root):
          not p["branch"].startswith("-") and re.fullmatch(r"[A-Za-z0-9._/-]+",p["branch"]),
          "invalid branch")
     need(p.get("ui") in ("none","web","native") and type(p.get("database")) is bool, "project platform incomplete")
+    if "frontend_mode" in p:
+        need(p["schema"] == 2 and p["frontend_mode"] == "VISUAL" and p.get("ux_direction") == "ARCH",
+             "frontend_mode VISUAL requires profile 2 and ux_direction ARCH")
     need(p.get("ux_direction") in (None,"ARCH"),"unknown UX direction policy")
     need(str(p.get("opencode_major")) in supported_opencode(root), "unsupported OpenCode configuration; review an adapter for the installed major")
     need(p.get("publication") in ("AUTO_GIT","PR"), "publication policy must be AUTO_GIT or PR; OWNER_GATE was never implemented")
