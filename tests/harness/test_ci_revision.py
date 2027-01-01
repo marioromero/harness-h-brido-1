@@ -54,7 +54,7 @@ class ReuseProof(unittest.TestCase):
         return run,job
 
     def product_mode(self,*,pr=None,run=None,response=None,**updates):
-        env=dict(GITHUB_SHA=self.merged,GITHUB_REPOSITORY=self.p["repository"],GITHUB_OUTPUT="",
+        env=dict(GITHUB_SHA=self.merged,GITHUB_REPOSITORY=self.p["repository"],GITHUB_OUTPUT="",GITHUB_STEP_SUMMARY="",
                  GITHUB_EVENT_NAME="push",GITHUB_REF="refs/heads/main",HH_BEFORE=self.base)
         env.update(updates)
         api=[[pr or self.pr],dict(workflow_runs=[run or self.run]),response or dict(jobs=[self.job])]
@@ -128,7 +128,8 @@ class ReuseProof(unittest.TestCase):
         event=self.root/".harness/.run/event.json"
         repo=self.p["repository"]
         pr=dict(head=dict(sha=sha,repo=dict(full_name=repo)),base=dict(sha=base,ref="main"))
-        env=dict(GITHUB_EVENT_PATH=str(event),GITHUB_EVENT_NAME="pull_request",GITHUB_SHA="c"*40,
+        summary=event.with_name("summary.md")
+        env=dict(GITHUB_EVENT_PATH=str(event),GITHUB_EVENT_NAME="pull_request",GITHUB_SHA="c"*40,GITHUB_STEP_SUMMARY=str(summary),
                  GITHUB_REPOSITORY=repo,GITHUB_OUTPUT="",HH_BEFORE=base)
         for payload,mode in ((None,"FULL"),(pr,"CONTROL_ONLY"),(dict(pr,head=dict(pr["head"],sha=base)),"FULL"),
                              (dict(pr,base=dict(pr["base"],sha=sha)),"FULL"),
@@ -138,6 +139,38 @@ class ReuseProof(unittest.TestCase):
             with self.subTest(payload=payload),mock.patch.dict(os.environ,env),contextlib.redirect_stdout(io.StringIO()) as out:
                 ci.product_mode(self.root)
                 self.assertEqual(out.getvalue().strip(),mode)
+        self.assertEqual(summary.read_text().splitlines(),[f"CONTROL_ONLY candidate={sha} product_gates=NOT_RUN"])
+
+    def test_dispatch_proof_never_credits_product_gates(self):
+        self.config["workflows"]=["project-ci.yml"]
+        run,job=self.execution(self.case.base)
+        job["steps"]=[dict(name=name,conclusion="success")
+                      for name in ("Classify product changes","Validate control transition")]
+        for allow,status in ((True,"SUCCESS"),(False,"FAILURE")):
+            with mock.patch.object(ci,"profile",return_value=self.p), \
+                 mock.patch.object(ci,"gh_json",side_effect=[dict(workflow_runs=[run]),dict(jobs=[job])]):
+                result=ci.check(self.root,self.case.base,allow_control=allow)
+                self.assertEqual(result["status"],status)
+                self.assertEqual(result["workflows"][0]["product_gates"],"NOT_RUN")
+
+    def test_wait_backs_off_until_attempt_or_state_changes(self):
+        self.config["workflows"]=["project-ci.yml"]
+        run,job=self.execution(self.case.base)
+        queued=dict(workflow_runs=[dict(run,status="queued",conclusion=None)])
+        active=dict(workflow_runs=[dict(run,status="in_progress",conclusion=None)])
+        retry=dict(workflow_runs=[dict(run,status="in_progress",conclusion=None,run_attempt=2)])
+        done=[dict(workflow_runs=[dict(run,run_attempt=2)]),dict(jobs=[dict(job,run_attempt=2)])]
+        for timeout,api,expected,status in (
+                (0,[queued],[],"PENDING"),
+                (600,[queued]*9,[15,30,60,120,120,120,120,15],"PENDING"),
+                (600,[queued,queued,active,active,retry,*done],[15,30,15,30,15],"SUCCESS")):
+            delays=[]
+            with self.subTest(delays=expected),mock.patch.object(ci,"profile",return_value=self.p), \
+                 mock.patch.object(ci,"gh_json",side_effect=api) as calls,mock.patch.object(ci,"time") as clock:
+                clock.monotonic.side_effect=lambda:sum(delays)
+                clock.sleep.side_effect=delays.append
+                result=ci.wait(self.root,self.case.base,"main","push",timeout)
+                self.assertEqual((delays,result["status"],calls.call_count),(expected,status,len(api)))
 
     def test_contract_pending_during_upgrade_and_multi_commit_regression(self):
         q=self.case.get("packets/F-001")
@@ -234,7 +267,8 @@ class ReuseProof(unittest.TestCase):
         self.case.put("project",self.p)
         self.case.commit()
         for path,allowed in (("docs/work/summary.md",True),("docs/work/tool.py",False),
-                             ("docs/work/evidence/F-001/VERIFY.json",False)):
+                             ("docs/work/evidence/F-001/VERIFY.json",False),
+                             ("docs/work/evidence/F-001/ACCEPTANCE.json",False)):
             base=c.head(self.root)
             self.case.write_text(path,"{}\n")
             self.case.commit()
@@ -250,6 +284,29 @@ class ReuseProof(unittest.TestCase):
         self.case.commit()
         self.assertFalse(ci.control_only(self.root,base,"push"))
         self.assertIsNone(self.parent_proof(base))
+
+    def test_broad_control_prefix_cannot_exempt_contract_or_gate_changes(self):
+        self.config["control"].update(enabled=True,reviewed_basis="synthetic",
+                                      paths=["docs/project/","docs/work/",".harness/packets/"])
+        self.case.put("project",self.p)
+        self.case.commit()
+        base=c.head(self.root)
+        self.case.write_text("docs/work/note.md","dispatch\n")
+        q=self.case.get("packets/F-001")
+        self.case.put("packets/F-001",dict(q,title="Approved synthetic dispatch"))
+        self.case.commit()
+        self.assertTrue(ci.control_only(self.root,base,"push"))
+        for path in ("docs/project/DOMAIN.md","docs/project/architecture/contracts/AGR-1.md",
+                     ".harness/gates.json",".harness/delivery.json"):
+            base=c.head(self.root)
+            self.case.write_text("docs/work/note.md",path+"\n")
+            if path.endswith(".json"):
+                self.case.write_text(path,(self.root/path).read_text(encoding="utf-8")+"\n")
+            else:
+                self.case.write_text(path,"Status: APPROVED\nRevised agreement.\n")
+            self.case.commit()
+            with self.subTest(path=path):
+                self.assertFalse(ci.control_only(self.root,base,"push"))
 
     def parent_proof(self,base,**kwargs):
         run,job=self.execution(base)

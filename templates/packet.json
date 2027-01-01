@@ -9,6 +9,7 @@
   "depends_on": [],
   "allowed_paths": [],
   "start_files": [],
+  "out_of_scope": "",
   "acceptance": [],
   "gate_ids": [],
   "file_checks": [],

@@ -19,9 +19,10 @@ Use the Python invocation recorded in profile.python_command (examples use pytho
 - python -m harness setup check|run|verify|publish (onboarding only)
 - python -m harness baseline-clean
 - python -m harness sync [--carry] (dirty carry applies only to an eligible profile-1 correction, see CHECKOUT.md)
-- python -m harness handoff --actor ARCH --emit ID (generate header)
+- python -m harness handoff --actor ARCH --emit ID
+  Read-only dispatch preflight on the clean approved branch. Returns the core version and either HEADER_READY or ALREADY_DISPATCHED. Correct failures in ARCH. See [HANDOFF.md](HANDOFF.md) for the separate CI and posting steps.
 - python -m harness handoff --actor OC --claim
-  Parse the JSON object independent of whitespace. Fresh and restored profile-2 work includes applicable file checks, planned components and full scenarios, including inherited constraints for literal edits. For local extensions consult the keys in consult_packet at message.ref. Read the complete source on any uncertainty. An ordinary resume omits work.
+  Parse the JSON object independent of whitespace. Fresh and restored profile-2 work includes applicable file checks, planned components and full scenarios, including inherited constraints for literal edits. For local extensions consult the keys in consult_packet at message.ref. Read the complete source on any uncertainty. An ordinary resume omits work. For VISUAL profiles see [derived focus](DATA-SCHEMAS.md#visual-dispatch-in-profile-2). A fresh claim already includes the local preflight. Use standalone preflight only for diagnosis.
 - python -m harness handoff --actor ARCH --diagnose
   For an unchanged profile-2 dispatch, inspect the live task, base, branch, PR and CI once. Use the canonical checkout at the dispatch base. This read-only observation cannot detect edits on another machine.
 - python -m harness preflight ID; plan ID [--gate G-ID]

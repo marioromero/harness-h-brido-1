@@ -16,7 +16,8 @@ At session start: AGENTS.md and the relevant role contract. At each OK verify ex
 | Initial project setup | ONBOARDING.md; SETUP.md when local work needed |
 | UI / Figma onboarding | DESIGN-TRIAGE.md, DESIGN-AND-FRONT-FIRST.md. Headless records N/A per ONBOARDING.md |
 | ARCH: plan or review UI | ARCH-UX.md, applicable docs/project/UX.md rules, relevant approved views and kit entries. Use templates/view-spec.md only when authoring. Skip UI guidance for nonvisual NONE |
-| OC: implement or technically review UI beyond benign literals | FRONTEND-EXECUTION.md, referenced approved view spec and relevant component entries; never load ARCH-UX.md for normal work |
+| OC, VISUAL profile | Use the supplied LOCAL or REUSE focus and referenced contracts. On REUSE go directly to the named caller and kit entry. For wider UI changes use FRONTEND-EXECUTION.md and approved views. |
+| OC, legacy UI | Use FRONTEND-EXECUTION.md beyond benign literals. Keep inherited constraints. |
 | Plan or reconcile a shared rule, capture a finding, or enter BACKEND | BACKEND-HANDOFF.md and only referenced contracts, selected by requirement and group |
 | Plan or execute a backend group | The shared paths in architecture_refs and the matching docs/project/architecture/backend/<group-id>.md if relevant, linked by architecture_refs on the active BACKEND packet |
 | OpenCode task | Claimed scope for literal edits. For wider tasks use EXECUTION.md and only relevant contracts |

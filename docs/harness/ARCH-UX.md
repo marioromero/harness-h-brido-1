@@ -6,7 +6,7 @@ ARCH owns design and reviews the rendered result. Apply this policy to UI work, 
 
 For `DESIGN`, resolve the relevant choices in the [conceptual view spec](../../templates/view-spec.md) using the [packet contract](DATA-SCHEMAS.md). For `PRESERVE`, verify the accepted design still fits. Escalate a material layout decision to `DESIGN` before dispatch. Preserve accepted behavior outside scope.
 
-For each affected interaction settle the control, position, label, initial state, transition, what disappears, failure, recovery and return. Reference unchanged decisions. Give OC the approved references through `architecture_refs` and the observable requirements in `acceptance` or the approved view, including access paths and required automated regressions. OC receives every scenario for functional constraints. Never leave a functional obligation only in `visual_scenarios` or copy the entire visual matrix into a technical brief. OC [checks behavior](FRONTEND-EXECUTION.md), CI protects required regressions, ARCH inspects the actual flow and OWNER accepts it explicitly. Use the existing receipt.
+For each changed interaction settle the control, position, copy, initial state, transition, feedback and return. Link unchanged decisions once. Prefer an approved kit or native primitive before adding a new component. Escalate only for a changed constraint or observed risk. OC receives every scenario, including inherited obligations. Keep mandatory checks in `acceptance` or referenced rules. CI protects existing regressions. Distinguish technical coverage from the scenarios OWNER must inspect.
 
 ## Critical questions for design and review
 
@@ -25,16 +25,11 @@ Ask internally, to the depth the change warrants. Challenge even a faithful impl
 
 ## Scope the experience
 
-Walk the task before dispatch and at review, including fixes. Which client interactions survive integration? Could a single example prove the outcome? Which assertion protects a stable contract? Would a reload or second session affect acceptance? Scope the smallest sufficient simulation in the packet. Check the actual diff, file checks and tests against it. Keep interaction, useful validation, accessibility, navigation, drafts and recovery real.
+In FRONTEND plan what a person sees and how to reveal it. Reuse deterministic samples outside components. Prepare only needed outcomes in the typed adapter, such as loading, empty, success, error or refusal. Show a sent message without creating email, session or token logic. Display prepared availability without evaluating eligibility or simulating competing writes.
 
-| Experience | Sufficient support |
-| --- | --- |
-| Browse, filter or inspect detail or history | Deterministic synthetic examples outside components |
-| Create, edit, cancel or observe a change after navigation | In-memory state for the journey |
-| Wait, denial, failure, conflict, retry or success | Controlled responses through the interface the client will keep |
-| Essential continuity after reload or across sessions | Specify purpose, state, lifetime, isolation, reset and retirement or continued ownership |
+Keep drafts, selection and navigation in memory only when needed to see the next state. For a composed journey name the state retained, reason and reset point. Use an approved local guarantee for real offline continuity. Keep shared persistence at the server. Where the controls below depend on committed results, permissions or reconciliation, display the corresponding response in FRONTEND. Prove those rules with the real authority.
 
-Link each shared guarantee to its requirement ID, criterion and responsible backend and integration groups per [handoff](BACKEND-HANDOFF.md). A client can present a rejection without calculating who wins. Implement and test approved local or offline guarantees at their actual authority. Assign reconciliation separately.
+For each UI requirement that needs a backend link its contract, criterion and responsible BACKEND and INTEGRATION groups per [handoff](BACKEND-HANDOFF.md). Verify the actual diff against the agreed boundary. Preserve required coverage for client-only or offline guarantees.
 
 ## Proportionate UX research
 
@@ -110,8 +105,8 @@ Check narrow and wide layouts, both themes where applicable, enlarged text, cont
 ## Acceptance of the affected flow
 
 1. **Technical acceptance.** Verify scope, contracts, tests and exact candidate CI per [HANDOFF.md](HANDOFF.md).
-2. **ARCH UX/UI review.** Inspect the source, design and whole rendered task in the authorized browser. Walk entry, secondary paths, outcome, recovery and return. Include unchanged neighbors, hierarchy, alignment, density, cross-view effects and boundary states above. Question the spec itself. Before dispatch for a shared defect, trace variants to callers and exercise the longest content, errors and keyboard return on narrow screens across relevant roles. Group the cause, affected scenarios and a preserved regression per [ARCHITECT.md](ARCHITECT.md). Report cause, user impact and expected outcome. Correct a deficient source in the next authorized dispatch. Preserve earlier packets and evidence. Scale review to impact for literal fixes.
-3. **OWNER acceptance.** After ARCH resolves material doubts, offer the accessible authorized preview with exact published SHA, required scenarios, synthetic roles, devices and known limits. Obtain explicit acceptance of that version and every required scenario or record feedback. Reaccept affected changes and integrated flows. An unrelated OK, screenshot or green CI cannot supply that decision.
+2. **ARCH UX/UI review.** Inspect the source, design and whole rendered task within scope. For local copy or reuse, check the affected region and one representative interaction in context. For a new flow inspect entry, hierarchy, essential states, recovery and return. Expand for material risk such as clipping on touch, broken focus or a shared defect. Trace shared causes to affected callers and group corrections under [ARCHITECT.md](ARCHITECT.md). Challenge the spec itself. Resolve defects before acceptance.
+3. **OWNER acceptance.** Prepare the exact preview and synthetic state. Give a short checklist in the owner's language for the published version, including each required scenario. For example, “Abre Ajustes, ya preparado con el perfil de ejemplo. Toca la ayuda de Recordatorios. Comprueba si el texto se lee y se entiende sin cambiar el ajuste. ¿Aceptas esta versión?” Do not ask for account setup, tokens, email, persistence checks or role matrices. Obtain explicit acceptance of the SHA and required scenarios or record feedback. Reaccept affected changes and integrated flows. An unrelated OK, screenshot or green CI cannot supply that decision.
 
 ### Rendered evidence and deferral
 
@@ -119,6 +114,6 @@ Preserve all required scenarios and inherited invariants. Separate fresh observa
 
 Inspect live when available. Verify loaded revision and resources if delivery or caching could mislead. If rendering requires an authorized preview, note the exact question, SHA, state and limitation in the existing checkpoint or issue. Only after technical and source/design checks pass without known blocker may an isolated synthetic preview proceed per [operations relay](OPERATIONS-RELAY.md). Resolve the question there **before requesting OWNER acceptance**. If inaccessible, seek targeted evidence or keep review pending. Never claim access to another machine's localhost. Record the conclusion once in the receipt. No VERIFIED or release with outstanding reviews.
 
-Assertions should prove the intended outcome and absence of superseded, unauthorized or premature controls. Exercise pointer and keyboard reachability and return focus. A message or DOM node alone proves neither success nor usability. When approved changes supersede presentation assertions, protect the same decision, data and behavior. Retain unrelated tests and gates. Automated checks cannot approve composition or settle outstanding accessibility concerns.
+Check relevant outcomes and absence of obsolete or inaccessible controls. Verify affected pointer and keyboard access and focus return. A message or DOM node alone proves neither success nor usability. When approved changes supersede presentation assertions, protect the same decision, data and behavior. Retain unrelated tests and gates. Automated checks cannot approve composition or settle outstanding accessibility concerns.
 
 Default to zero captures. Only for a material unresolved question request the minimum named states (normally at most four, identified by SHA, role, state, viewport and theme). Use files or links. Never embed image bytes in logs or chat, reconstruct images from logs or rerun passing tests for captures. This supersedes historical image transport instructions while preserving actual scenarios.

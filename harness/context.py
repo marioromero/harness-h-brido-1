@@ -20,6 +20,44 @@ ONBOARDING_DOCS = {
 }
 
 
+def focus(p, q):
+    """Suggest the smallest initial check. Candidate inspection still raises risk."""
+    from .remote import DANGER, floor, path_risk, replacement_paths
+    phase = q.get("stage")
+    need(phase in PHASES, "ARCH: declare the packet stage")
+    level = floor(q)
+    replacements = q.get("replacements", [])
+    targets = set(replacement_paths(q))
+    for key in ("start_files", "allowed_paths", "design_changes"):
+        paths = q.get(key, [])
+        need(isinstance(paths, list) and all(isinstance(n, str) for n in paths), "ARCH: check " + key)
+        targets.update(n for n in paths if not n.endswith("/"))
+    if q.get("review_required") or q.get("design_changes"):
+        level = max(2, level)
+    for path in targets or q.get("allowed_paths", []):
+        level = max(level, path_risk(p, path))
+    if (level >= 3 or any(DANGER.search(n) for n in targets)
+            or any(DANGER.search(r[k]) for r in replacements for k in ("old", "new"))):
+        kind, level = "CRITICAL", 3
+        check = "Review affected rule and critical gates at their real authority. Keep phase boundaries."
+    elif phase == "BACKEND":
+        kind, check = phase, "Prove the actual rule, effect and relevant rejection."
+    elif phase == "INTEGRATION":
+        kind, check = phase, "Check the real adapter, outcome and recovery against the contract."
+    elif q.get("new_components") or q.get("design_changes"):
+        kind, check = "COMPONENT", "Check changed behavior once in the kit and one representative caller."
+    elif q.get("ui_scope") != "PRESERVE" or level >= 2 or not targets:
+        kind, check = "FLOW", "Walk the affected route and check required visible states, focus and responsive layout."
+    elif q.get("components"):
+        kind, check = "REUSE", "Instance and copy only. Check one caller, exact accessible name and placement. Keep kit tests."
+    else:
+        kind, check = "LOCAL", "Check exact diff and visible fit. Expand only on concrete impact."
+    result = {"kind": kind, "risk": level, "check": check}
+    if phase == "FRONTEND":
+        result["boundary"] = "Prepared responses only. No simulated domain rules."
+    return result
+
+
 def route(root, actor="ARCH", since=None, retained=()):
     """Identify a small set of relevant files; do not read their bodies.
 
@@ -67,6 +105,7 @@ def route(root, actor="ARCH", since=None, retained=()):
                 docs.append("docs/harness/BACKEND-HANDOFF.md")
         ui=p["ui"]!="none" and s.get("phase") in ("FRONTEND","INTEGRATION")
         pid=s.get("active_packet")
+        kind = None
         if pid:
             need(ID.fullmatch(pid),"invalid active packet")
             path=".harness/packets/"+pid+".json"
@@ -75,7 +114,11 @@ def route(root, actor="ARCH", since=None, retained=()):
             always.append(path)
             refs=architecture_refs(root,q)
             ui_scope(p,q,refs)
-            if (actor=="OC" and p["schema"]==2 and q.get("risk_floor")==0
+            if p.get("frontend_mode") == "VISUAL" and q.get("status") == "APPROVED":
+                result["focus"] = focus(p, q)
+            kind = result.get("focus", {}).get("kind")
+            if (actor=="OC" and p["schema"]==2 and kind in (None, "LOCAL")
+                    and result.get("focus", {}).get("risk", q.get("risk_floor")) == 0
                     and q.get("replacements") and not q.get("risks")):
                 return dict(result,read_now=always+refs,live_handoff="Check live directed HH1 once per batch; state next_actor is a checkpoint only",head=head(root))
             result["requirements"]=q.get("requirements",[])
@@ -96,7 +139,7 @@ def route(root, actor="ARCH", since=None, retained=()):
                 result["new_components"]=q.get("new_components",[])
         if ui and actor=="ARCH":
             docs.extend(("docs/harness/ARCH-UX.md","docs/project/UX.md"))
-        elif ui and pid:
+        elif ui and pid and kind not in ("LOCAL", "REUSE"):
             docs.append("docs/harness/FRONTEND-EXECUTION.md")
         if s.get("status")=="READY":
             result["live_handoff"]="READY: reconcile operations first. Resume authorized review before new work."
@@ -113,13 +156,15 @@ def route(root, actor="ARCH", since=None, retained=()):
         if since and SHA.fullmatch(since):
             # Compare only the small relevant document set, plus local dirt.
             # Missing or unknown revisions fall back to reading current docs.
-            git(root,"cat-file","-e",since+"^{commit}")
+            if since != sha:
+                git(root,"cat-file","-e",since+"^{commit}")
             # Only reuse an exact, tracked document. An ignored local file
             # absent from both revisions has no verifiable retained version.
             def paths(*args):
                 return set(names(git(root,"--literal-pathspecs",*args,"-z","--",*docs)))
             changed=set(docs)-paths("ls-files","--cached")
-            changed.update(paths("diff","--no-renames","--name-only",since,sha))
+            if since != sha:
+                changed.update(paths("diff","--no-renames","--name-only",since,sha))
             changed.update(paths("diff","--no-renames","--name-only","HEAD"))
             changed.update(paths("diff","--cached","--no-renames","--name-only","HEAD"))
             result["compared_with"]=since

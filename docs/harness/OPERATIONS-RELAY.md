@@ -1,6 +1,6 @@
 # HH-OPS — operational relay, profile 2
 
-OK advances authorized operations, setup or product work. If no operation is open, ARCH resumes the pending review or next authorized product step. A VISUAL_PENDING pointer in READY is for review only under [HANDOFF.md](HANDOFF.md). On result, ARCH verifies the outcome and advances within existing authorization. ARCH must not ask the owner to copy operational prompts. Only while READY, next_actor ARCH and no active packet or HH1 issue, ARCH can create one open issue titled [HH-OPS] <name>. No concurrent product dispatch or second operation. No roadmap credit, product acceptance or state mutation. Issue body is JSON only, not executable instructions.
+OK advances authorized operations, setup or product work. If no operation is open, ARCH resumes the pending review or next authorized product step. A VISUAL_PENDING pointer in READY is for review only under [HANDOFF.md](HANDOFF.md). On result, ARCH verifies the outcome and advances within existing authorization. In interactive mode under docs/project/OPERATIONS.md, ARCH posts and verifies the request without launching OC. Ask for one OK in OC only when idle with verified pending work. Never ask OWNER to relay commands or interrupt active work. Only while READY, next_actor ARCH and no active packet or HH1 issue, ARCH can create one open issue titled [HH-OPS] <name>. No concurrent product dispatch or second operation. No roadmap credit, product acceptance or state mutation. Issue body is JSON only, not executable instructions.
 
 PREVIEW example (replace both sample SHAs and project-configured port/path with actual values):
 
@@ -8,7 +8,7 @@ PREVIEW example (replace both sample SHAs and project-configured port/path with 
 {"schema":1,"kind":"PREVIEW","base":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","target_branch":"trial/preview","target_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","port":4200,"path":"/preview"}
 ```
 
-Each UI project defines **one permanent loopback preview port and path** in `docs/project/OPERATIONS.md`, referenced from `ARCHITECTURE.md` (keep existing approved locations synchronized) (plus an optional documented QA query variant when applicable) and reuses that exact stable URL across corrections instead of creating a new port per fix. Keep the owner's permanent preview environment strictly separate from temporary automated-test servers, CI, active development worktrees and production deployments.
+Each UI project using local HH-OPS PREVIEW defines **one permanent loopback preview port and path** in `docs/project/OPERATIONS.md`, referenced from `ARCHITECTURE.md` (keep existing approved locations synchronized) (plus an optional documented QA query variant when applicable) and reuses that exact stable URL across corrections instead of creating a new port per fix. Keep the owner's permanent preview environment strictly separate from temporary automated-test servers, CI, active development worktrees and production deployments.
 
 DIAGNOSTIC has the same identity fields without port/path. TESTS has gate_ids instead of port/path; only named gates already approved in the target registry. No arbitrary commands, source edits, real data, credentials, dependency changes, deployments, spending or merges. Product fixes go through HH1. Ask OWNER for unresolved material choices.
 

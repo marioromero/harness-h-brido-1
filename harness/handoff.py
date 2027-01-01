@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import subprocess
+from . import __version__
 from .common import *
 
 VISUAL_NOTES = ("FEEDBACK","VISUAL_PENDING","ACCEPT")
@@ -40,13 +41,22 @@ def parse(body):
     return fields
 
 
-def accepted_records(comments):
+class _LiveComments(tuple):
+    """One issue read. Keep raw pages for callers and parse the chain once."""
+    def __new__(cls, rows, actors):
+        snapshot=super().__new__(cls,rows)
+        snapshot.chain=tuple(accepted_records(rows,actors))
+        return snapshot
+
+
+def accepted_records(comments,actors=None):
+    if isinstance(comments,_LiveComments):
+        yield from comments.chain
+        return
     prev=None
     reply=None
     replies={}
     for comment in comments:
-        if prev and prev["kind"]=="CLOSE":
-            break
         try:
             rec=parse(comment.get("body",""))
         except Block as exc:
@@ -54,6 +64,13 @@ def accepted_records(comments):
             print("HH1 ignored comment "+str(comment.get("id"))+": "+str(exc),file=sys.stderr)
             continue
         if not rec:
+            continue
+        if actors is not None:
+            user=comment.get("user")
+            login=user.get("login") if isinstance(user,dict) else None
+            need(isinstance(login,str) and login.lower() in actors.get(rec["src"],()),
+                 "unexpected HH1 author")
+        if prev and prev["kind"]=="CLOSE":
             continue
         # A repeated reply can carry a different budget or SHA. Do not
         # silently discard evidence, even if the resend came on a later page.
@@ -101,9 +118,10 @@ def latest_record(comments):
     return prev
 
 
-def validate_lineage(root,comments,pid):
+def validate_lineage(root,comments,pid,*,current=None):
     # Use valid-chain progression (invalid comments are ignored as before).
-    current=read(root,".harness/packets/"+pid+".json")
+    if current is None:
+        current=read(root,".harness/packets/"+pid+".json")
     group=current.get("group_id",pid)
     first=last=None
     for rec,_ in accepted_records(comments):
@@ -219,22 +237,13 @@ def live_comments(root):
         batch=gh_json("api",f"{endpoint}/comments?per_page=100&page={page}")
         need(isinstance(batch,list) and len(batch)<=100 and all(isinstance(row,dict) for row in batch),
              "invalid GitHub comments response")
-        if p["schema"]==2:
-            for item in batch:
-                try:
-                    record=parse(item.get("body"))
-                except Block:
-                    continue
-                if record:
-                    user=item.get("user")
-                    login=user.get("login") if isinstance(user,dict) else None
-                    need(isinstance(login,str) and login.lower() in {x.lower() for x in p["actors"].get(record["src"],[])},
-                         "unexpected HH1 author")
         comments.extend(batch)
         if len(batch)<100 or len(comments)==obj.get("comments"):
             break
     else:
         raise Block("issue too large; architect reconcile at clean checkpoint")
+    actors={k:{name.lower() for name in names} for k,names in p["actors"].items()} if p["schema"]==2 else None
+    comments=_LiveComments(comments,actors)
     need(type(obj.get("comments")) is int and len(comments)==obj["comments"] and
          all(type(row.get("id")) is int and row["id"]>0 and isinstance(row.get("body"),str) for row in comments) and
          len({row["id"] for row in comments})==len(comments),
@@ -247,16 +256,21 @@ def live_comments(root):
     return state,comments
 
 
-def claim_work(q):
+def claim_work(q, p=None):
     """Route a validated first claim without copying file bodies or gate definitions."""
     from .remote import floor
     keys=("title","allowed_paths","risk_floor","risks","acceptance","replacements","review_required","ui_scope")
     work={k:q[k] for k in keys if k in q}
+    work["version"] = __version__
     level=floor(q)
     # Even a literal correction can inherit an obligation only named in a
     # scenario. Never shorten, merge or infer equivalence between criteria.
     fields=("architecture_refs","components","design_changes","visual_scenarios",
             "gate_ids","file_checks","new_components","group_id","depends_on")
+    if p and p.get("frontend_mode") == "VISUAL":
+        fields += ("out_of_scope",)
+        work["focus"] = dict(q["focus"])
+        level = work["focus"].pop("risk")
     if level:
         work["stage"]=q["stage"]
         work["effective_floor"]=level
@@ -268,6 +282,8 @@ def claim_work(q):
     # notes into every claim. False/zero are meaningful extension values.
     known={"id","status","stage","approval_basis","publication","regression_phase",
            "contract_hashes","trial_only","requirements","start_files",*keys,*fields}
+    if "focus" in work:
+        known.add("focus")
     extra=sorted(q.keys()-known)
     if extra:
         work["consult_packet"]=extra
@@ -398,7 +414,8 @@ def live(root,actor,claim=False,*,restore_work=False,diagnose=False):
     if claim and result["status"]=="PENDING":
         need(actor=="OC","only OC claims implementation")
         task=result["message"]
-        if profile(root)["schema"]==2:
+        adaptive=profile(root)["schema"]==2
+        if adaptive:
             from .publication import recover
             observed=recover(root,task["id"],task,include_step=False)
             if observed["status"]=="PUBLISHED":
@@ -410,18 +427,14 @@ def live(root,actor,claim=False,*,restore_work=False,diagnose=False):
             result["status"]="RESUME_PENDING"
             from .proof import resume_step
             result["next_step"]=resume_step(root,task["id"])
-            if restore_work and profile(root)["schema"]==2:
+            if restore_work and adaptive:
                 from .project import packet
-                _,q,_=packet(root,task["id"])
-                result["work"]=claim_work(q)
+                p,q,_=packet(root,task["id"])
+                result["work"]=claim_work(q,p)
         else:
-            if profile(root)["schema"]==2:
-                need(not changed_names(root),"preserve unrelated changes before claiming")
-                from .project import packet
-                from .gates import plan_for_packet
-                p,q,gates=packet(root,task["id"])
-                plan_for_packet(root,p,q,gates)
-                result["work"]=claim_work(q)
+            if adaptive:
+                p,q=work_packet(root,task["id"])
+                result["work"]=claim_work(q,p)
             write(root,path,record)
             result["next_step"]="IMPLEMENT_APPROVED_SCOPE"
     return result
@@ -437,21 +450,50 @@ def dispatch_header(pid,base,previous=None):
     return f"HH1|i={seq}|src=ARCH|dst=OC|kind={kind}|re={re_id}|id={pid}|base={base}|ref=.harness/packets/{pid}.json"
 
 
-def emit_task(root,pid):
-    """Build the exact header; architect can use this or construct it via GitHub."""
+def work_packet(root,pid,*,require_clean=True):
+    """ARCH emission and the first profile-2 claim use the same executable checks."""
     from .project import packet
-    packet(root,pid,execution=False)
+    from .gates import plan_for_packet
+    from .remote import floor, critical_coverage
+    p,q,gates=packet(root,pid,require_clean=require_clean)
+    plan=plan_for_packet(root,p,q,gates)
+    if p["schema"]==2:
+        need(all(gates[i]["ci"] for i in q.get("gate_ids",[])),
+             "selected gate unavailable remotely; ARCH must revise gate_ids")
+        if floor(q)==3 or (p.get("frontend_mode")=="VISUAL" and q["focus"]["kind"]=="CRITICAL"):
+            critical_coverage(p,plan)
+    return p,q
+
+
+def emit_task(root,pid):
+    """Read-only preflight. Do not publish or infer structural CI success."""
+    from . import proof, publication
+    development_root(root)
+    base=head(root)
+    p,q=work_packet(root,pid)
+    check_origin(root,p)
     state,comments=live_comments(root)
-    previous=latest_record(comments)
-    validate_lineage(root,comments,pid)
+    need(state.get("status")=="ACTIVE" and state.get("active_packet")==pid
+         and state.get("next_actor")=="OC","ARCH must commit ACTIVE for this packet with OC next")
+    previous=reply=None
+    for previous,_ in accepted_records(comments):
+        if previous["kind"] in ("RESULT","BLOCK"):
+            reply=previous["i"]
+    validate_lineage(root,comments,pid,current=q)
     last=state.get("last_consumed")
     need(last is None or (previous and int(previous["i"])>=int(last)),
          "missing committed checkpoint; check live issue before dispatch")
-    if previous and previous["dst"]=="OC" and previous["id"]==pid and previous["base"]==head(root):
+    need(last==reply,"ARCH must consume the latest technical reply before dispatch")
+    need(head(root)==base==publication.remote_head(root,p["branch"]),
+         "dispatch base changed; reconcile the approved branch before posting")
+    identity=dict(version=__version__,repository=p["repository"],branch=p["branch"],issue=state["issue"])
+    if previous and previous["dst"]=="OC" and previous["id"]==pid and previous["base"]==base:
         need(previous["kind"] in ("TASK","CORRECTION") and int(previous["i"])>int(last or 0),
              "consumed dispatch or closed relay; reconcile before redirecting")
-        return {"status":"ALREADY_DISPATCHED","sequence":previous["i"]}
-    return {"status":"HEADER_READY","header":dispatch_header(pid,head(root),previous)}
+        return dict(identity,status="ALREADY_DISPATCHED",sequence=previous["i"],comment_id=previous["comment_id"],base=base)
+    _,budget=proof.correction_count(root,pid,base,dispatch_comments=comments)
+    need(not proof.budget_exhausted(budget),"ARCH must reconcile the exhausted correction budget before dispatch")
+    return dict(identity,status="HEADER_READY",header=dispatch_header(pid,base,previous))
 
 
 def header(task,kind,head_sha=None):

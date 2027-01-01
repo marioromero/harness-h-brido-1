@@ -339,6 +339,9 @@ def product_mode(root):
     if mode=="CONTROL_ONLY":
         from .project import validate
         validate(root)
+    if mode!="FULL" and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a",encoding="utf-8") as stream:
+            stream.write(f"{mode} candidate={sha} product_gates=NOT_RUN\n")
     print(mode)
     if os.environ.get("GITHUB_OUTPUT"):
         with Path(os.environ["GITHUB_OUTPUT"]).open("a",encoding="utf-8") as stream:
@@ -424,7 +427,9 @@ def check(root,sha,branch=None,event="push",allow_control=False):
             row["attempt"]=run["run_attempt"]
         if not run or run.get("status")!="completed":
             row["status"]="PENDING"
-            if not run:
+            if run:
+                row["run_status"]=run.get("status")
+            else:
                 row["observation"]="NO_EXACT_MATCH" if runs else "AWAITING_RUN"
             pending=True
         elif run.get("conclusion")!="success":
@@ -445,6 +450,8 @@ def check(root,sha,branch=None,event="push",allow_control=False):
         else:
             jobs=observed_jobs(p,run,sha)
             basis=job_proof(root,p,workflow,run,jobs,sha,branch,event,details=row)
+            if workflow=="project-ci.yml" and basis and basis!="EXECUTED":
+                row["product_gates"]="NOT_RUN"
             if basis=="CONTROL_ONLY" and not allow_control:
                 basis=None
             row["status"]="SUCCESS" if basis else "PROOF_MISSING"
@@ -460,8 +467,14 @@ def check(root,sha,branch=None,event="push",allow_control=False):
 def wait(root,sha,branch,event,timeout=600,allow_control=False):
     need(type(timeout) is int and 0<=timeout<=1800,"CI wait timeout must be 0–1800 seconds")
     deadline=time.monotonic()+timeout
+    previous=None
+    delay=15
     while True:
         observed=check(root,sha,branch,event,allow_control)
-        if observed["status"]!="PENDING" or time.monotonic()>=deadline:
+        remaining=deadline-time.monotonic()
+        if observed["status"]!="PENDING" or remaining<=0:
             return observed
-        time.sleep(min(15,max(0,deadline-time.monotonic())))
+        # Back off only while the exact observation is unchanged. Never cache a verdict.
+        delay=min(120,delay*2) if observed==previous else 15
+        previous=observed
+        time.sleep(min(delay,remaining))

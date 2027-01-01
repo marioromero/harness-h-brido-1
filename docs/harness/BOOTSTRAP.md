@@ -36,6 +36,12 @@ For 3.0.0 preserve both existing connection evidence and the private `scr.env` i
 
 For 3.2.0 include addressed changes to adapters and internal UX guidance in the comparison. Keep existing local exceptions and resolve disagreements in the approved rule before the next affected dispatch. Verify each scoped reference has exactly one approved status and is tracked at the dispatch revision. Review differing publication destinations and the active checkout before a sync. Profile 2 requires a clean handover to a new task. Update custom claim parsers for compact JSON and inline checks. Restart a stale CLI or agent session and confirm the loaded revision. Leave pending proofs and local work untouched.
 
+For 3.3.0 compare the exact candidate commit and local changes. Preserve prior `frontend_mode` absence during the upgrade. Review any pre-existing `focus` or `out_of_scope` extensions, standalone approval markers, CI control prefixes, required jobs and custom parsers for compact JSON and `NOT_RUN`. Use `handoff --actor ARCH --emit ID` on the clean approved branch. The header does not post a task.
+
+Enable `frontend_mode` as `VISUAL` only on reviewed profile 2 with ARCH direction between dispatches. Adopt the [visual contract](DATA-SCHEMAS.md#visual-dispatch-in-profile-2) for new work. Resolve previously accepted consumers before linking new contracts. Map historical mock assertions under [QUALITY.md](QUALITY.md) before any removal. Check one synthetic reuse claim and one invalid packet. Confirm that the installed template, loaded role and core version agree and the same gates remain mandatory. Repeat comparison at the same revision. Identical files need no edits. Never apply a patch twice.
+
+To roll back at an idle checkpoint, reconcile new decisions and obligations, then revert the reviewed adoption and code changes together on a branch. Retain local customizations, contracts, receipts, tests and budgets. Validate against the saved revision and run full CI before resuming. Pause if the old core cannot enforce an active obligation.
+
 Check the resulting diff, core tests and `python -m harness validate` against the project before integration. Verify changed guidance reaches each relevant role via `context --actor` on the new revision. Resume at the existing checkpoint.
 
 During Git setup record and bind the permanent [development checkout](CHECKOUT.md).

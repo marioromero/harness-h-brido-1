@@ -44,11 +44,16 @@ def admin_diff(raw,allow,*,control=False,strict=False):
             return False
         if strict or control:
             relative_path(path)
-            if re.search(r"/(?:VERIFY|REVIEW|ORIGINAL-[0-9a-f]+)\.json$",path,re.I):
+            if (path.casefold().startswith("docs/work/evidence/") or
+                    re.search(r"/(?:VERIFY|REVIEW|ORIGINAL-[0-9a-f]+)\.json$",path,re.I)):
                 return False
         if control and path.startswith(".harness/") and path.endswith(".json"):
             continue
         if control and path.startswith("docs/project/") and path.endswith(".md"):
+            # A broad administrative prefix cannot make an approved rule independent.
+            document=path.removeprefix("docs/project/").removesuffix(".md")
+            if document.casefold().startswith("architecture/") or document.upper() in DOCS:
+                return False
             continue
         if not path.startswith("docs/work/") or not path.endswith((".md",".json")):
             return False
@@ -178,7 +183,7 @@ def run(root):
     except (Block,OSError,ValueError,KeyError,TypeError,AttributeError,subprocess.SubprocessError):
         pass
     attempt=f" source_attempt={details['source']['attempt']}" if "source" in details else ""
-    msg=(f"REUSED_ADMIN_ONLY candidate={sha} exact_parent={parent} source_run={run_id}{attempt}; product gates not executed now."
+    msg=(f"REUSED_ADMIN_ONLY candidate={sha} exact_parent={parent} source_run={run_id}{attempt} product_gates=NOT_RUN"
          if run_id else "FULL_CI_REQUIRED: "+reason)
     print(msg)
     for key,value in (("GITHUB_OUTPUT","reuse="+("true" if run_id else "false")),

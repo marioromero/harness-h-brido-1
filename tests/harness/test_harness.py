@@ -64,6 +64,7 @@ class Fixture(unittest.TestCase):
         self.init(ui)
         profile=self.get("project")
         # Original 1.2 publication and evidence compatibility fixtures.
+        profile.pop("frontend_mode", None)  # also the basis of pre-3.3 upgrades
         profile.update(schema=1,publication="AUTO_GIT")
         profile["phase_paths"]={x:["app/","tests/"] for x in c.PHASES}
         profile["runtime_probes"]=[{"id":"PYTHON","argv":[sys.executable,"--version"],"pattern":"Python [0-9.]+"}]
