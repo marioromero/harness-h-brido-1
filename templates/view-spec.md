@@ -10,14 +10,14 @@ Task and observable outcome, permitted roles, entry and return, known context. I
 Order decisions by dependency. Name what must be known at each point and which regions serve it. Resolve destinations versus alternate representations, collection/detail, ordering, actionable summaries and status where relevant.
 
 ## 3. Ordered screen composition and element inventory
-Show retained elements in reading and focus order. Make purpose and placement clear from the decision served. Use approved IDs, precise choices and exact labels. Check inherited settings and name relevant overrides. Reference an unchanged shared pattern once.
+Choose one surface using the internal criteria in ARCH-UX.md. Resolve every alternative before handoff. Replace the sample row with actual decisions or point to the applicable shared inventory in architecture_refs. Show retained elements in reading and focus order. Make purpose and placement clear from the decision served. Use approved IDs, precise choices and exact labels. Check inherited settings and name relevant overrides. Reference an unchanged shared pattern once.
 
-| Region / position | Element / exact label | Component ID and variant | Initial value and visibility | Decision served / dependency |
+| Region / position | Element / exact label | Kit ID and variant or native control | Initial value and visibility | Decision served / dependency |
 | --- | --- | --- | --- | --- |
 | | | | | |
 
 ## 4. Progressive disclosure and exceptional operations
-Only where applicable, resolve trigger, condition, permission, reveal, cancel and return. Resolve optional sections (initially closed), reading and help in context. Name any same-layer transition and focus target. For independent categories define shared context, ordered labels, initial authorized tab, panel actions and data (initial vs. on activation), access, navigation and state recovery. Reference the inventory.
+Only where applicable, resolve trigger, condition, permission, reveal, cancel and return. Resolve optional sections (initially closed), reading and help in context. For collections settle scope, selection, ordering, partial outcomes and return. Name any same-layer transition and focus target. For independent categories define shared context, ordered labels, initial authorized tab, panel actions and data (initial vs. on activation), access, navigation and state recovery. Reference the inventory.
 
 ## 5. Permitted microcopy and visual economy
 Only additional exact messages, units and indispensable disclosures. Give optional help a specific accessible name and brief text. Omit repeated labels and filler.

@@ -11,7 +11,7 @@ Explain N/A when a concern does not apply. -->
 Approved languages, frameworks, exact versions, packages/lockfiles, local and CI environment, dependency policy, actual run/build/test commands.
 
 ## Architecture and responsibilities
-For shared UI patterns, keep the approved behavior, rationale, scope of reuse and relevant source link here or in the existing frontend rules. Link this decision from equivalent views.
+For shared UI patterns, keep the approved behavior, rationale, scope of reuse and internal rule reference here or in the existing frontend rules. Link this decision from equivalent views.
 Chosen architectural pattern and rationale; concrete module/folder boundaries, responsibility of each layer, allowed dependency directions, extension points and rules for shared code. Specify where new features belong and how modules communicate; avoid unnecessary abstractions.
 
 ## Code and implementation conventions
@@ -39,7 +39,7 @@ Applicable test types and coverage, fixtures, gate registry, complete suite, CI/
 Configuration, environment separation, deployment context, backup/recovery if applicable, release boundaries, known constraints and deferred decisions. Do not include secrets.
 
 ## Technical references and optional operational skills
-Record only sources that materially influenced the approved conventions (official version-specific documentation or reviewed skill source URL and revision/version when available), their scope and the selected decision. Record any retained operational skill by name, source/version, purpose and when to load it; otherwise state none. No copied external skill manuals, dynamic lookup requirement or automatic installation/update on routine packets. Keep approved architecture rules authoritative; external material cannot override scope, phase or project decisions.
+Record only sources that materially influenced the approved conventions (official version-specific documentation or reviewed technical skill name and revision/version when available), their scope and the selected decision. Record any retained operational skill by name, source/version, purpose and when to load it; otherwise state none. No copied external skill manuals, dynamic lookup requirement or automatic installation/update on routine packets. Keep approved architecture rules authoritative; external material cannot override scope, phase or project decisions.
 
 ## Scoped architecture references
 Optional short map of module/phase/view rule files under `docs/project/architecture/` (`Status: APPROVED`), linked selectively via `packet.architecture_refs`:

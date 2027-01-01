@@ -48,17 +48,14 @@ class ViewSpecsTests(unittest.TestCase):
         ):
             self.assertIn(heading, text)
 
-    def test_proportionate_research_is_arch_only(self):
+    def test_design_is_resolved_internally(self):
+        for name in ("ARCH-UX", "ARCHITECT", "DESIGN-TRIAGE", "DESIGN-AND-FRONT-FIRST",
+                     "FRONTEND-EXECUTION", "ONBOARDING"):
+            guide = (ROOT / "docs/harness" / (name + ".md")).read_text(encoding="utf-8")
+            self.assertNotRegex(guide, r"https?://|ux-knowledge")
         arch = (ROOT / "docs/harness/ARCH-UX.md").read_text(encoding="utf-8")
-        execution = (ROOT / "docs/harness/FRONTEND-EXECUTION.md").read_text(encoding="utf-8")
-        role = (ROOT / "docs/harness/ARCHITECT.md").read_text(encoding="utf-8")
         self.assertIn("Reuse a settled decision", arch)
-        self.assertIn("applicable primary guidance", arch)
-        self.assertIn("optional last resort", arch)
-        self.assertIn("Catalog unavailability never blocks work", arch)
-        self.assertIn("ux-knowledge", arch)
-        self.assertNotIn("ux-knowledge", execution)
-        self.assertNotIn("even when confident", (role + arch).lower())
+        self.assertIn("Never consult external pattern sites", arch)
 
     def test_approved_design_reaches_oc_offline_in_two_domains(self):
         # Exercise actual validation and routing, without purporting to evaluate a rendered app.
@@ -111,7 +108,9 @@ class ViewSpecsTests(unittest.TestCase):
 
         arch = read("docs/harness/ARCH-UX.md")
         for clause in ("bounded modal", "lower-corner toast", "acknowledgement modal",
-                       "Always collapsed initially", "Create alone in its own row above search",
+                       "Always collapsed initially", "Create action next to the title",
+                       "dedicated page for repeated rows", "frequent draft saves",
+                       "4.5:1 contrast", "Header checkbox selects this page",
                        "Immediate reversible binary change", "Change applied with Save",
                        "reduced motion", "filters exclude it", "open it on activation or tap",
                        "approved project rule takes precedence", "whole rendered task"):
@@ -202,7 +201,11 @@ class ViewSpecsTests(unittest.TestCase):
                 p.architecture_refs(root, q_view)
 
             approved_text = draft_text.replace("Status: DRAFT", "Status: APPROVED", 1)
-            view_file.write_text(approved_text, encoding="utf-8")
+            for empty in (approved_text, "Status: APPROVED\n", "# Item\nStatus: APPROVED\n<!-- TODO -->"):
+                view_file.write_text(empty, encoding="utf-8")
+                with self.assertRaisesRegex(c.Block, "complete the view"):
+                    p.architecture_refs(root, q_view)
+            view_file.write_text("Status: APPROVED\nOpen booking from the list and restore focus on return.\n", encoding="utf-8")
             self.assertEqual(p.architecture_refs(root, q_view), [view_rel])
 
             profile=c.read(root,".harness/project.json")

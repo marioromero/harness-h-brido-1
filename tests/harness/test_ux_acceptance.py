@@ -40,7 +40,7 @@ class VisualAcceptance(unittest.TestCase):
     def test_technical_receipt_cannot_discard_design_obligation(self):
         case = self.fixture()
         ref = "docs/project/architecture/views/flow.md"
-        case.write_text(ref, "Status: APPROVED\n")
+        case.write_text(ref, "Status: APPROVED\nOpen detail from the list and restore selection on return.\n")
         packet = dict(case.get("packets/"+PID), ui_scope="DESIGN", stage="INTEGRATION",
                       architecture_refs=[ref])
         case.put("packets/"+PID, packet)
