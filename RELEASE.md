@@ -1,6 +1,12 @@
-# Harness Híbrido 3.3.0 · candidato
+# Harness Híbrido 3.3.1
 
-## Cambios propuestos para 3.3.0
+## Versión 3.3.1
+
+- ARCH resuelve la UX con las reglas internas, el kit aprobado y la observación del flujo. Las fichas entregan decisiones concretas y referencias compartidas a OpenCode. Se retiran las consultas a catálogos de diseño.
+- La tarea determina si crear y editar en diálogo o página. Se simplifican la cabecera y los avisos de guardado. Se definen controles, tablas, selección, resultados parciales, teclado, contraste y adaptación al ancho disponible.
+- DESIGN rechaza fichas vacías o con el título de plantilla. El generador del encargo visual comprueba el contraste base. Las comprobaciones no sustituyen la revisión de la vista real. No cambian los esquemas, las fases ni las aceptaciones. Conservar las decisiones de proyecto y las vistas aceptadas al [actualizar](docs/harness/BOOTSTRAP.md#updating-an-existing-project).
+
+## Versión 3.3.0
 
 - El perfil 2 nuevo activa `frontend_mode` en `VISUAL`. ARCH delimita el trabajo en `out_of_scope`, deja preparados los escenarios y vincula las reglas del servidor al contrato existente. OpenCode recibe el foco de revisión y, al reutilizar controles, la ubicación aprobada.
 - El despacho y la primera reclamación comparten validación de alcance, referencias, objetivos literales y plan de pruebas. El despacho contrasta base remota, respuesta consumida y presupuesto. Una lectura de HH1 analiza cada comentario una vez. Se conserva el formato del protocolo.
@@ -9,7 +15,7 @@
 
 ## Versión 3.2.0
 
-- ARCH reúne las reglas de edición, creación, confirmaciones, recuperación, búsqueda, ayuda y movimiento. Las vistas reciben decisiones resueltas. El catálogo externo queda como apoyo opcional.
+- ARCH reúne las reglas de edición, creación, confirmaciones, recuperación, búsqueda, ayuda y movimiento. Las vistas reciben decisiones resueltas.
 - El perfil 2 devuelve JSON compacto con criterios de archivo, componentes nuevos y escenarios completos. Las extensiones se consultan por nombre. Las referencias de arquitectura requieren un único estado aprobado y deben estar en la revisión de trabajo al ejecutar.
 - HH1 coteja el estado al acabar la lectura y verifica la respuesta publicada. Un conflicto de evidencia requiere conciliación. HH-OPS exige identificación y contenido del comentario. Se preservan los límites de intentos y la aceptación humana.
 - Se comprueban el destino de publicación, la continuidad de la rama y las pruebas de CI. Se protegen archivos ignorados durante el avance. En perfil 2 se conserva el trabajo local para conciliarlo antes de cambiar de tarea. El arrastre con cambios locales queda limitado a correcciones elegibles del perfil 1.
@@ -24,7 +30,7 @@
 
 ### Revisión posterior de 3.0.0
 
-El [PR #21](https://github.com/marioromero/harness-h-brido-1/pull/21) incorporó la recuperación de correcciones publicadas, edición modal y avisos de operación. Conservó el número 3.0.0.
+El PR #21 incorporó la recuperación de correcciones publicadas, edición modal y avisos de operación. Conservó el número 3.0.0.
 
 ## Versión 3.0.0
 

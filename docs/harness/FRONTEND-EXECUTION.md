@@ -1,6 +1,6 @@
 # OpenCode · visual implementation
 
-Follow approved views in `architecture_refs`, the kit and the accepted composition for `PRESERVE`. Keep every constraint, including ones found only in scenarios. Implement the approved control/navigation pattern, labels, placement and states. Report concrete defects and user impact to ARCH even when the implementation matches the spec. No redesign, new libraries or catalog research.
+Follow approved views in `architecture_refs`, the kit and the accepted composition for `PRESERVE`. Keep every constraint, including ones found only in scenarios. Implement the approved control/navigation pattern, labels, placement and states. Report concrete defects and user impact to ARCH even when the implementation matches the spec. Use only internal UX decisions. Report an unresolved choice to ARCH with its impact and continue independent work. No redesign, new libraries or external pattern lookup.
 
 ## Smallest useful check
 

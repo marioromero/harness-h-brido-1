@@ -49,7 +49,7 @@ class EvolutionPolicy(unittest.TestCase):
         case.put("milestones", plans)
         case.put("state", dict(case.get("state"), phase="INTEGRATION"))
         view = "docs/project/architecture/views/detail.md"
-        case.write_text(view, "Status: APPROVED\n")
+        case.write_text(view, "Status: APPROVED\nOpen detail from the list and restore selection on return.\n")
         packet.update(stage="INTEGRATION", ui_scope="DESIGN", architecture_refs=[view])
         case.put("packets/" + packet["id"], packet)
         with self.assertRaisesRegex(common.Block, "UI DESIGN requires owner visual acceptance"):

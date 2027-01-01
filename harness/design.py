@@ -82,6 +82,19 @@ def validate_triage(design, root=None):
     return t
 
 
+def text_contrast(palette):
+    """Relative luminance ratio for the validated opaque base color pair."""
+    def luminance(color):
+        def linear(offset):
+            s = int(color[offset:offset+2], 16) / 255
+            return s / 12.92 if s <= 0.04045 else ((s + 0.055) / 1.055) ** 2.4
+
+        return 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5)
+
+    low, high = sorted(luminance(palette[key]) for key in ("text", "background"))
+    return (high + 0.05) / (low + 0.05)
+
+
 def prompt(root):
     p=profile(root)
     need(p["ui"]!="none","design is not applicable to headless projects")
@@ -95,6 +108,8 @@ def prompt(root):
                    "Deliver runnable components with these exact imports, props and build. Report unsupported exports and retain tokens and visual references. Day and night required.")
         contract+="\nDay / night · día / noche — semantic tokens, contrast, focus, keyboard, responsive states, icons, logos, overlays, forms, tables, controls. One shared kit, system preference, persistent theme selection.\n"
     brand=t["branding"]
+    need(text_contrast(brand["palette"]) >= 4.5,
+         "base text/background contrast below 4.5:1 — revise the approved pair before generating the brief")
     palette=", ".join(k+"="+v for k,v in brand["palette"].items())
     logo=brand["logo"]
     logo_files=", ".join(a["path"] for a in logo.get("assets",[]))
@@ -134,6 +149,8 @@ Dependencias autorizadas (no añadas otras):
 Componentes y estados reutilizables:
 {controls}
 
+Usa solo las decisiones internas. No consultes catálogos externos de patrones. Si falta una decisión, señala la duda. Muestra las variantes aplicables de edición breve y extensa, guardado en contexto y recuperación sin avisos duplicados. Exige contraste de texto normal de 4.5:1 y de indicadores esenciales de 3:1. En web comprueba texto al 200%, ancho de 320 px CSS, foco visible y objetivos táctiles de 44 × 44 px.
+
 Usa etiquetas claras. Omite subtítulos y ayudas redundantes. Conserva nombres accesibles, avisos obligatorios, restricciones, consecuencias y errores con solución. Para los controles aprobados, muestra cómo configurar los estados iniciales y variantes según las decisiones indicadas. Cuando corresponda, prueba ayuda al enfocar, pasar el puntero o tocar, cierre y retorno del foco. Centraliza duración y curva de apertura y cierre, respeta el movimiento reducido y excluye controles ocultos del orden de foco.
 
 Define tokens compartidos, variantes, props/importaciones o clases reutilizables según la tecnología indicada. Usa HTML semántico cuando corresponda, etiquetas, foco, teclado, contraste y responsive. No dupliques estilos por instancia ni añadas un framework de interfaz por defecto. Si Figma no puede producir directamente el stack objetivo, conserva la galería como referencia visual y exporta tokens/estilos/componentes portables para adaptación; no sustituyas silenciosamente la tecnología. No uses datos reales ni activos sin licencia.
@@ -168,6 +185,8 @@ Approved dependencies only:
 
 Reusable controls and states:
 {controls}
+
+Use internal decisions only. Do not consult external pattern catalogs. Flag missing choices. Show applicable short and extended editing variants, in-place save feedback and recovery without duplicate notices. Require 4.5:1 ordinary text contrast and 3:1 for essential indicators. On web check 200% text, 320 CSS px width, visible focus and 44 × 44 px touch targets.
 
 Use clear labels. Omit redundant subtitles and hints. Keep accessible names, required disclosures, constraints, consequences and actionable errors. Show configurable initial states and variants as specified for approved controls. Where applicable exercise help on focus, hover and tap, dismissal and return focus. Share opening and closing durations and easing, respect reduced motion and exclude hidden controls from focus order.
 

@@ -1,7 +1,7 @@
 # Auditoría de Hybrid Harness 3.3.0
 
 **Candidato del generador · 1 de enero de 2027**
-Base revisada en [main, 4761b89](https://github.com/marioromero/harness-h-brido-1/tree/4761b89387f7faea7f9d8247a4e54f262f563ac7). Las rutas y líneas de diagnóstico corresponden a esa revisión. Este informe queda fuera de las lecturas normales de los agentes.
+Base revisada en main, 4761b89387f7faea7f9d8247a4e54f262f563ac7. Las rutas y líneas de diagnóstico corresponden a esa revisión. Este informe queda fuera de las lecturas normales de los agentes.
 
 ## Diagnóstico ejecutivo
 

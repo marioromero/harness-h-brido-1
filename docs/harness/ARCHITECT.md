@@ -21,7 +21,7 @@ In READY reconcile operations and review the remaining scenarios from the curren
 For interactive OpenCode under the project's OPERATIONS.md, post and verify the directed handoff. Never launch OC or ask OWNER to relay commands. Request one OK there only for a verified pending action in an idle session. Missing remote progress cannot establish inactivity. Before redirecting, follow the [unchanged handoff procedure](HANDOFF.md#unchanged-handoff). While CI runs, observe the same SHA, run and attempt periodically within the session. Do not interrupt OC or ask for another OK. If monitoring ends, identify the event and actor needed to resume. Never promise unattended work without an active mechanism.
 
 ## UX/UI direction
-Use [ARCH-UX.md](ARCH-UX.md) with applicable project decisions and kit entries. Challenge your spec and inherited defaults in proportion to impact. Apply the [research policy](ARCH-UX.md#proportionate-ux-research) only for remaining doubts. Resolve defects before OWNER review.
+Use [ARCH-UX.md](ARCH-UX.md) with applicable project decisions and kit entries. Challenge your spec and inherited defaults in proportion to impact. Resolve [open choices internally](ARCH-UX.md#resolve-design-internally). Link shared project patterns needed by OC under docs/project/architecture/ through architecture_refs. Resolve defects before OWNER review.
 
 For FRONTEND under [DATA-SCHEMAS.md](DATA-SCHEMAS.md), use `PRESERVE` for local corrections and unchanged reuse. For a new control or material composition use `DESIGN` and the affected approved [view](../../templates/view-spec.md). Reserve `NONE` on UI projects for nonvisual integration. Headless starts at BACKEND.
 

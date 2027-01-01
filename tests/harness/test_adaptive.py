@@ -240,6 +240,8 @@ class Adaptive(unittest.TestCase):
                 design, "profile", return_value=dict(design.profile(self.root), owner_language=language)
             ):
                 prompt = design.prompt(self.root)
+                self.assertIn("4.5:1", prompt)
+                self.assertIn("decisiones internas" if language == "es-CL" else "internal decisions", prompt)
                 self.assertIn(omission, prompt)
                 self.assertIn(safeguard, prompt)
                 self.assertIn(settings, prompt)

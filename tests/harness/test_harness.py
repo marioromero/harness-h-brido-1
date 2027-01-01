@@ -194,6 +194,20 @@ class Fixture(unittest.TestCase):
         with self.assertRaisesRegex(c.Block,"forbidden in FRONTEND"):
             p.packet(self.root,"F-001")
 
+    def test_design_brief_checks_base_pair_without_rounding(self):
+        self.ready("web")
+        design = self.get("design")
+        palette = design["triage"]["branding"]["palette"]
+        for bg, fg, valid in (("#FFFFFF", "#FFFFFF", False), ("#FFFFFF", "#777777", False),
+                              ("#767676", "#FFFFFF", True), ("#000000", "#FFFFFF", True)):
+            palette.update(background=bg, text=fg)
+            self.put("design", design)
+            if valid:
+                self.assertIn(fg, ds.prompt(self.root))
+            else:
+                with self.assertRaisesRegex(c.Block, "contrast"):
+                    ds.prompt(self.root)
+
     def test_branding_must_precede_figma_and_logo_asset_is_bound(self):
         self.ready("web")
         design=self.get("design")

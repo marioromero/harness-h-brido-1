@@ -7,7 +7,7 @@ Status: DRAFT
 Roles, devices, accessibility needs, themes, language, shared context and cross-view behavior. Reference the authoritative requirements and permissions.
 
 ## Shared patterns and exceptions
-Identify approved component IDs in .harness/design.json, variants, terminology, focus, feedback, recovery and draft behavior for recurring needs. Define any project-specific constraints on visibility or loading. Link the relevant kit variants for dialogs, help, results and motion. Resolve gallery defaults using `docs/harness/ARCH-UX.md`. Record approved exceptions once with scope, reason and authorization. Reference them in affected views.
+Identify approved component IDs in .harness/design.json, variants, terminology, focus, feedback, recovery and draft behavior for recurring needs. Define any project-specific constraints on visibility or loading. Link the relevant kit variants for dialogs, help, results and motion. Resolve gallery defaults using `docs/harness/ARCH-UX.md`. Resolve shared surface selection, responsive thresholds, keyboard behavior, density, formatting and recovery using the internal defaults. Put reusable instructions needed by OC in a scoped rule under docs/project/architecture/ and include its path in architecture_refs. Record approved exceptions once with scope, reason and authorization. Reference them in affected views.
 
 ## Individual views and acceptance
 When a view needs design, use the [view template](../../templates/view-spec.md) under docs/project/architecture/views/ and link from packet.architecture_refs. Keep exact composition and deviations there. Reference project-specific preview settings in OPERATIONS.md and the existing acceptance contract in `docs/harness/HANDOFF.md`.

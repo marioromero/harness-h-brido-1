@@ -445,6 +445,12 @@ def architecture_refs(root,q,*,approved=()):
         rule=safe_file(root,path)
         lines=rule.read_text(encoding="utf-8-sig").splitlines() if rule.is_file() else []
         approved_rule(lines, path, "referenced architecture rules")
+        if q.get("ui_scope") == "DESIGN" and path.startswith("docs/project/architecture/views/"):
+            body = re.sub(r"<!--.*?(?:-->|$)", "", "\n".join(lines), flags=re.S)
+            need("<View Title>" not in body and any(
+                line.strip() and not line.lstrip().startswith(("#", "Status:"))
+                for line in body.splitlines()
+            ), "complete the view specification before DESIGN dispatch: " + path)
     return refs
 
 
